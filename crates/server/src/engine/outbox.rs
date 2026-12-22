@@ -1,0 +1,264 @@
+//! What one browser still has to receive. Slow readers get the latest value, never a backlog.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Mutex},
+};
+
+use serde::Serialize;
+use tokio::sync::Notify;
+use wickline_core::{Bar, Timeframe};
+
+use super::live::Update;
+use crate::providers::State;
+
+const MAX_CLOSED: usize = 8;
+const MAX_ERRORS: usize = 16;
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum Message<'a> {
+    Bar {
+        symbol: &'a str,
+        tf: Timeframe,
+        bar: Bar,
+        closed: bool,
+    },
+    Quote {
+        symbol: &'a str,
+        last: f64,
+        open24h: f64,
+    },
+    Status {
+        provider: &'a str,
+        state: State,
+    },
+    Resync {
+        symbol: &'a str,
+        tf: Timeframe,
+    },
+    State {
+        key: &'a str,
+        rev: i64,
+    },
+    Error {
+        message: &'a str,
+    },
+    Pong,
+}
+
+#[derive(Default)]
+struct SeriesOut {
+    resync: bool,
+    closed: Vec<Bar>,
+    forming: Option<Bar>,
+}
+
+#[derive(Default)]
+struct Pending {
+    series: HashMap<(Arc<str>, Timeframe), SeriesOut>,
+    quotes: HashMap<Arc<str>, (f64, f64)>,
+    status: HashMap<&'static str, State>,
+    saved: HashMap<String, i64>,
+    errors: VecDeque<String>,
+    pong: bool,
+}
+
+pub struct Outbox {
+    pub id: u64,
+    pending: Mutex<Pending>,
+    notify: Notify,
+}
+
+impl Outbox {
+    pub fn new(id: u64) -> Self {
+        Self {
+            id,
+            pending: Mutex::default(),
+            notify: Notify::new(),
+        }
+    }
+
+    fn with(&self, f: impl FnOnce(&mut Pending)) {
+        f(&mut self.pending.lock().unwrap());
+        self.notify.notify_one();
+    }
+
+    pub fn bar(&self, symbol: &Arc<str>, update: &Update) {
+        self.with(|p| {
+            let out = p.series.entry((symbol.clone(), update.tf)).or_default();
+            if !update.closed {
+                out.forming = Some(update.bar);
+                return;
+            }
+            if out.forming.is_some_and(|f| f.t <= update.bar.t) {
+                out.forming = None;
+            }
+            out.closed.retain(|b| b.t != update.bar.t);
+            out.closed.push(update.bar);
+            if out.closed.len() > MAX_CLOSED {
+                out.closed.clear();
+                out.resync = true;
+            }
+        });
+    }
+
+    pub fn resync(&self, symbol: &Arc<str>, tf: Timeframe) {
+        self.with(|p| p.series.entry((symbol.clone(), tf)).or_default().resync = true);
+    }
+
+    pub fn forget(&self, symbol: &str, tf: Timeframe) {
+        self.pending
+            .lock()
+            .unwrap()
+            .series
+            .retain(|(s, t), _| **s != *symbol || *t != tf);
+    }
+
+    pub fn quote(&self, symbol: &Arc<str>, last: f64, open24h: f64) {
+        self.with(|p| {
+            p.quotes.insert(symbol.clone(), (last, open24h));
+        });
+    }
+
+    pub fn status(&self, provider: &'static str, state: State) {
+        self.with(|p| {
+            p.status.insert(provider, state);
+        });
+    }
+
+    pub fn saved(&self, key: &str, rev: i64) {
+        self.with(|p| {
+            p.saved.insert(key.to_owned(), rev);
+        });
+    }
+
+    pub fn error(&self, message: String) {
+        self.with(|p| {
+            if p.errors.len() == MAX_ERRORS {
+                p.errors.pop_front();
+            }
+            p.errors.push_back(message);
+        });
+    }
+
+    pub fn pong(&self) {
+        self.with(|p| p.pong = true);
+    }
+
+    /// Waits for something to send and returns it as JSON messages.
+    pub async fn next(&self) -> Vec<String> {
+        loop {
+            let pending = std::mem::take(&mut *self.pending.lock().unwrap());
+            let messages = render(&pending);
+            if !messages.is_empty() {
+                return messages;
+            }
+            self.notify.notified().await;
+        }
+    }
+}
+
+fn render(p: &Pending) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut push = |m: Message<'_>| out.extend(serde_json::to_string(&m));
+    if p.pong {
+        push(Message::Pong);
+    }
+    for (provider, state) in &p.status {
+        push(Message::Status {
+            provider,
+            state: *state,
+        });
+    }
+    for message in &p.errors {
+        push(Message::Error { message });
+    }
+    for ((symbol, tf), series) in &p.series {
+        let tf = *tf;
+        if series.resync {
+            push(Message::Resync { symbol, tf });
+        }
+        for bar in &series.closed {
+            push(Message::Bar {
+                symbol,
+                tf,
+                bar: *bar,
+                closed: true,
+            });
+        }
+        if let Some(bar) = series.forming {
+            push(Message::Bar {
+                symbol,
+                tf,
+                bar,
+                closed: false,
+            });
+        }
+    }
+    for (symbol, (last, open24h)) in &p.quotes {
+        push(Message::Quote {
+            symbol,
+            last: *last,
+            open24h: *open24h,
+        });
+    }
+    for (key, rev) in &p.saved {
+        push(Message::State { key, rev: *rev });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn update(t: i64, closed: bool) -> Update {
+        Update {
+            tf: Timeframe::M1,
+            bar: Bar::from_trade(t, 1.0, 1.0),
+            closed,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_slow_reader_gets_only_the_latest() {
+        let outbox = Outbox::new(1);
+        let symbol: Arc<str> = "demo:BTC-USD".into();
+        for t in 0..1000 {
+            outbox.bar(&symbol, &update(t, false));
+            outbox.quote(&symbol, t as f64, 1.0);
+        }
+        let messages = outbox.next().await;
+        assert_eq!(
+            messages,
+            [
+                r#"{"type":"bar","symbol":"demo:BTC-USD","tf":"1m","bar":[999,1.0,1.0,1.0,1.0,1.0],"closed":false}"#,
+                r#"{"type":"quote","symbol":"demo:BTC-USD","last":999.0,"open24h":1.0}"#,
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn too_many_closes_become_a_resync() {
+        let outbox = Outbox::new(1);
+        let symbol: Arc<str> = "demo:BTC-USD".into();
+        for t in 0..20 {
+            outbox.bar(&symbol, &update(t * 60, true));
+        }
+        let messages = outbox.next().await;
+        assert!(messages[0].contains("resync"));
+        assert!(messages.len() <= MAX_CLOSED + 1);
+    }
+
+    #[tokio::test]
+    async fn a_close_drops_the_stale_forming_bar() {
+        let outbox = Outbox::new(1);
+        let symbol: Arc<str> = "demo:BTC-USD".into();
+        outbox.bar(&symbol, &update(60, false));
+        outbox.bar(&symbol, &update(60, true));
+        let messages = outbox.next().await;
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].contains("\"closed\":true"));
+    }
+}

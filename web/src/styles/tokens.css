@@ -1,0 +1,38 @@
+:root {
+  --smoke: #1b1820;
+  --wax-paper: #242029;
+  --seam: #383241;
+  --linen: #ece6ee;
+  --ash: #a89fb1;
+  --beeswax: #e8b84a;
+  --leaf: #7cc36a;
+  --rose: #e5657a;
+
+  --lifted: #2e2935;
+  --up: var(--leaf);
+  --down: var(--rose);
+
+  --face: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --small: 12px;
+  --body: 14px;
+  --strong: 16px;
+  --title: 20px;
+
+  --bar: 48px;
+  --hit: 32px;
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  color-scheme: dark;
+}
+
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  :root {
+    --small: 13px;
+    --body: 16px;
+    --strong: 17px;
+    --title: 24px;
+    --hit: 44px;
+  }
+}

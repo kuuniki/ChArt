@@ -1,0 +1,85 @@
+import { gridName, type Layout, type Links } from '../lib/workspace'
+import {
+  addLayout,
+  deleteLayout,
+  duplicateLayout,
+  layout,
+  layouts,
+  renameLayout,
+  selectLayout,
+  toggleLink,
+} from '../state/app'
+import { askName, openMenu, screen } from '../state/ui'
+import { GridPicker, GridThumb } from './GridPicker'
+import { Glyph, Icon } from './Icon'
+
+export const LINKS: { key: keyof Links; name: string; hint: string }[] = [
+  { key: 'symbol', name: 'Symbol', hint: 'Pick once, every chart follows' },
+  { key: 'tf', name: 'Timeframe', hint: 'Switch once, every chart follows' },
+  { key: 'crosshair', name: 'Crosshair', hint: 'The crosshair shows at the same time on every chart' },
+]
+
+export const newLayoutPrompt = (): void =>
+  askName('New layout', 'Create layout', `Layout ${layouts.peek().length + 1}`, addLayout)
+
+export function layoutMenu(anchor: HTMLElement, l: Layout): void {
+  openMenu(anchor, l.name, [
+    { label: 'Rename', run: () => askName('Rename layout', 'Rename', l.name, (name) => renameLayout(l.id, name)) },
+    { label: 'Duplicate', run: () => duplicateLayout(l.id) },
+    { label: 'Delete', danger: true, disabled: layouts.peek().length < 2, run: () => deleteLayout(l.id) },
+  ])
+}
+
+export function LayoutsScreen() {
+  const current = layout.value
+  return (
+    <div class="page">
+      <header class="page-head">
+        <h1>Layouts</h1>
+        <button type="button" class="square" aria-label="New layout" title="New layout" onClick={newLayoutPrompt}>
+          <Icon name="plus" />
+        </button>
+      </header>
+      <ul class="layout-list">
+        {layouts.value.map((l) => (
+          <li key={l.id} class={l.id === current.id ? 'on' : ''}>
+            <button
+              type="button"
+              class="layout-open"
+              aria-current={l.id === current.id}
+              onClick={() => {
+                selectLayout(l.id)
+                screen.value = 'chart'
+              }}
+            >
+              <GridThumb grid={l.grid} />
+              <span>
+                <b>{l.name}</b>
+                <small>{gridName(l.grid)}</small>
+              </span>
+            </button>
+            <button type="button" class="square" aria-label={`Edit ${l.name}`} onClick={(e) => layoutMenu(e.currentTarget, l)}>
+              <Glyph shape="more" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <section class="group">
+        <h2>Charts in “{current.name}”</h2>
+        <GridPicker />
+      </section>
+      <section class="group">
+        <h2>Link charts</h2>
+        {LINKS.filter((l) => l.key !== 'crosshair').map((l) => (
+          <button type="button" key={l.key} class="switch-row" role="switch" aria-checked={current.link[l.key]} onClick={() => toggleLink(l.key)}>
+            <span>
+              <b>{l.name}</b>
+              <small>{l.hint}</small>
+            </span>
+            <i class="switch" />
+          </button>
+        ))}
+      </section>
+    </div>
+  )
+}

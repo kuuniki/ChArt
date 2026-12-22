@@ -1,0 +1,424 @@
+import {
+  CandlestickSeries,
+  ColorType,
+  createChartEx,
+  CrosshairMode,
+  HistogramSeries,
+  LineStyle,
+  PriceScaleMode,
+  type DeepPartial,
+  type IChartApiBase,
+  type IPriceLine,
+  type ISeriesApi,
+  type LogicalRange,
+  type MouseEventParams,
+  type Time,
+  type TimeScaleOptions,
+  type UTCTimestamp,
+} from 'lightweight-charts'
+import { signal } from '@preact/signals'
+import type { Series } from '../data/series'
+import { lowerBound } from '../lib/bars'
+import { formatAxisMark, formatPrice, formatStamp, guessTick, type Zone } from '../lib/format'
+import { cancelFrame, onFrame } from '../lib/frame'
+import { isDaily } from '../lib/timeframe'
+import type { BarTuple } from '../lib/types'
+import { withAlpha, type CandleColors } from './colors'
+import { joinCrosshair, shareCrosshair, type CrosshairPoint } from './crosshair'
+import { ZonedTimeScale } from './timescale'
+
+const FONT = "'Atkinson Hyperlegible Next Variable', sans-serif"
+const OLDER_MARGIN = 120
+const MAX_STEPS = 60
+
+export interface Look {
+  colors: CandleColors
+  zone: Zone
+  log: boolean
+  logo: boolean
+  fontSize: number
+  linkCrosshair: boolean
+}
+
+export interface Reading {
+  bar: BarTuple | null
+  previous: BarTuple | null
+  last: BarTuple | null
+  hovering: boolean
+  tick: number
+}
+
+/** Owns one Lightweight Charts instance. Live data goes from the series to the canvas without the UI framework. */
+export class ChartController {
+  readonly away = signal(false)
+  readonly atStart = signal(false)
+  readonly autoScale = signal(true)
+  onReading: (r: Reading) => void = () => {}
+
+  private readonly host: HTMLElement
+  private readonly scale = new ZonedTimeScale()
+  private readonly chart: IChartApiBase<Time>
+  private readonly candles: ISeriesApi<'Candlestick', Time>
+  private readonly volume: ISeriesApi<'Histogram', Time>
+  private readonly undo: (() => void)[] = []
+  private look: Look
+  private series: Series | null = null
+  private stopSeries: () => void = () => {}
+  private tick: number | null = null
+  private usedTick = 0
+  private priceLine: IPriceLine | null = null
+  private axis = 0
+  private rebuild = false
+  private fresh = true
+  private dirtyFrom = Infinity
+  private drawnLast = -Infinity
+  private hoverTime: number | null = null
+  private pendingPeer: CrosshairPoint | null | undefined
+  private sharing = false
+  private keepRange: LogicalRange | null = null
+  private visible = false
+  private size: { w: number; h: number } | null = null
+  private volumeUp = ''
+  private volumeDown = ''
+
+  constructor(host: HTMLElement, look: Look) {
+    this.host = host
+    this.look = look
+    this.chart = createChartEx<Time, ZonedTimeScale>(host, this.scale, {
+      width: Math.max(1, host.clientWidth),
+      height: Math.max(1, host.clientHeight),
+      layout: {
+        background: { type: ColorType.Solid, color: '#1b1820' },
+        textColor: '#a89fb1',
+        fontFamily: FONT,
+        fontSize: look.fontSize,
+        attributionLogo: look.logo,
+      },
+      grid: { vertLines: { color: '#29242f' }, horzLines: { color: '#29242f' } },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#a89fb1', width: 1, style: LineStyle.Dotted, labelBackgroundColor: '#4a4256' },
+        horzLine: { color: '#a89fb1', width: 1, style: LineStyle.Dotted, labelBackgroundColor: '#4a4256' },
+      },
+      rightPriceScale: { borderColor: '#383241', scaleMargins: { top: 0.12, bottom: 0.2 }, minimumWidth: 56 },
+      timeScale: { borderColor: '#383241', rightOffset: 6, minBarSpacing: 0.8 },
+      localization: { locale: 'en-US' },
+    })
+    this.candles = this.chart.addSeries(CandlestickSeries, {
+      borderVisible: false,
+      // The built-in label shows the last bar on screen, which is wrong as soon as you scroll back.
+      lastValueVisible: false,
+      priceLineVisible: false,
+    })
+    this.volume = this.chart.addSeries(HistogramSeries, {
+      priceScaleId: '',
+      priceFormat: { type: 'volume' },
+      lastValueVisible: false,
+      priceLineVisible: false,
+    })
+    this.volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } })
+    this.applyLook(look)
+
+    this.chart.timeScale().subscribeVisibleLogicalRangeChange(this.onRange)
+    // The plot changes width when longer prices widen the axis; the overlay buttons sit against it.
+    this.chart.timeScale().subscribeSizeChange(() => onFrame(this.readFrame))
+    this.chart.subscribeCrosshairMove(this.onCrosshair)
+
+    const watchSize = new ResizeObserver(([entry]) => {
+      const box = entry!.contentRect
+      if (box.width < 1 || box.height < 1) return
+      this.size = { w: Math.floor(box.width), h: Math.floor(box.height) }
+      onFrame(this.draw)
+    })
+    watchSize.observe(host)
+    const watchView = new IntersectionObserver(([entry]) => {
+      this.visible = entry!.isIntersecting
+      if (this.visible) onFrame(this.draw)
+    })
+    watchView.observe(host)
+
+    // The library switches auto scale off by itself when the price axis is dragged, without an event.
+    const readScale = () => onFrame(this.readScale)
+    for (const type of ['pointerup', 'dblclick', 'wheel', 'touchend'] as const) {
+      host.addEventListener(type, readScale, { passive: true })
+      this.undo.push(() => host.removeEventListener(type, readScale))
+    }
+    this.undo.push(
+      () => watchSize.disconnect(),
+      () => watchView.disconnect(),
+      joinCrosshair(this),
+    )
+  }
+
+  setSeries(series: Series): void {
+    if (this.series === series) return
+    this.stopSeries()
+    this.series = series
+    this.hoverTime = null
+    this.scale.daily = isDaily(series.tf)
+    this.chart.timeScale().applyOptions({ timeVisible: !this.scale.daily, secondsVisible: false })
+    this.stopSeries = series.listen({
+      onChange: (from) => {
+        this.dirtyFrom = Math.min(this.dirtyFrom, from)
+        onFrame(this.draw)
+      },
+      onRebuild: (reason) => {
+        this.rebuild = true
+        if (reason === 'replace') this.fresh = true
+        onFrame(this.draw)
+      },
+    })
+    this.rebuild = true
+    this.fresh = true
+    this.tick = null
+    onFrame(this.draw)
+  }
+
+  setTick(tick: number | null): void {
+    if (this.tick === tick) return
+    this.tick = tick
+    this.applyTick()
+    onFrame(this.draw)
+  }
+
+  applyLook(look: Look): void {
+    const before = this.look
+    this.look = look
+    this.scale.zone = look.zone
+    const { up, down } = look.colors
+    this.volumeUp = withAlpha(up, 0.32)
+    this.volumeDown = withAlpha(down, 0.32)
+    this.candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down })
+    this.candles.priceScale().applyOptions({ mode: look.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal })
+    const marks: DeepPartial<TimeScaleOptions> = {
+      tickMarkFormatter: (t: Time, kind: number) => formatAxisMark(Number(t), kind, this.look.zone, this.scale.daily),
+    }
+    this.chart.applyOptions({
+      layout: { attributionLogo: look.logo, fontSize: look.fontSize },
+      localization: { timeFormatter: (t: Time) => formatStamp(Number(t), this.look.zone, this.scale.daily) },
+      timeScale: marks,
+    })
+    if (look.logo) this.tidyLogo()
+    if (before.zone !== look.zone || before.colors !== look.colors) {
+      // Mark weights and volume colours are stored per point, so the points must be handed over again.
+      if (before.zone !== look.zone) this.reweigh()
+      this.rebuild = true
+      onFrame(this.draw)
+    }
+    if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
+  }
+
+  setAutoScale(on: boolean): void {
+    this.candles.priceScale().applyOptions({ autoScale: on })
+    this.autoScale.value = on
+  }
+
+  toLatest(): void {
+    this.chart.timeScale().scrollToRealTime()
+    this.setAutoScale(true)
+  }
+
+  checkRange(): void {
+    this.onRange(this.chart.timeScale().getVisibleLogicalRange())
+  }
+
+  retryOlder(): void {
+    void this.series?.loadOlder()
+  }
+
+  showCrosshair(point: CrosshairPoint | null): void {
+    this.pendingPeer = point
+    onFrame(this.drawPeer)
+  }
+
+  destroy(): void {
+    if (this.sharing) shareCrosshair(this, null)
+    cancelFrame(this.draw)
+    cancelFrame(this.drawPeer)
+    cancelFrame(this.readFrame)
+    cancelFrame(this.readScale)
+    this.stopSeries()
+    for (const fn of this.undo) fn()
+    this.chart.remove()
+  }
+
+  private readonly draw = (): void => {
+    if (!this.visible || !this.series) return
+    if (this.size) {
+      this.chart.resize(this.size.w, this.size.h)
+      this.size = null
+    }
+    const bars = this.series.bars
+    if (this.rebuild) this.drawAll(bars)
+    else if (this.dirtyFrom !== Infinity) {
+      const from = lowerBound(bars, this.dirtyFrom)
+      if (bars.length - from > MAX_STEPS) this.drawAll(bars)
+      else for (let i = from; i < bars.length; i++) this.drawOne(bars[i]!)
+    }
+    this.dirtyFrom = Infinity
+    this.drawPrice(bars[bars.length - 1])
+    this.read()
+  }
+
+  private drawPrice(last: BarTuple | undefined): void {
+    if (!last) {
+      if (this.priceLine) this.candles.removePriceLine(this.priceLine)
+      this.priceLine = null
+      return
+    }
+    const color = last[4] >= last[1] ? this.look.colors.up : this.look.colors.down
+    const line = { price: last[4], color }
+    if (this.priceLine) this.priceLine.applyOptions(line)
+    else {
+      this.priceLine = this.candles.createPriceLine({
+        ...line,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dotted,
+        axisLabelVisible: true,
+        title: '',
+      })
+    }
+  }
+
+  private drawAll(bars: readonly BarTuple[]): void {
+    this.applyTick()
+    this.candles.setData(
+      bars.map((b) => ({ time: b[0] as UTCTimestamp, open: b[1], high: b[2], low: b[3], close: b[4] })),
+    )
+    this.volume.setData(
+      bars.map((b) => ({ time: b[0] as UTCTimestamp, value: b[5], color: this.volumeColor(b) })),
+    )
+    this.drawnLast = bars[bars.length - 1]?.[0] ?? -Infinity
+    this.rebuild = false
+    if (this.fresh && bars.length > 0) {
+      this.fresh = false
+      this.resetView(bars.length)
+    }
+    if (this.keepRange) {
+      this.chart.timeScale().setVisibleLogicalRange(this.keepRange)
+      this.keepRange = null
+    }
+    if (this.look.logo) this.tidyLogo()
+    // A wide view can still show the start after one page has arrived.
+    const range = this.chart.timeScale().getVisibleLogicalRange()
+    if (range) this.onRange(range)
+  }
+
+  private drawOne(b: BarTuple): void {
+    const time = b[0] as UTCTimestamp
+    const past = b[0] < this.drawnLast
+    this.candles.update({ time, open: b[1], high: b[2], low: b[3], close: b[4] }, past)
+    this.volume.update({ time, value: b[5], color: this.volumeColor(b) }, past)
+    if (!past) this.drawnLast = b[0]
+  }
+
+  private volumeColor(b: BarTuple): string {
+    return b[4] >= b[1] ? this.volumeUp : this.volumeDown
+  }
+
+  private resetView(count: number): void {
+    const plot = this.chart.timeScale().width()
+    const spacing = plot < 420 ? 5 : plot < 900 ? 6.5 : 8
+    this.chart.timeScale().applyOptions({ barSpacing: spacing })
+    const shown = plot / spacing
+    this.chart.timeScale().setVisibleLogicalRange({ from: count - shown + 6, to: count + 5 })
+    this.setAutoScale(true)
+  }
+
+  private reweigh(): void {
+    this.keepRange = this.chart.timeScale().getVisibleLogicalRange()
+    this.candles.setData([])
+    this.volume.setData([])
+  }
+
+  private applyTick(): void {
+    const bars = this.series?.bars
+    const last = bars?.[bars.length - 1]
+    const tick = this.tick ?? (last ? guessTick(last[4]) : 0.01)
+    if (tick === this.usedTick) return
+    this.usedTick = tick
+    this.candles.applyOptions({ priceFormat: { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } })
+  }
+
+  private read(): void {
+    const bars = this.series?.bars ?? []
+    const last = bars[bars.length - 1] ?? null
+    let i = bars.length - 1
+    let hovering = false
+    if (this.hoverTime !== null) {
+      const at = lowerBound(bars, this.hoverTime)
+      if (bars[at]?.[0] === this.hoverTime) {
+        i = at
+        hovering = true
+      }
+    }
+    const axis = this.chart.priceScale('right').width()
+    if (axis !== this.axis) {
+      this.axis = axis
+      this.host.parentElement?.style.setProperty('--axis', `${axis}px`)
+    }
+    this.onReading({ bar: bars[i] ?? null, previous: bars[i - 1] ?? null, last, hovering, tick: this.usedTick || 0.01 })
+  }
+
+  private readonly readFrame = (): void => this.read()
+
+  private readonly onRange = (range: LogicalRange | null): void => {
+    const s = this.series
+    if (!range || !s || s.bars.length === 0) return
+    const away = range.to < s.bars.length - 2
+    if (away !== this.away.peek()) this.away.value = away
+    const atStart = range.from < 0 && s.older.peek() === 'end'
+    if (atStart !== this.atStart.peek()) this.atStart.value = atStart
+    if (range.from < OLDER_MARGIN && s.older.peek() === 'idle' && !this.fresh) void s.loadOlder()
+  }
+
+  private readonly onCrosshair = (event: MouseEventParams<Time>): void => {
+    const time = event.time === undefined ? null : Number(event.time)
+    if (time !== this.hoverTime) {
+      this.hoverTime = time
+      onFrame(this.readFrame)
+    }
+    // Moves caused by a linked chart carry no source event; passing them on would echo forever.
+    if (!this.look.linkCrosshair || !this.series) return
+    if (event.sourceEvent && event.point && time !== null) {
+      const price = this.candles.coordinateToPrice(event.point.y)
+      if (price === null) return
+      this.sharing = true
+      shareCrosshair(this, { time, price, symbol: this.series.symbol })
+    } else if (this.sharing && !event.point) {
+      this.sharing = false
+      shareCrosshair(this, null)
+    }
+  }
+
+  private readonly drawPeer = (): void => {
+    const point = this.pendingPeer
+    this.pendingPeer = undefined
+    if (point === undefined || !this.series) return
+    const bars = this.series.bars
+    const i = point ? lowerBound(bars, point.time + 1) - 1 : -1
+    const bar = bars[i]
+    if (!point || !bar || !this.visible || !this.look.linkCrosshair) {
+      this.chart.clearCrosshairPosition()
+      this.hoverTime = null
+      this.read()
+      return
+    }
+    const price = point.symbol === this.series.symbol ? point.price : bar[4]
+    this.chart.setCrosshairPosition(price, bar[0] as UTCTimestamp, this.candles)
+  }
+
+  private readonly readScale = (): void => {
+    const on = this.candles.priceScale().options().autoScale
+    if (on !== this.autoScale.peek()) this.autoScale.value = on
+  }
+
+  // The logo and its link to tradingview.com are required by the licence. The library also puts this
+  // site's address in the link, which would reveal a private host name.
+  private tidyLogo(): void {
+    const link = this.host.querySelector<HTMLAnchorElement>('#tv-attr-logo')
+    if (!link) return
+    link.href = 'https://www.tradingview.com/'
+    link.rel = 'noopener noreferrer'
+  }
+}

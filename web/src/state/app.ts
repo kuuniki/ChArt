@@ -1,0 +1,341 @@
+import { batch, computed, effect, signal, type Signal } from '@preact/signals'
+import { api, ApiError } from '../data/api'
+import { SyncedDoc, type DocBackend } from '../data/doc'
+import { infoOf, keepSymbols, loadProviders, startMarket } from '../data/market'
+import { socket } from '../data/socket'
+import {
+  copyName,
+  fillCharts,
+  gridCount,
+  migratePrefs,
+  migrateWatchlists,
+  migrateWorkspace,
+  newId,
+  newLayout,
+  patchChart,
+  type ChartConfig,
+  type GridId,
+  type Layout,
+  type Links,
+  type Prefs,
+  type WatchList,
+} from '../lib/workspace'
+import { showToast } from './ui'
+
+const DEFAULT_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE'].map((b) => `coinbase:${b}-USD`)
+
+const backend: DocBackend = {
+  get: (key) => api.getState(key),
+  put: (key, rev, value, keepalive) => api.putState(key, rev, value, keepalive),
+}
+const cache = {
+  read: (key: string) => {
+    try {
+      return localStorage.getItem(`wickline.doc.${key}`)
+    } catch {
+      return null
+    }
+  },
+  write: (key: string, text: string) => localStorage.setItem(`wickline.doc.${key}`, text),
+}
+
+export const watchDoc = new SyncedDoc('watchlist', (raw) => migrateWatchlists(raw, DEFAULT_SYMBOLS), backend, cache)
+const firstSymbols = (): string[] => watchDoc.value.peek().lists[0]?.symbols ?? DEFAULT_SYMBOLS
+export const workDoc = new SyncedDoc('workspace', (raw) => migrateWorkspace(raw, firstSymbols()), backend, cache)
+export const prefsDoc = new SyncedDoc('prefs', migratePrefs, backend, cache)
+const docs = { watchlist: watchDoc, workspace: workDoc, prefs: prefsDoc }
+
+export const saveState = computed(() => {
+  const all = [watchDoc.saving.value, workDoc.saving.value, prefsDoc.saving.value]
+  return all.includes('failed') ? 'failed' : all.includes('saving') ? 'saving' : 'saved'
+})
+
+/** Kept on this device only: a phone and a PC look at different layouts at the same time. */
+interface Device {
+  layout: string
+  list: string
+  chart: Record<string, string>
+  rail: boolean
+}
+
+function readDevice(): Device {
+  const fallback: Device = { layout: '', list: '', chart: {}, rail: true }
+  try {
+    const saved = JSON.parse(localStorage.getItem('wickline.device') ?? '{}') as Partial<Device>
+    return { ...fallback, ...saved, chart: { ...saved.chart } }
+  } catch {
+    return fallback
+  }
+}
+
+export const device = signal<Device>(readDevice())
+effect(() => {
+  try {
+    localStorage.setItem('wickline.device', JSON.stringify(device.value))
+  } catch {
+    // Private browsing: the choice lasts for this visit.
+  }
+})
+const setDevice = (patch: Partial<Device>) => {
+  device.value = { ...device.value, ...patch }
+}
+
+export const layouts = computed(() => workDoc.value.value.layouts)
+export const layout = computed<Layout>(
+  () => layouts.value.find((l) => l.id === device.value.layout) ?? layouts.value[0]!,
+)
+export const shownCharts = computed(() => layout.value.charts.slice(0, gridCount(layout.value.grid)))
+export const activeChart = computed<ChartConfig>(() => {
+  const id = device.value.chart[layout.value.id]
+  return shownCharts.value.find((c) => c.id === id) ?? shownCharts.value[0]!
+})
+export const maximised = signal<string | null>(null)
+effect(() => {
+  const id = maximised.value
+  if (id && !shownCharts.value.some((c) => c.id === id)) maximised.value = null
+})
+
+export const lists = computed(() => watchDoc.value.value.lists)
+export const watchlist = computed<WatchList>(
+  () => lists.value.find((l) => l.id === device.value.list) ?? lists.value[0]!,
+)
+export const prefs = computed<Prefs>(() => prefsDoc.value.value)
+
+export function selectChart(id: string): void {
+  if (activeChart.peek().id === id) return
+  setDevice({ chart: { ...device.peek().chart, [layout.peek().id]: id } })
+}
+
+export function stepChart(by: number): void {
+  const charts = shownCharts.peek()
+  const i = charts.indexOf(activeChart.peek()) + by
+  const next = charts[(i + charts.length) % charts.length]
+  if (next) selectChart(next.id)
+}
+
+export function selectLayout(id: string): void {
+  batch(() => {
+    maximised.value = null
+    setDevice({ layout: id })
+  })
+}
+
+export const toggleRail = (): void => setDevice({ rail: !device.peek().rail })
+export const selectList = (id: string): void => setDevice({ list: id })
+
+function editLayout(id: string, change: (l: Layout) => Layout): void {
+  workDoc.update((w) => ({ ...w, layouts: w.layouts.map((l) => (l.id === id ? change(l) : l)) }))
+}
+
+export function updateChart(chartId: string, patch: Partial<Omit<ChartConfig, 'id'>>): void {
+  editLayout(layout.peek().id, (l) => patchChart(l, chartId, patch))
+}
+
+export function setGrid(grid: GridId): void {
+  batch(() => {
+    maximised.value = null
+    editLayout(layout.peek().id, (l) => fillCharts({ ...l, grid }, watchlist.peek().symbols))
+  })
+}
+
+export function toggleLink(key: keyof Links): void {
+  editLayout(layout.peek().id, (l) => ({ ...l, link: { ...l.link, [key]: !l.link[key] } }))
+}
+
+export function addLayout(name: string): void {
+  const made = newLayout(name, watchlist.peek().symbols)
+  batch(() => {
+    workDoc.update((w) => ({ ...w, layouts: [...w.layouts, made] }))
+    selectLayout(made.id)
+  })
+}
+
+export function renameLayout(id: string, name: string): void {
+  editLayout(id, (l) => ({ ...l, name }))
+}
+
+export function duplicateLayout(id: string): void {
+  const source = layouts.peek().find((l) => l.id === id)
+  if (!source) return
+  const made: Layout = {
+    ...structuredClone(source),
+    id: newId(),
+    name: copyName(source.name, layouts.peek().map((l) => l.name)),
+  }
+  made.charts = made.charts.map((c) => ({ ...c, id: newId() }))
+  batch(() => {
+    workDoc.update((w) => {
+      const at = w.layouts.findIndex((l) => l.id === id) + 1
+      return { ...w, layouts: [...w.layouts.slice(0, at), made, ...w.layouts.slice(at)] }
+    })
+    selectLayout(made.id)
+  })
+}
+
+export function deleteLayout(id: string): void {
+  const all = layouts.peek()
+  const at = all.findIndex((l) => l.id === id)
+  const gone = all[at]
+  if (!gone || all.length < 2) return
+  const wasActive = layout.peek().id === id
+  batch(() => {
+    if (wasActive) selectLayout((all[at + 1] ?? all[at - 1])!.id)
+    workDoc.update((w) => ({ ...w, layouts: w.layouts.filter((l) => l.id !== id) }))
+  })
+  showToast(`Deleted “${gone.name}”`, {
+    label: 'Undo',
+    run: () =>
+      batch(() => {
+        workDoc.update((w) => ({ ...w, layouts: [...w.layouts.slice(0, at), gone, ...w.layouts.slice(at)] }))
+        if (wasActive) selectLayout(id)
+      }),
+  })
+}
+
+function editList(id: string, change: (l: WatchList) => WatchList): void {
+  watchDoc.update((w) => ({ ...w, lists: w.lists.map((l) => (l.id === id ? change(l) : l)) }))
+}
+
+export function setListSymbols(id: string, symbols: string[]): void {
+  editList(id, (l) => ({ ...l, symbols }))
+}
+
+export function toggleInList(symbol: string): void {
+  const l = watchlist.peek()
+  setListSymbols(l.id, l.symbols.includes(symbol) ? l.symbols.filter((s) => s !== symbol) : [...l.symbols, symbol])
+}
+
+export function removeFromList(symbol: string): void {
+  const l = watchlist.peek()
+  const at = l.symbols.indexOf(symbol)
+  if (at < 0) return
+  setListSymbols(l.id, l.symbols.filter((s) => s !== symbol))
+  showToast(`Removed ${infoLabel(symbol)}`, {
+    label: 'Undo',
+    run: () =>
+      editList(l.id, (now) =>
+        now.symbols.includes(symbol)
+          ? now
+          : { ...now, symbols: [...now.symbols.slice(0, at), symbol, ...now.symbols.slice(at)] },
+      ),
+  })
+}
+
+function infoLabel(symbol: string): string {
+  const info = infoOf(symbol).peek()
+  return info ? `${info.base}/${info.quote}` : symbol.slice(symbol.indexOf(':') + 1)
+}
+
+export function addList(name: string): void {
+  const made: WatchList = { id: newId(), name, symbols: [] }
+  batch(() => {
+    watchDoc.update((w) => ({ ...w, lists: [...w.lists, made] }))
+    selectList(made.id)
+  })
+}
+
+export const renameList = (id: string, name: string): void => editList(id, (l) => ({ ...l, name }))
+
+export function deleteList(id: string): void {
+  const all = lists.peek()
+  const at = all.findIndex((l) => l.id === id)
+  const gone = all[at]
+  if (!gone || all.length < 2) return
+  watchDoc.update((w) => ({ ...w, lists: w.lists.filter((l) => l.id !== id) }))
+  showToast(`Deleted “${gone.name}”`, {
+    label: 'Undo',
+    run: () =>
+      batch(() => {
+        watchDoc.update((w) => ({ ...w, lists: [...w.lists.slice(0, at), gone, ...w.lists.slice(at)] }))
+        selectList(id)
+      }),
+  })
+}
+
+export const setPrefs = (patch: Partial<Prefs>): void => prefsDoc.update((p) => ({ ...p, ...patch }))
+
+export type Boot = { phase: 'loading' } | { phase: 'ready' } | { phase: 'blocked'; message: string }
+export const boot = signal<Boot>({ phase: 'loading' })
+export const account = signal('')
+
+/** The first visit picks major pairs from whichever sources this server really has. */
+async function seedFirstVisit(): Promise<void> {
+  const picks = await Promise.all(
+    ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE'].map(async (base) => {
+      const hits = (await api.symbols(base, 20)).filter((s) => s.base === base)
+      return (hits.find((s) => s.quote === 'USD') ?? hits[0])?.id
+    }),
+  )
+  const symbols = picks.filter((s): s is string => Boolean(s))
+  if (symbols.length === 0) return
+  batch(() => {
+    watchDoc.seed(migrateWatchlists(null, symbols))
+    workDoc.seed(migrateWorkspace(null, symbols))
+  })
+}
+
+async function syncDocs(): Promise<void> {
+  await watchDoc.pull()
+  await Promise.all([workDoc.pull(), prefsDoc.pull()])
+}
+
+export async function start(): Promise<void> {
+  boot.value = { phase: 'loading' }
+  try {
+    const me = await api.me()
+    account.value = me.name || me.login
+    await syncDocs()
+    if (watchDoc.rev === 0 && workDoc.rev === 0) await seedFirstVisit().catch(() => {})
+  } catch (error) {
+    const refused = error instanceof ApiError && (error.status === 401 || error.status === 403)
+    const cached = workDoc.rev > 0
+    if (refused || !cached) {
+      boot.value = { phase: 'blocked', message: error instanceof Error ? error.message : 'Wickline could not start.' }
+      return
+    }
+  }
+  boot.value = { phase: 'ready' }
+  if (!started) {
+    started = true
+    startMarket(
+      (key, rev) => docs[key as keyof typeof docs]?.noticed(rev),
+      () => {
+        for (const d of Object.values(docs)) void (d.dirty ? d.flush() : d.pull()).catch(() => {})
+      },
+    )
+    // Pages that iOS closes never run timers again, so unsaved work goes out as they hide.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) for (const d of Object.values(docs)) void d.flush(true)
+    })
+    void loadProviders()
+  }
+}
+let started = false
+
+/** Which symbols need quotes right now; `listVisible` is false while no watchlist is on screen. */
+export function trackQuotes(listVisible: Signal<boolean>): () => void {
+  let sent = ''
+  return effect(() => {
+    if (boot.value.phase !== 'ready') return
+    const wanted = new Set(shownCharts.value.map((c) => c.symbol))
+    if (listVisible.value) for (const s of watchlist.value.symbols) wanted.add(s)
+    const symbols = [...wanted].sort()
+    const key = symbols.join('\n')
+    if (key === sent) return
+    sent = key
+    socket.setQuotes(symbols)
+  })
+}
+
+effect(() => {
+  const ids = new Set<string>()
+  for (const l of lists.value) for (const s of l.symbols) ids.add(s)
+  for (const l of layouts.value) for (const c of l.charts) ids.add(c.symbol)
+  for (const id of ids) infoSeen(id)
+  keepSymbols([...ids])
+})
+function infoSeen(id: string): void {
+  // Reading the signal makes the cache rewrite itself once the lookup lands. Only for visible ones.
+  if (boot.value.phase === 'ready' && (shownCharts.value.some((c) => c.symbol === id) || watchlist.value.symbols.includes(id)))
+    void infoOf(id).value
+}

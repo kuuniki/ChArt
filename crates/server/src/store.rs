@@ -1,0 +1,430 @@
+//! SQLite storage. One connection, only ever touched from blocking threads.
+
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde::Serialize;
+use serde_json::value::RawValue;
+use wickline_core::{Bar, Timeframe};
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS series(
+    id INTEGER PRIMARY KEY,
+    symbol TEXT NOT NULL,
+    tf TEXT NOT NULL,
+    origin INTEGER,
+    UNIQUE(symbol, tf)
+);
+CREATE TABLE IF NOT EXISTS bars(
+    series_id INTEGER NOT NULL,
+    t INTEGER NOT NULL,
+    o REAL NOT NULL, h REAL NOT NULL, l REAL NOT NULL, c REAL NOT NULL, v REAL NOT NULL,
+    PRIMARY KEY(series_id, t)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS ranges(
+    series_id INTEGER NOT NULL,
+    start INTEGER NOT NULL,
+    stop INTEGER NOT NULL,
+    PRIMARY KEY(series_id, start)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, rev INTEGER NOT NULL, json TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+";
+
+pub type Result<T> = rusqlite::Result<T>;
+
+/// Closed bars that are known to be complete for `start..stop`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chunk {
+    pub symbol: String,
+    pub tf: Timeframe,
+    pub bars: Vec<Bar>,
+    pub start: i64,
+    pub stop: i64,
+    /// Nothing exists before this time.
+    pub origin: Option<i64>,
+}
+
+/// Part of one unbroken stretch of stored history.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Segment {
+    /// Ascending, the newest ones first in line when a limit cuts them off.
+    pub bars: Vec<Bar>,
+    /// Where the unbroken stretch begins.
+    pub start: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Versioned {
+    pub rev: i64,
+    pub value: Option<Box<RawValue>>,
+}
+
+pub enum Put {
+    Saved(i64),
+    Conflict(Versioned),
+}
+
+pub struct Store {
+    db: Mutex<Connection>,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::init(Connection::open(path)?)
+    }
+
+    pub fn in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(db: Connection) -> Result<Self> {
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        db.pragma_update(None, "journal_mode", "WAL")?;
+        db.pragma_update(None, "synchronous", "NORMAL")?;
+        // Negative means KiB.
+        db.pragma_update(None, "cache_size", -4096)?;
+        db.pragma_update(None, "journal_size_limit", 8 * 1024 * 1024)?;
+        db.execute_batch(SCHEMA)?;
+        Ok(Self { db: Mutex::new(db) })
+    }
+
+    /// Runs `f` on a blocking thread.
+    pub async fn call<T, F>(self: &Arc<Self>, f: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Store) -> Result<T> + Send + 'static,
+    {
+        let store = self.clone();
+        match tokio::task::spawn_blocking(move || f(&store)).await {
+            Ok(result) => result,
+            Err(_) => Err(rusqlite::Error::InvalidQuery),
+        }
+    }
+
+    pub fn save(&self, chunks: &[Chunk]) -> Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        for chunk in chunks {
+            save_chunk(&tx, chunk)?;
+        }
+        tx.commit()
+    }
+
+    /// End of the newest complete stretch.
+    pub fn newest_stop(&self, symbol: &str, tf: Timeframe) -> Result<Option<i64>> {
+        self.db.lock().unwrap().query_row(
+            "SELECT max(stop) FROM ranges JOIN series ON series.id = series_id WHERE symbol = ? AND tf = ?",
+            params![symbol, tf.as_str()],
+            |r| r.get(0),
+        )
+    }
+
+    pub fn origin(&self, symbol: &str, tf: Timeframe) -> Result<Option<i64>> {
+        Ok(self
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT origin FROM series WHERE symbol = ? AND tf = ?",
+                params![symbol, tf.as_str()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten())
+    }
+
+    /// Up to `limit` bars that end right at `before` without a gap, or `None` when the time just
+    /// before `before` is not covered.
+    pub fn read_back(
+        &self,
+        symbol: &str,
+        tf: Timeframe,
+        before: i64,
+        limit: usize,
+    ) -> Result<Option<Segment>> {
+        let db = self.db.lock().unwrap();
+        let found: Option<(i64, i64)> = db
+            .query_row(
+                "SELECT series_id, start FROM ranges JOIN series ON series.id = series_id
+                 WHERE symbol = ? AND tf = ? AND start < ? AND stop >= ?",
+                params![symbol, tf.as_str(), before, before],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((id, start)) = found else {
+            return Ok(None);
+        };
+        let mut query = db.prepare_cached(
+            "SELECT t, o, h, l, c, v FROM bars WHERE series_id = ? AND t >= ? AND t < ?
+             ORDER BY t DESC LIMIT ?",
+        )?;
+        let mut bars = query
+            .query_map(params![id, start, before, limit as i64], |r| {
+                Ok(Bar::new(
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>>>()?;
+        bars.reverse();
+        Ok(Some(Segment { bars, start }))
+    }
+
+    pub fn state(&self, key: &str) -> Result<Versioned> {
+        read_state(&self.db.lock().unwrap(), key)
+    }
+
+    /// Saves only when `rev` is the current revision.
+    pub fn put_state(&self, key: &str, rev: i64, json: &str) -> Result<Put> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let current = read_state(&tx, key)?;
+        if current.rev != rev {
+            return Ok(Put::Conflict(current));
+        }
+        tx.execute(
+            "INSERT INTO state(key, rev, json) VALUES(?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET rev = ?2, json = ?3",
+            params![key, rev + 1, json],
+        )?;
+        tx.commit()?;
+        Ok(Put::Saved(rev + 1))
+    }
+
+    pub fn meta(&self, key: &str) -> Result<Option<String>> {
+        self.db
+            .lock()
+            .unwrap()
+            .query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0))
+            .optional()
+    }
+
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.db.lock().unwrap().execute(
+            "INSERT INTO meta(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
+            [key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Stores `value` unless the key exists, and returns whichever value holds now.
+    pub fn claim_meta(&self, key: &str, value: &str) -> Result<String> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT OR IGNORE INTO meta(key, value) VALUES(?, ?)",
+            [key, value],
+        )?;
+        db.query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0))
+    }
+
+    /// Folds the write-ahead log back into the main file.
+    pub fn checkpoint(&self) -> Result<()> {
+        self.db
+            .lock()
+            .unwrap()
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+    }
+}
+
+fn read_state(db: &Connection, key: &str) -> Result<Versioned> {
+    let row: Option<(i64, String)> = db
+        .query_row("SELECT rev, json FROM state WHERE key = ?", [key], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    Ok(match row {
+        Some((rev, json)) => Versioned {
+            rev,
+            value: RawValue::from_string(json).ok(),
+        },
+        None => Versioned {
+            rev: 0,
+            value: None,
+        },
+    })
+}
+
+fn save_chunk(tx: &Transaction<'_>, chunk: &Chunk) -> Result<()> {
+    let tf = chunk.tf.as_str();
+    tx.prepare_cached("INSERT OR IGNORE INTO series(symbol, tf) VALUES(?, ?)")?
+        .execute(params![chunk.symbol, tf])?;
+    let id: i64 = tx
+        .prepare_cached("SELECT id FROM series WHERE symbol = ? AND tf = ?")?
+        .query_row(params![chunk.symbol, tf], |r| r.get(0))?;
+    if let Some(origin) = chunk.origin {
+        tx.execute(
+            "UPDATE series SET origin = ? WHERE id = ?",
+            params![origin, id],
+        )?;
+    }
+    if chunk.start >= chunk.stop {
+        return Ok(());
+    }
+    {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO bars(series_id, t, o, h, l, c, v) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(series_id, t) DO UPDATE SET o = ?3, h = ?4, l = ?5, c = ?6, v = ?7",
+        )?;
+        for b in &chunk.bars {
+            // A bar outside the range would be stored without being covered.
+            if (chunk.start..chunk.stop).contains(&b.t) {
+                insert.execute(params![id, b.t, b.o, b.h, b.l, b.c, b.v])?;
+            }
+        }
+    }
+    let (start, stop): (Option<i64>, Option<i64>) = tx.query_row(
+        "SELECT min(start), max(stop) FROM ranges WHERE series_id = ? AND start <= ? AND stop >= ?",
+        params![id, chunk.stop, chunk.start],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    tx.execute(
+        "DELETE FROM ranges WHERE series_id = ? AND start <= ? AND stop >= ?",
+        params![id, chunk.stop, chunk.start],
+    )?;
+    tx.execute(
+        "INSERT INTO ranges(series_id, start, stop) VALUES(?, ?, ?)",
+        params![
+            id,
+            start.map_or(chunk.start, |s| s.min(chunk.start)),
+            stop.map_or(chunk.stop, |s| s.max(chunk.stop))
+        ],
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TF: Timeframe = Timeframe::H1;
+    const S: &str = "coinbase:BTC-USD";
+
+    fn chunk(from: i64, to: i64) -> Chunk {
+        Chunk {
+            symbol: S.into(),
+            tf: TF,
+            bars: (from..to)
+                .map(|i| Bar::from_trade(i * 3600, i as f64 + 1.0, 1.0))
+                .collect(),
+            start: from * 3600,
+            stop: to * 3600,
+            origin: None,
+        }
+    }
+
+    fn hours(segment: Option<Segment>) -> Option<(i64, Vec<i64>)> {
+        segment.map(|s| (s.start / 3600, s.bars.iter().map(|b| b.t / 3600).collect()))
+    }
+
+    #[test]
+    fn a_gap_is_never_crossed() {
+        let store = Store::in_memory().unwrap();
+        store.save(&[chunk(0, 5), chunk(8, 12)]).unwrap();
+        let read = |before: i64, n| hours(store.read_back(S, TF, before * 3600, n).unwrap());
+        assert_eq!(read(12, 100), Some((8, vec![8, 9, 10, 11])));
+        assert_eq!(read(12, 2), Some((8, vec![10, 11])));
+        assert_eq!(read(8, 100), None, "hour 7 is missing");
+        assert_eq!(read(6, 100), None, "hour 5 is missing");
+        assert_eq!(read(5, 100), Some((0, vec![0, 1, 2, 3, 4])));
+        assert_eq!(read(13, 100), None, "hour 12 is missing");
+        store.save(&[chunk(5, 8)]).unwrap();
+        assert_eq!(read(12, 100), Some((0, (0..12).collect())));
+    }
+
+    #[test]
+    fn ranges_merge_when_touching_or_overlapping() {
+        let store = Store::in_memory().unwrap();
+        store
+            .save(&[chunk(0, 5), chunk(5, 7), chunk(3, 9)])
+            .unwrap();
+        let count: i64 = store
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT count(*) FROM ranges", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(store.newest_stop(S, TF).unwrap(), Some(9 * 3600));
+        assert_eq!(store.newest_stop(S, Timeframe::D1).unwrap(), None);
+        assert_eq!(store.newest_stop("kraken:BTC/USD", TF).unwrap(), None);
+    }
+
+    #[test]
+    fn an_interval_without_trades_is_covered_not_missing() {
+        let store = Store::in_memory().unwrap();
+        let mut c = chunk(0, 6);
+        c.bars.retain(|b| b.t != 3 * 3600);
+        store.save(&[c]).unwrap();
+        let got = hours(store.read_back(S, TF, 6 * 3600, 10).unwrap());
+        assert_eq!(got, Some((0, vec![0, 1, 2, 4, 5])));
+    }
+
+    #[test]
+    fn later_saves_win_and_stray_bars_are_dropped() {
+        let store = Store::in_memory().unwrap();
+        store.save(&[chunk(0, 2)]).unwrap();
+        let mut fixed = chunk(1, 2);
+        fixed.bars[0].c = 99.0;
+        fixed.bars.push(Bar::from_trade(50 * 3600, 1.0, 1.0));
+        store.save(&[fixed]).unwrap();
+        let bars = store.read_back(S, TF, 7200, 10).unwrap().unwrap().bars;
+        assert_eq!((bars.len(), bars[1].c), (2, 99.0));
+        assert_eq!(store.read_back(S, TF, 51 * 3600, 10).unwrap(), None);
+    }
+
+    #[test]
+    fn origin_is_remembered() {
+        let store = Store::in_memory().unwrap();
+        assert_eq!(store.origin(S, TF).unwrap(), None);
+        let mut c = chunk(4, 6);
+        c.origin = Some(4 * 3600);
+        store.save(&[c, chunk(6, 7)]).unwrap();
+        assert_eq!(store.origin(S, TF).unwrap(), Some(4 * 3600));
+    }
+
+    #[test]
+    fn state_needs_the_current_revision() {
+        let store = Store::in_memory().unwrap();
+        let empty = store.state("prefs").unwrap();
+        assert!(empty.rev == 0 && empty.value.is_none());
+        assert!(matches!(
+            store.put_state("prefs", 0, r#"{"a":1}"#).unwrap(),
+            Put::Saved(1)
+        ));
+        match store.put_state("prefs", 0, "2").unwrap() {
+            Put::Conflict(v) => {
+                assert_eq!(v.rev, 1);
+                assert_eq!(v.value.unwrap().get(), r#"{"a":1}"#);
+            }
+            Put::Saved(_) => panic!("stale write accepted"),
+        }
+        assert!(matches!(
+            store.put_state("prefs", 1, "2").unwrap(),
+            Put::Saved(2)
+        ));
+    }
+
+    #[test]
+    fn first_claim_wins() {
+        let store = Store::in_memory().unwrap();
+        assert_eq!(store.claim_meta("owner", "a").unwrap(), "a");
+        assert_eq!(store.claim_meta("owner", "b").unwrap(), "a");
+    }
+
+    #[test]
+    fn survives_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("w.db");
+        Store::open(&path).unwrap().save(&[chunk(0, 3)]).unwrap();
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.newest_stop(S, TF).unwrap(), Some(3 * 3600));
+    }
+}

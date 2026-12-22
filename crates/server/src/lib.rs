@@ -1,0 +1,78 @@
+//! Wickline server: web app, API, live feeds and storage in one process.
+
+pub mod api;
+mod assets;
+pub mod auth;
+pub mod clock;
+pub mod config;
+pub mod engine;
+pub mod providers;
+pub mod store;
+pub mod symbols;
+mod ws;
+
+use std::{io, sync::Arc, time::Duration};
+
+use axum::Router;
+use tokio::{net::TcpListener, sync::watch};
+
+use auth::Auth;
+use config::Config;
+use engine::Engine;
+use store::Store;
+
+#[derive(Clone)]
+pub struct App {
+    pub engine: Arc<Engine>,
+    pub store: Arc<Store>,
+    pub auth: Arc<dyn Auth>,
+    /// Turns true when the server is going down.
+    pub stopping: watch::Receiver<bool>,
+}
+
+/// Serves until `stop` resolves, then lets open requests finish and saves everything.
+pub async fn serve(
+    config: Config,
+    listener: TcpListener,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> io::Result<()> {
+    std::fs::create_dir_all(&config.data)?;
+    let store = Store::open(&config.data.join("wickline.db")).map_err(io::Error::other)?;
+    let store = Arc::new(store);
+    let engine = Arc::new(Engine::new(config.providers(), &store, config.linger));
+    let tasks = engine.start();
+    let (stopping_tx, stopping) = watch::channel(false);
+    let app = App {
+        engine,
+        store: store.clone(),
+        auth: config.auth.build(),
+        stopping: stopping.clone(),
+    };
+    let router: Router = api::router(app, &config.web);
+    tokio::spawn(async move {
+        stop.await;
+        let _ = stopping_tx.send(true);
+    });
+    let mut down = stopping.clone();
+    let graceful = async move {
+        let _ = down.wait_for(|stop| *stop).await;
+    };
+    let server = axum::serve(listener, router).with_graceful_shutdown(graceful);
+    let mut down = stopping;
+    let deadline = async move {
+        let _ = down.wait_for(|stop| *stop).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    };
+    tokio::select! {
+        result = server => result?,
+        () = deadline => tracing::warn!("some connections did not close in time"),
+    }
+    for task in tasks {
+        task.abort();
+    }
+    if let Err(e) = store.call(Store::checkpoint).await {
+        tracing::error!(error = %e, "final checkpoint failed");
+    }
+    tracing::info!("stopped");
+    Ok(())
+}

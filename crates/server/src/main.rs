@@ -1,0 +1,62 @@
+use std::{env, process::ExitCode, time::Duration};
+
+use tokio::{
+    net::TcpListener,
+    signal::unix::{SignalKind, signal},
+};
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::{
+    filter::Targets, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _,
+};
+use wickline_server::{config::Config, serve};
+
+fn main() -> ExitCode {
+    let level = env::var("WICKLINE_LOG")
+        .ok()
+        .and_then(|l| l.parse().ok())
+        .unwrap_or(LevelFilter::INFO);
+    // Our own level; libraries only speak up when something is wrong.
+    let filter = Targets::new()
+        .with_target("wickline_server", level)
+        .with_default(LevelFilter::WARN);
+    tracing_subscriber::registry()
+        .with(fmt::layer().with_target(false).with_ansi(false))
+        .with(filter)
+        .init();
+    let config = match Config::from_env() {
+        Ok(config) => config,
+        Err(why) => {
+            tracing::error!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(4)
+        .thread_stack_size(512 * 1024)
+        .thread_keep_alive(Duration::from_secs(5))
+        .enable_all()
+        .build()
+        .expect("the async runtime starts");
+    match runtime.block_on(run(config)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            tracing::error!(error = %e, "stopped");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(config: Config) -> std::io::Result<()> {
+    let listener = TcpListener::bind(config.bind).await?;
+    let mut term = signal(SignalKind::terminate())?;
+    let mut int = signal(SignalKind::interrupt())?;
+    tracing::info!(address = %listener.local_addr()?, auth = ?config.auth, demo = config.demo, "listening");
+    serve(config, listener, async move {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+        }
+    })
+    .await
+}

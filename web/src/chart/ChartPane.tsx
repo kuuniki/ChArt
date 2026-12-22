@@ -1,0 +1,415 @@
+import { useComputed } from '@preact/signals'
+import type { ComponentChildren } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { infoOf, pool, providerName, providerOf, providers, quoteOf } from '../data/market'
+import type { Series } from '../data/series'
+import { formatCountdown, formatPercent, formatPrice, formatVolume, symbolParts } from '../lib/format'
+import { everySecond } from '../lib/frame'
+import { bucketStart, tfName, tfSeconds, TIMEFRAMES } from '../lib/timeframe'
+import { gridCount, type ChartConfig } from '../lib/workspace'
+import {
+  activeChart,
+  layout,
+  maximised,
+  prefs,
+  selectChart,
+  shownCharts,
+  stepChart,
+  updateChart,
+} from '../state/app'
+import { isPhone, openMenu, openSearch } from '../state/ui'
+import { GridThumb } from '../ui/GridPicker'
+import { Glyph, Icon } from '../ui/Icon'
+import { CANDLES } from './colors'
+import { ChartController, type Look, type Reading } from './controller'
+
+const put = (el: HTMLElement | null, text: string): void => {
+  if (el && el.textContent !== text) el.textContent = text
+}
+
+export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidden: boolean; slot: number }) {
+  const { id, symbol, tf, log } = config
+  const phone = isPhone.value
+  const active = activeChart.value.id === id
+  const full = maximised.value === id
+  const grid = layout.value.grid
+  const linkCrosshair = layout.value.link.crosshair && !phone
+  const logo = phone || full || gridCount(grid) < 4 || slot === gridCount(grid) - 1
+  const colors = CANDLES[prefs.value.colors]
+  const zone = prefs.value.zone
+  const fontSize = phone ? 12 : 13
+
+  const host = useRef<HTMLDivElement>(null)
+  const price = useRef<HTMLSpanElement>(null)
+  const count = useRef<HTMLSpanElement>(null)
+  const wick = useRef<HTMLElement>(null)
+  const legend = useRef<HTMLDivElement>(null)
+  const [ctl, setCtl] = useState<ChartController | null>(null)
+  const [series, setSeries] = useState<Series | null>(null)
+
+  const info = infoOf(symbol).value
+  const { base, quote } = symbolParts(symbol, info ?? undefined)
+  const label = quote ? `${base}/${quote}` : base
+  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair }
+
+  useLayoutEffect(() => {
+    const c = new ChartController(host.current!, look)
+    c.onReading = (r) => showReading(r, legend.current, price.current)
+    setCtl(c)
+    return () => c.destroy()
+  }, [])
+
+  useEffect(() => {
+    if (!ctl) return
+    put(price.current, '')
+    const s = pool.acquire(symbol, tf)
+    ctl.setSeries(s)
+    setSeries(s)
+    return () => pool.release(s)
+  }, [ctl, symbol, tf])
+
+  useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, symbol, tf, info?.tick])
+  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair])
+
+  useEffect(
+    () =>
+      everySecond((nowMs) => {
+        const now = nowMs / 1000
+        const size = tfSeconds(tf)
+        const left = bucketStart(now, tf) + size - now
+        put(count.current, formatCountdown(Math.ceil(left)))
+        if (wick.current) wick.current.style.transform = `scaleX(${(left / size).toFixed(4)})`
+      }),
+    [tf],
+  )
+
+  return (
+    <section
+      class="pane"
+      data-active={active}
+      data-chart={id}
+      hidden={hidden}
+      aria-label={`${label}, ${tfName(tf)}`}
+      onPointerDownCapture={() => selectChart(id)}
+      onFocusCapture={() => selectChart(id)}
+    >
+      <PaneHeader>
+        <button type="button" class="symbol" onClick={() => openSearch('chart')} title="Change symbol">
+          <b>{label}</b>
+          <small>{providerName(providerOf(symbol))}</small>
+        </button>
+        <div class="now">
+          <span ref={price} class="price" />
+          <Change key={symbol} symbol={symbol} />
+        </div>
+        {!phone && (
+          <>
+            <div class="chips" role="radiogroup" aria-label="Timeframe">
+              <TimeframeChips tf={tf} pick={(t) => updateChart(id, { tf: t })} />
+            </div>
+            <button
+              type="button"
+              class="tf-button"
+              title="Change timeframe"
+              onClick={(e) =>
+                openMenu(
+                  e.currentTarget,
+                  'Timeframe',
+                  TIMEFRAMES.map((t) => ({
+                    label: t,
+                    hint: tfName(t),
+                    selected: t === tf,
+                    run: () => updateChart(id, { tf: t }),
+                  })),
+                )
+              }
+            >
+              {tf}
+              <Glyph shape="chevron" />
+            </button>
+          </>
+        )}
+        <span ref={count} class="countdown" title="Time until this bar closes" />
+        {phone ? (
+          <Pager />
+        ) : (
+          gridCount(grid) > 1 && (
+            <button
+              type="button"
+              class="square"
+              title={full ? 'Back to the grid (Esc)' : 'Maximise'}
+              aria-label={full ? 'Back to the grid' : 'Maximise'}
+              onClick={() => {
+                maximised.value = full ? null : id
+              }}
+            >
+              <Glyph shape={full ? 'shrink' : 'expand'} />
+            </button>
+          )
+        )}
+      </PaneHeader>
+      <div class="wick" aria-hidden="true">
+        <i ref={wick} />
+      </div>
+      <div class="plot">
+        <div ref={host} class="canvas" />
+        <div ref={legend} class="legend">
+          <span>
+            O <b />
+          </span>
+          <span>
+            H <b />
+          </span>
+          <span>
+            L <b />
+          </span>
+          <span>
+            C <b />
+          </span>
+          <span class="legend-change">
+            <b />
+          </span>
+          <span class="legend-volume">
+            Vol <b />
+          </span>
+        </div>
+        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} />}
+      </div>
+    </section>
+  )
+}
+
+function PaneHeader({ children }: { children: ComponentChildren }) {
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const swiped = useRef(false)
+  return (
+    <header
+      class="pane-header"
+      onPointerDown={(e) => {
+        swiped.current = false
+        start.current = isPhone.peek() ? { x: e.clientX, y: e.clientY } : null
+      }}
+      onPointerUp={(e) => {
+        const from = start.current
+        start.current = null
+        if (!from) return
+        const dx = e.clientX - from.x
+        if (Math.abs(dx) < 48 || Math.abs(dx) < 2 * Math.abs(e.clientY - from.y)) return
+        swiped.current = true
+        stepChart(dx < 0 ? 1 : -1)
+      }}
+      onClickCapture={(e) => {
+        if (!swiped.current) return
+        swiped.current = false
+        e.stopPropagation()
+        e.preventDefault()
+      }}
+    >
+      {children}
+    </header>
+  )
+}
+
+export function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIMEFRAMES)[number]) => void }) {
+  const chosen = useRef<HTMLButtonElement>(null)
+  // Only the phone row scrolls sideways; a narrow one can hide the current choice.
+  useEffect(() => {
+    const row = chosen.current?.parentElement
+    if (!row || row.scrollWidth <= row.clientWidth) return
+    row.scrollLeft = chosen.current!.offsetLeft - row.clientWidth / 2
+  }, [tf])
+  return (
+    <>
+      {TIMEFRAMES.map((t) => (
+        <button
+          type="button"
+          role="radio"
+          key={t}
+          ref={t === tf ? chosen : null}
+          aria-checked={t === tf}
+          aria-label={tfName(t)}
+          class={t === tf ? 'chip on' : 'chip'}
+          onClick={() => pick(t)}
+        >
+          {t}
+        </button>
+      ))}
+    </>
+  )
+}
+
+/** A small map of the grid: shows which chart this is, and opens the list of all of them. */
+function Pager() {
+  const charts = shownCharts.value
+  if (charts.length < 2) return null
+  const at = charts.indexOf(activeChart.value)
+  return (
+    <button
+      type="button"
+      class="pager"
+      aria-label={`Chart ${at + 1} of ${charts.length}. Choose a chart`}
+      onClick={(e) =>
+        openMenu(
+          e.currentTarget,
+          'Charts in this layout',
+          charts.map((c) => {
+            const p = symbolParts(c.symbol, infoOf(c.symbol).peek() ?? undefined)
+            return {
+              label: p.quote ? `${p.base}/${p.quote}` : p.base,
+              hint: c.tf,
+              selected: c === activeChart.peek(),
+              run: () => selectChart(c.id),
+            }
+          }),
+        )
+      }
+    >
+      <GridThumb grid={layout.value.grid} at={at} />
+      <small>
+        {at + 1}/{charts.length}
+      </small>
+    </button>
+  )
+}
+
+export function Change({ symbol }: { symbol: string }) {
+  const q = quoteOf(symbol)
+  const ratio = useComputed(() => {
+    const v = q.value
+    return v?.open24h ? v.last / v.open24h - 1 : NaN
+  })
+  const text = useComputed(() => (Number.isNaN(ratio.value) ? '' : formatPercent(ratio.value)))
+  const tone = useComputed(() => {
+    const r = ratio.value
+    return `change ${Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
+  })
+  return (
+    <span class={tone} title="Change over 24 hours">
+      {text}
+    </span>
+  )
+}
+
+function showReading(r: Reading, legend: HTMLElement | null, price: HTMLElement | null): void {
+  if (!r.last || !r.bar) {
+    legend?.classList.remove('filled')
+    return
+  }
+  put(price, formatPrice(r.last[4], r.tick))
+  if (!legend) return
+  legend.classList.add('filled')
+  const [, o, h, l, c, v] = r.bar
+  const change = r.previous ? c / r.previous[4] - 1 : c / o - 1
+  const cells = legend.querySelectorAll('b')
+  ;[o, h, l, c].forEach((n, i) => put(cells[i]!, formatPrice(n, r.tick)))
+  put(cells[4]!, formatPercent(change))
+  put(cells[5]!, formatVolume(v))
+  const tone = Math.abs(change) < 0.00005 ? 'flat' : change > 0 ? 'up' : 'down'
+  if (legend.dataset['tone'] !== tone) legend.dataset['tone'] = tone
+}
+
+function Overlays({
+  series,
+  ctl,
+  config,
+  label,
+}: {
+  series: Series
+  ctl: ChartController
+  config: ChartConfig
+  label: string
+}) {
+  const [slow, setSlow] = useState(false)
+  const state = series.state.value
+  const older = series.older.value
+  const away = ctl.away.value
+  const feed = providers.value.find((p) => p.id === providerOf(config.symbol))?.status
+
+  useEffect(() => {
+    setSlow(false)
+    const t = setTimeout(() => setSlow(true), 350)
+    return () => clearTimeout(t)
+  }, [series])
+  // Reaching the end of history does not move the view, so the note has to be worked out again.
+  useEffect(() => {
+    if (older === 'end') ctl.checkRange()
+  }, [older, ctl])
+
+  if (state === 'error') {
+    return (
+      <div class="cover" role="alert">
+        <Icon name="warning" size={24} />
+        <p>
+          <b>{label} did not load.</b>
+          {series.error}
+        </p>
+        <div class="cover-actions">
+          <button type="button" class="button" onClick={() => void series.refresh()}>
+            Try again
+          </button>
+          <button type="button" class="button quiet" onClick={() => openSearch('chart')}>
+            Pick another symbol
+          </button>
+        </div>
+      </div>
+    )
+  }
+  if (state === 'loading') return slow ? <div class="cover hush">Loading {label}</div> : null
+  if (series.bars.length === 0) {
+    return (
+      <div class="cover">
+        <p>
+          <b>
+            No {tfName(config.tf)} bars for {label}.
+          </b>
+          Try another timeframe or symbol.
+        </p>
+      </div>
+    )
+  }
+  return (
+    <>
+      <div class="notes">
+        {feed === 'down' && (
+          <span class="note bad">
+            <Icon name="warning" size={16} />
+            {providerName(providerOf(config.symbol))} is offline. Reconnecting.
+          </span>
+        )}
+        {older === 'loading' && <span class="note">Loading older bars</span>}
+        {older === 'error' && (
+          <button type="button" class="note press" onClick={() => ctl.retryOlder()}>
+            Older bars did not load. Try again
+          </button>
+        )}
+        {ctl.atStart.value && <span class="note">Start of the available history</span>}
+      </div>
+      <div class="tools">
+        {away && (
+          <button type="button" class="tool" title="Jump to the latest bar" onClick={() => ctl.toLatest()}>
+            <Icon name="fast-forward-button" size={16} />
+            Latest
+          </button>
+        )}
+        <button
+          type="button"
+          class="tool"
+          aria-pressed={config.log}
+          title="Logarithmic price scale"
+          onClick={() => updateChart(config.id, { log: !config.log })}
+        >
+          Log
+        </button>
+        <button
+          type="button"
+          class="tool"
+          aria-pressed={ctl.autoScale.value}
+          title="Fit prices to the screen automatically"
+          onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
+        >
+          Auto
+        </button>
+      </div>
+    </>
+  )
+}

@@ -1,0 +1,489 @@
+//! Fake exchanges that speak the real protocols, and a browser stand-in.
+#![allow(dead_code)]
+
+use std::{
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use axum::{
+    Json, Router,
+    extract::{
+        Path, Query, State, WebSocketUpgrade,
+        ws::{Message as AxumMessage, WebSocket},
+    },
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::{broadcast, oneshot},
+    task::JoinHandle,
+};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, client::IntoClientRequest},
+};
+use wickline_server::{auth::Mode, clock, config::Config, providers::Backoff, serve};
+
+/// What a fake sends to everyone connected.
+#[derive(Clone)]
+enum Push {
+    Text(String),
+    Kick,
+}
+
+pub struct Fake {
+    pub addr: SocketAddr,
+    push: broadcast::Sender<Push>,
+    pub state: Arc<Mutex<FakeState>>,
+}
+
+pub struct FakeState {
+    /// Every JSON message received over websockets.
+    pub received: Vec<Value>,
+    pub connections: usize,
+    /// Paths and queries of candle requests.
+    pub requests: Vec<String>,
+    pub listed: i64,
+    /// No trades in this span.
+    pub silence: (i64, i64),
+    /// Added to the volume of every bar, to tell answers apart.
+    pub extra: f64,
+    pub fail_rest: bool,
+    /// Kraken: allow only one ohlc interval per symbol.
+    pub single_interval: bool,
+    pub ohlc: Vec<(String, i64)>,
+}
+
+#[derive(Clone)]
+struct Ctx {
+    push: broadcast::Sender<Push>,
+    state: Arc<Mutex<FakeState>>,
+}
+
+/// Every fake bar follows from its time: open is minutes since the epoch modulo 1000, plus 1000.
+pub fn price(t: i64) -> f64 {
+    1000.0 + (t / 60 % 1000) as f64
+}
+
+impl Fake {
+    async fn start(router: Router<Ctx>) -> Self {
+        let push = broadcast::Sender::new(256);
+        let state = Arc::new(Mutex::new(FakeState {
+            received: Vec::new(),
+            connections: 0,
+            requests: Vec::new(),
+            listed: 0,
+            silence: (0, 0),
+            extra: 0.0,
+            fail_rest: false,
+            single_interval: false,
+            ohlc: Vec::new(),
+        }));
+        let ctx = Ctx {
+            push: push.clone(),
+            state: state.clone(),
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, router.with_state(ctx)).await.unwrap();
+        });
+        Self { addr, push, state }
+    }
+
+    pub async fn coinbase() -> Self {
+        let router = Router::new()
+            .route("/products", get(coinbase_products))
+            .route("/products/{id}/candles", get(coinbase_candles))
+            .route(
+                "/",
+                get(|State(ctx): State<Ctx>, up: WebSocketUpgrade| async move {
+                    up.on_upgrade(|ws| socket(ctx, ws, coinbase_answer))
+                }),
+            );
+        Self::start(router).await
+    }
+
+    pub async fn kraken() -> Self {
+        let router = Router::new()
+            .route("/0/public/AssetPairs", get(kraken_pairs))
+            .route("/0/public/OHLC", get(kraken_ohlc))
+            .route(
+                "/v2",
+                get(|State(ctx): State<Ctx>, up: WebSocketUpgrade| async move {
+                    up.on_upgrade(|ws| socket(ctx, ws, kraken_answer))
+                }),
+            );
+        Self::start(router).await
+    }
+
+    pub fn send(&self, message: Value) {
+        self.push.send(Push::Text(message.to_string())).ok();
+    }
+
+    pub fn kick(&self) {
+        self.push.send(Push::Kick).ok();
+    }
+
+    pub fn with<T>(&self, f: impl FnOnce(&mut FakeState) -> T) -> T {
+        f(&mut self.state.lock().unwrap())
+    }
+
+    /// Waits until `f` holds.
+    pub async fn until(&self, what: &str, f: impl Fn(&FakeState) -> bool) {
+        for _ in 0..200 {
+            if f(&self.state.lock().unwrap()) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the exchange never saw: {what}");
+    }
+}
+
+async fn socket(ctx: Ctx, mut ws: WebSocket, answer: fn(&mut FakeState, &Value) -> Vec<Value>) {
+    ctx.state.lock().unwrap().connections += 1;
+    let mut push = ctx.push.subscribe();
+    loop {
+        tokio::select! {
+            message = ws.recv() => {
+                let Some(Ok(message)) = message else { return };
+                let AxumMessage::Text(text) = message else { continue };
+                let request: Value = serde_json::from_str(&text).unwrap();
+                let answers = {
+                    let mut state = ctx.state.lock().unwrap();
+                    state.received.push(request.clone());
+                    answer(&mut state, &request)
+                };
+                for a in answers {
+                    if ws.send(AxumMessage::Text(a.to_string().into())).await.is_err() {
+                        return;
+                    }
+                }
+            }
+            push = push.recv() => match push {
+                Ok(Push::Text(text)) => {
+                    if ws.send(AxumMessage::Text(text.into())).await.is_err() {
+                        return;
+                    }
+                }
+                // Dropped without a close frame, like a real network failure.
+                _ => return,
+            }
+        }
+    }
+}
+
+const COINBASE: [&str; 3] = ["BTC-USD", "ETH-USD", "QUIET-USD"];
+
+async fn coinbase_products() -> Json<Value> {
+    Json(
+        COINBASE
+            .iter()
+            .map(|id| {
+                let (base, quote) = id.split_once('-').unwrap();
+                json!({"id": id, "base_currency": base, "quote_currency": quote,
+                    "quote_increment": "0.01", "status": "online", "trading_disabled": false})
+            })
+            .collect(),
+    )
+}
+
+#[derive(serde::Deserialize)]
+struct CandleQuery {
+    granularity: i64,
+    start: String,
+    end: String,
+}
+
+async fn coinbase_candles(
+    State(ctx): State<Ctx>,
+    Path(id): Path<String>,
+    Query(q): Query<CandleQuery>,
+) -> Response {
+    let mut state = ctx.state.lock().unwrap();
+    state
+        .requests
+        .push(format!("{id} {} {} {}", q.granularity, q.start, q.end));
+    if state.fail_rest {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let (start, end) = (
+        clock::iso_to_ms(&q.start).unwrap() / 1000,
+        clock::iso_to_ms(&q.end).unwrap() / 1000,
+    );
+    let step = q.granularity;
+    if (end - start) / step >= 300 {
+        let message = "granularity too small for the requested time range. Count of aggregations requested exceeds 300";
+        return (StatusCode::BAD_REQUEST, Json(json!({"message": message}))).into_response();
+    }
+    let rows: Vec<Value> = (start / step..=end / step)
+        .rev()
+        .map(|i| i * step)
+        .filter(|t| *t + step > state.listed && *t <= clock::now())
+        .filter(|t| *t < state.silence.0 || *t + step > state.silence.1)
+        .map(|t| {
+            let p = price(t);
+            json!([t, p - 1.0, p + 1.0, p, p + 0.5, 10.0 + state.extra])
+        })
+        .collect();
+    Json(rows).into_response()
+}
+
+fn coinbase_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
+    if request["type"] != "subscribe" {
+        return vec![];
+    }
+    let channels = request["channels"].as_array().unwrap();
+    for channel in channels {
+        for id in channel["product_ids"].as_array().unwrap() {
+            if !COINBASE.contains(&id.as_str().unwrap()) {
+                let reason = format!("{} is not a valid product", id.as_str().unwrap());
+                return vec![
+                    json!({"type": "error", "message": "Failed to subscribe", "reason": reason}),
+                ];
+            }
+        }
+    }
+    // The real answer lists everything subscribed so far on the connection.
+    let _ = state;
+    vec![json!({"type": "subscriptions", "channels": channels})]
+}
+
+async fn kraken_pairs() -> Json<Value> {
+    Json(json!({"error": [], "result": {
+        "XXBTZUSD": {"altname": "XBTUSD", "wsname": "XBT/USD", "pair_decimals": 1, "tick_size": "0.1", "status": "online"},
+        "XETHZUSD": {"altname": "ETHUSD", "wsname": "ETH/USD", "pair_decimals": 2, "tick_size": "0.01", "status": "online"},
+    }}))
+}
+
+#[derive(serde::Deserialize)]
+struct OhlcQuery {
+    pair: String,
+    interval: i64,
+}
+
+async fn kraken_ohlc(State(ctx): State<Ctx>, Query(q): Query<OhlcQuery>) -> Json<Value> {
+    let mut state = ctx.state.lock().unwrap();
+    state.requests.push(format!("{} {}", q.pair, q.interval));
+    let step = q.interval * 60;
+    let now = clock::now() / step;
+    let rows: Vec<Value> = (now - 720..=now)
+        .map(|i| {
+            let p = price(i * step);
+            let v = 10.0 + state.extra;
+            json!([
+                i * step,
+                p.to_string(),
+                (p + 1.0).to_string(),
+                (p - 1.0).to_string(),
+                (p + 0.5).to_string(),
+                p.to_string(),
+                v.to_string(),
+                5
+            ])
+        })
+        .collect();
+    Json(json!({"error": [], "result": {q.pair: rows, "last": (now - 1) * step}}))
+}
+
+fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
+    let params = &request["params"];
+    let channel = params["channel"].as_str().unwrap();
+    let interval = params["interval"].as_i64().unwrap_or(0);
+    let mut out = Vec::new();
+    for symbol in params["symbol"].as_array().unwrap() {
+        let name = symbol.as_str().unwrap().to_owned();
+        if request["method"] == "unsubscribe" {
+            state
+                .ohlc
+                .retain(|o| channel != "ohlc" || *o != (name.clone(), interval));
+            continue;
+        }
+        if channel == "ohlc" {
+            if state.single_interval && state.ohlc.iter().any(|(s, _)| *s == name) {
+                out.push(
+                    json!({"method": "subscribe", "success": false, "symbol": symbol,
+                    "error": "Already subscribed to one ohlc interval on this symbol"}),
+                );
+                continue;
+            }
+            state.ohlc.push((name, interval));
+            out.push(json!({"method": "subscribe", "success": true, "result":
+                {"channel": "ohlc", "interval": interval, "snapshot": true, "symbol": symbol}}));
+        } else {
+            out.push(json!({"method": "subscribe", "success": true,
+                "result": {"channel": channel, "symbol": symbol}}));
+        }
+    }
+    out
+}
+
+/// A running Wickline.
+pub struct Server {
+    pub addr: SocketAddr,
+    pub dir: tempfile::TempDir,
+    stop: Option<oneshot::Sender<()>>,
+    task: JoinHandle<std::io::Result<()>>,
+}
+
+pub fn config(auth: Mode) -> Config {
+    Config {
+        bind: "127.0.0.1:0".parse().unwrap(),
+        data: PathBuf::new(),
+        web: PathBuf::new(),
+        auth,
+        demo: false,
+        // Nothing listens on these, so a test that forgets a fake fails fast and stays offline.
+        coinbase_rest: "http://127.0.0.1:1".into(),
+        coinbase_ws: "ws://127.0.0.1:1".into(),
+        kraken_rest: "http://127.0.0.1:1".into(),
+        kraken_ws: "ws://127.0.0.1:1".into(),
+        linger: Duration::from_millis(300),
+        backoff: Backoff::new(Duration::from_millis(100), Duration::from_millis(400)),
+    }
+}
+
+impl Server {
+    pub async fn start(mut config: Config) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        config.data = dir.path().join("data");
+        config.web = dir.path().join("web");
+        std::fs::create_dir_all(config.web.join("assets")).unwrap();
+        std::fs::write(config.web.join("index.html"), "<!doctype html>page").unwrap();
+        std::fs::write(config.web.join("sw.js"), "// worker").unwrap();
+        std::fs::write(
+            config.web.join("assets/app-abc123.js"),
+            "let x;".repeat(500),
+        )
+        .unwrap();
+        let listener = TcpListener::bind(config.bind).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (stop, stopped) = oneshot::channel::<()>();
+        let task = tokio::spawn(serve(config, listener, async move {
+            let _ = stopped.await;
+        }));
+        Self {
+            addr,
+            dir,
+            stop: Some(stop),
+            task,
+        }
+    }
+
+    pub async fn with_coinbase(fake: &Fake) -> Self {
+        let mut c = config(Mode::Open);
+        c.coinbase_rest = format!("http://{}", fake.addr);
+        c.coinbase_ws = format!("ws://{}", fake.addr);
+        Self::start(c).await
+    }
+
+    pub async fn with_kraken(fake: &Fake) -> Self {
+        let mut c = config(Mode::Open);
+        c.kraken_rest = format!("http://{}", fake.addr);
+        c.kraken_ws = format!("ws://{}/v2", fake.addr);
+        Self::start(c).await
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        format!("http://{}{path}", self.addr)
+    }
+
+    pub async fn get(&self, path: &str) -> (u16, Value) {
+        let response = reqwest::get(self.url(path)).await.unwrap();
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap())
+    }
+
+    pub async fn candles(&self, query: &str) -> (Vec<Value>, bool) {
+        let (status, body) = self.get(&format!("/api/candles?{query}")).await;
+        assert_eq!(status, 200, "{body}");
+        (
+            body["bars"].as_array().unwrap().clone(),
+            body["more"].as_bool().unwrap(),
+        )
+    }
+
+    pub async fn browser(&self) -> Browser {
+        Browser::open(self.addr, &format!("http://{}", self.addr), &[])
+            .await
+            .unwrap()
+    }
+
+    pub async fn shut_down(mut self) {
+        self.stop.take().unwrap().send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(3), self.task)
+            .await
+            .expect("shuts down quickly")
+            .unwrap()
+            .unwrap();
+    }
+}
+
+pub struct Browser {
+    ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
+}
+
+impl Browser {
+    pub async fn open(
+        addr: SocketAddr,
+        origin: &str,
+        headers: &[(&'static str, &str)],
+    ) -> Result<Self, String> {
+        let mut request = format!("ws://{addr}/ws").into_client_request().unwrap();
+        if !origin.is_empty() {
+            request
+                .headers_mut()
+                .insert("origin", origin.parse().unwrap());
+        }
+        for (k, v) in headers {
+            request.headers_mut().insert(*k, v.parse().unwrap());
+        }
+        let (ws, _) = connect_async(request).await.map_err(|e| e.to_string())?;
+        Ok(Self { ws })
+    }
+
+    pub async fn send(&mut self, message: Value) {
+        self.ws
+            .send(Message::text(message.to_string()))
+            .await
+            .unwrap();
+    }
+
+    pub async fn sub(&mut self, symbol: &str, tf: &str) {
+        self.send(json!({"op": "sub", "symbol": symbol, "tf": tf}))
+            .await;
+    }
+
+    pub async fn next(&mut self) -> Option<Value> {
+        loop {
+            match self.ws.next().await? {
+                Ok(Message::Text(text)) => return serde_json::from_str(&text).ok(),
+                Ok(Message::Close(_)) | Err(_) => return None,
+                Ok(_) => {}
+            }
+        }
+    }
+
+    /// Skips messages until one matches.
+    pub async fn until(&mut self, what: &str, f: impl Fn(&Value) -> bool) -> Value {
+        let find = async {
+            loop {
+                let message = self.next().await.expect("connection stays open");
+                if f(&message) {
+                    return message;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), find)
+            .await
+            .unwrap_or_else(|_| panic!("never received: {what}"))
+    }
+}

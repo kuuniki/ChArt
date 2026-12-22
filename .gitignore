@@ -1,0 +1,12 @@
+/target/
+node_modules/
+/web/dist/
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+/data/
+wickline-data.tar.gz
+*.log
+.DS_Store

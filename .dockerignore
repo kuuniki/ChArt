@@ -1,0 +1,11 @@
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!web/
+!LICENSES.md
+**/target
+**/node_modules
+web/dist
+**/.env*
+**/*.db*

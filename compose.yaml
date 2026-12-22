@@ -1,0 +1,29 @@
+name: wickline
+
+services:
+  wickline:
+    image: ghcr.io/kuuniki/wickline:latest
+    # Loopback only: Tailscale Serve is the sole way in, and the login header is trusted because of that.
+    ports:
+      - "127.0.0.1:8480:8480"
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp:size=16m
+    mem_limit: 256m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  data:
+    name: wickline-data
