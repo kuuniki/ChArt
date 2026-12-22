@@ -1,0 +1,166 @@
+import type { DrawingLayer } from '../layer'
+import { MAX_TEXT } from '../schema'
+import { TOOLS } from '../tools'
+import type { LineLook, Weight } from '../types'
+import { Fluent, Line, Stroke } from './Glyph'
+import { Pop } from './Pop'
+
+const COLORS: [string, string][] = [
+  ['#ece6ee', 'Linen'],
+  ['#a89fb1', 'Ash'],
+  ['#6fb1e0', 'Sky'],
+  ['#4f7fe8', 'Blue'],
+  ['#4fc4b4', 'Teal'],
+  ['#7cc36a', 'Green'],
+  ['#f0d264', 'Yellow'],
+  ['#f08c4a', 'Orange'],
+  ['#e5657a', 'Rose'],
+  ['#b98af0', 'Violet'],
+]
+const WEIGHTS: Weight[] = [1, 2, 3, 4]
+const SIZE_NAMES = { 1: 'Small', 2: 'Medium', 3: 'Large', 4: 'Extra large' }
+const LOOKS: LineLook[] = ['solid', 'dashed', 'dotted']
+
+/** Buttons for the selected drawing. Renders nothing when none is selected. */
+export function DrawStrip({ layer, compact = false }: { layer: DrawingLayer; compact?: boolean }) {
+  const d = layer.selected.value
+  const notice = layer.notice.value
+  if (!d || layer.tool.value)
+    return notice ? (
+      <div class="draw-strip draw-notice" role="alert">
+        <span>{notice}</span>
+        <button type="button" class="draw-link" onClick={() => (layer.notice.value = null)}>
+          Dismiss
+        </button>
+      </div>
+    ) : null
+  const { color, width, line } = d.style
+  const text = d.kind === 'text'
+  const lineName = text ? `Size: ${SIZE_NAMES[width]}` : `Line: ${width} px, ${line}`
+  return (
+    <div class={`draw-strip${compact ? ' compact' : ''}`} role="toolbar" aria-label={`Edit ${TOOLS[d.kind].name.toLowerCase()}`}>
+      {text && (
+        <Pop
+          key={`text-${d.id}`}
+          label="Edit text"
+          face={<Fluent name="input-latin-letters" />}
+          disabled={d.locked}
+          open={layer.writing.value === d.id}
+          onClose={() => (layer.writing.value = null)}
+        >
+          {(close) => (
+            <div class="draw-text">
+              <textarea
+                data-focus
+                rows={3}
+                maxLength={MAX_TEXT}
+                aria-label="Text"
+                value={d.text}
+                onFocus={(e) => e.currentTarget.select()}
+                onInput={(e) => layer.setText(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                    e.preventDefault()
+                    close()
+                  }
+                }}
+              />
+              <button type="button" class="draw-link" onClick={close}>
+                Done
+              </button>
+            </div>
+          )}
+        </Pop>
+      )}
+      <Pop label="Colour" face={<span class="draw-swatch" style={{ background: color }} />} disabled={d.locked}>
+        <div class="draw-colors">
+          {COLORS.map(([value, name]) => (
+            <button
+              type="button"
+              class="draw-button"
+              title={name}
+              aria-label={name}
+              aria-pressed={color === value}
+              onClick={() => layer.restyle({ color: value })}
+            >
+              <span class="draw-swatch" style={{ background: value }} />
+            </button>
+          ))}
+          <label class="draw-custom">
+            <input type="color" value={color} onInput={(e) => layer.restyle({ color: e.currentTarget.value })} />
+            <span>Any colour</span>
+          </label>
+        </div>
+      </Pop>
+      <Pop
+        label={lineName}
+        face={text ? <b class="draw-size">{['S', 'M', 'L', 'XL'][width - 1]}</b> : <Stroke width={width} look={line} />}
+        disabled={d.locked}
+      >
+        <div class="draw-lines">
+          <div role="group" aria-label={text ? 'Size' : 'Width'}>
+            {WEIGHTS.map((w) => (
+              <button
+                type="button"
+                class="draw-button"
+                aria-label={text ? SIZE_NAMES[w] : `${w} px`}
+                title={text ? SIZE_NAMES[w] : `${w} px`}
+                aria-pressed={width === w}
+                onClick={() => layer.restyle({ width: w })}
+              >
+                {text ? <b class="draw-size">{['S', 'M', 'L', 'XL'][w - 1]}</b> : <Stroke width={w} look="solid" />}
+              </button>
+            ))}
+          </div>
+          {!text && (
+            <div role="group" aria-label="Line style">
+              {LOOKS.map((l) => (
+                <button
+                  type="button"
+                  class="draw-button"
+                  aria-label={l}
+                  title={l}
+                  aria-pressed={line === l}
+                  onClick={() => layer.restyle({ line: l })}
+                >
+                  <Stroke width={2} look={l} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </Pop>
+      <button type="button" class="draw-button" title="Duplicate (Ctrl+D)" aria-label="Duplicate" onClick={() => layer.duplicate()}>
+        <Line name="copy" />
+      </button>
+      <button
+        type="button"
+        class="draw-button"
+        title={d.locked ? 'Unlock' : 'Lock'}
+        aria-label={d.locked ? 'Unlock' : 'Lock'}
+        onClick={() => layer.toggleLock()}
+      >
+        <Fluent name={d.locked ? 'locked' : 'unlocked'} />
+      </button>
+      <button
+        type="button"
+        class="draw-button"
+        title="Hide. Bring it back from the drawings list"
+        aria-label="Hide"
+        onClick={() => layer.toggleHidden()}
+      >
+        <Fluent name="eye" />
+      </button>
+      <button
+        type="button"
+        class="draw-button"
+        title={d.locked ? 'Unlock it to delete it' : 'Delete (Del)'}
+        aria-label="Delete"
+        disabled={d.locked}
+        onClick={() => layer.remove()}
+      >
+        <Fluent name="wastebasket" />
+      </button>
+    </div>
+  )
+}
