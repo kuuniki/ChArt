@@ -71,8 +71,6 @@ export class DrawingLayer {
   readonly tool = signal<Kind | null>(null)
   readonly selectedId = signal<string | null>(null)
   readonly magnet = signal(false)
-  /** Hides every drawing on this chart only. Not saved. */
-  readonly hideAll = signal(false)
   /** Points placed so far with the active tool. */
   readonly placed = signal(0)
   /** A message for the user, or null. */
@@ -132,7 +130,6 @@ export class DrawingLayer {
     this.undoListeners.push(
       this.tool.subscribe(() => this.dropDraft()),
       this.selectedId.subscribe(() => this.invalidate()),
-      this.hideAll.subscribe(() => this.invalidate()),
     )
     if (typeof document !== 'undefined' && document.fonts)
       void document.fonts.load(`12px ${FONT}`).then(() => {
@@ -184,10 +181,7 @@ export class DrawingLayer {
   pickTool(kind: Kind | null): void {
     batch(() => {
       this.tool.value = this.tool.peek() === kind ? null : kind
-      if (this.tool.peek()) {
-        this.selectedId.value = null
-        this.hideAll.value = false
-      }
+      if (this.tool.peek()) this.selectedId.value = null
     })
   }
 
@@ -196,6 +190,21 @@ export class DrawingLayer {
       this.tool.value = null
       this.selectedId.value = id
     })
+  }
+
+  /** Selects a drawing and scrolls sideways to it when it is out of view. */
+  reveal(id: string): void {
+    this.select(id)
+    const d = this.selected.peek()
+    const cam = this.look()
+    if (!d || !cam || d.kind === 'hline') return
+    const pos = d.points.map((p) => timeToPos(cam.bars, cam.tf, p.time, true))
+    const x = cam.x0 + ((Math.min(...pos) + Math.max(...pos)) / 2) * cam.spacing
+    if (x > 0 && x < cam.w) return
+    const scale = this.o.chart.timeScale()
+    const range = scale.getVisibleLogicalRange()
+    const by = (x - cam.w / 2) / cam.spacing
+    if (range) scale.setVisibleLogicalRange({ from: range.from + by, to: range.to + by })
   }
 
   undo(): void {
@@ -347,7 +356,7 @@ export class DrawingLayer {
     this.frameKey = key
     const selected = this.selected.peek()
     const placed: Placed[] = []
-    if (cam && !this.hideAll.peek())
+    if (cam)
       for (const d of this.store.peek()?.drawings ?? []) {
         const p = d.hidden ? null : place(d, this.positions, cam)
         if (p) placed.push(p)
@@ -530,6 +539,8 @@ export class DrawingLayer {
     const kind = this.tool.peek()
     if (kind) {
       this.owns = true
+      // A cross left over from an earlier tap would look like a second aiming point.
+      if (pointer === 'touch') this.o.chart.clearCrosshairPosition()
       if (kind === 'brush') {
         this.gesture = { type: 'brush', pointer, path: [], points: [] }
         this.stroke(at, cam)
@@ -751,7 +762,7 @@ export class DrawingLayer {
     const y = cam.y(entry.price)
     const risk = Math.abs(this.priceAt(y + cam.h * 0.08) - entry.price)
     const side = kind === 'long' ? 1 : -1
-    const pos = timeToPos(cam.bars, cam.tf, entry.time, true) + Math.max(3, Math.round((cam.w * 0.22) / cam.spacing))
+    const pos = timeToPos(cam.bars, cam.tf, entry.time, true) + Math.max(3, Math.round(Math.max(160, cam.w * 0.2) / cam.spacing))
     const time = Math.round(posToTime(cam.bars, cam.tf, pos))
     return [
       entry,

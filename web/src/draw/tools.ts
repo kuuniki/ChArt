@@ -276,7 +276,7 @@ const LIST: Tool[] = [
   },
   {
     kind: 'fib',
-    name: 'Fibonacci retracement',
+    name: 'Fib retracement',
     clicks: 2,
     wide: false,
     shapes(d, p, c) {
@@ -292,7 +292,7 @@ const LIST: Tool[] = [
   },
   {
     kind: 'fibext',
-    name: 'Fibonacci extension',
+    name: 'Fib extension',
     clicks: 3,
     wide: false,
     shapes(d, p, c) {

@@ -153,7 +153,7 @@ function DrawingList({ layer, close }: { layer: DrawingLayer; close: () => void 
               aria-pressed={layer.selectedId.value === d.id}
               disabled={d.hidden}
               onClick={() => {
-                layer.select(d.id)
+                layer.reveal(d.id)
                 close()
               }}
             >

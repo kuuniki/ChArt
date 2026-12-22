@@ -66,8 +66,8 @@ async function open(query, options) {
       ['Horizontal ray', [700, 600]],
       ['Vertical line', [60, 300]],
       ['Parallel channel', [320, 180], [470, 120], [470, 170]],
-      ['Fibonacci retracement', [520, 100], [680, 260]],
-      ['Fibonacci extension', [140, 500], [220, 420], [300, 480]],
+      ['Fib retracement', [520, 100], [680, 260]],
+      ['Fib extension', [140, 500], [220, 420], [300, 480]],
       ['Long position', [760, 250]],
       ['Short position', [760, 450]],
       ['Measure', [520, 520], [620, 420]],
@@ -298,11 +298,48 @@ async function open(query, options) {
   })
 }
 
+// Log scale, and history that arrives later
+{
+  const s = await open('?fresh&short&log', { viewport: { width: 1280, height: 800 } })
+  await step('on a log scale a moved drawing keeps its shape', async () => {
+    await s.tool('Trend line')
+    await s.page.mouse.click(...s.at(300, 200))
+    await s.page.mouse.click(...s.at(500, 400))
+    await s.settle()
+    await s.page.mouse.move(...s.at(400, 300))
+    await s.page.mouse.down()
+    await s.page.mouse.move(...s.at(480, 450), { steps: 5 })
+    await s.page.mouse.up()
+    const [a, b] = await Promise.all((await s.last()).points.map((p) => s.px(p)))
+    assert.ok(Math.abs(b.y - a.y - 200) < 0.5 && Math.abs(a.y - 350) < 1.5, JSON.stringify([a, b]))
+  })
+  await step('older history and new bars leave drawings where they are', async () => {
+    const same = await s.page.evaluate(async () => {
+      const { live, layer, chart, series } = dev.panes[0]
+      const first = live.bars[0][0]
+      const old = { time: first - 7200 * 3, price: 60000 }
+      const kept = dev.store.drawings[0].points[0]
+      const gap = () => layer.toPixel(kept).x - layer.toPixel(old).x
+      const before = gap()
+      const older = Array.from({ length: 300 }, (_, i) => [first - (300 - i) * 3600, 60000, 60100, 59900, 60050, 1])
+      live.bars = [...older, ...live.bars]
+      // The bars are known but not on the chart yet: nothing may jump, even for one frame.
+      const early = layer.toPixel(kept).x
+      const shown = chart.timeScale().timeToCoordinate(live.bars.findLast((b) => b[0] <= kept.time)[0])
+      live.set()
+      await new Promise((r) => setTimeout(r, 100))
+      return { drift: gap() - before, lag: early - shown }
+    })
+    assert.ok(Math.abs(same.drift) < 0.01 && Math.abs(same.lag) < 0.01, JSON.stringify(same))
+    await s.page.context().close()
+  })
+}
+
 // Two charts share one store
 {
   const s = await open('?fresh&two', { viewport: { width: 2560, height: 1440 } })
   await step('two charts of one symbol show the same drawings', async () => {
-    await s.tool('Fibonacci retracement')
+    await s.tool('Fib retracement')
     await s.page.mouse.click(...s.at(500, 300))
     await s.page.mouse.click(...s.at(800, 700))
     await s.tool('Long position')
