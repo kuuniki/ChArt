@@ -13,7 +13,10 @@ struct Fake {
 
 impl Fake {
     fn new(bars: Vec<Candle>) -> Self {
-        Self { bars, ready: Cell::new(true) }
+        Self {
+            bars,
+            ready: Cell::new(true),
+        }
     }
 }
 
@@ -27,7 +30,12 @@ impl Market for Fake {
             return Reading::Unavailable;
         }
         assert_eq!((r.id.as_str(), r.output.as_str()), ("sma", "ma"));
-        let mut series: Vec<Candle> = self.bars.iter().filter(|b| b.t < candle.t).copied().collect();
+        let mut series: Vec<Candle> = self
+            .bars
+            .iter()
+            .filter(|b| b.t < candle.t)
+            .copied()
+            .collect();
         series.push(*candle);
         series.truncate(series.len().saturating_sub(back));
         let _ = s;
@@ -43,11 +51,22 @@ fn key() -> SeriesKey {
 }
 
 fn bar(n: i64, o: f64, h: f64, l: f64, c: f64, closed: bool) -> Candle {
-    Candle { t: T0 + n * P, closes_at: T0 + (n + 1) * P, o, h, l, c, v: 1.0, closed }
+    Candle {
+        t: T0 + n * P,
+        closes_at: T0 + (n + 1) * P,
+        o,
+        h,
+        l,
+        c,
+        v: 1.0,
+        closed,
+    }
 }
 
 fn price() -> Operand {
-    Operand::Price { field: PriceField::Close }
+    Operand::Price {
+        field: PriceField::Close,
+    }
 }
 
 fn level(value: f64) -> Operand {
@@ -63,7 +82,11 @@ fn mean() -> Operand {
 }
 
 fn cross(direction: Direction, left: Operand, right: Operand) -> Condition {
-    Condition::Cross { direction, left, right }
+    Condition::Cross {
+        direction,
+        left,
+        right,
+    }
 }
 
 fn alert(condition: Condition, check: Check, repeat: Repeat) -> Alert {
@@ -112,10 +135,25 @@ fn intrabar_crossing_directions() {
         (Direction::Any, 99.0, 100.0, false),
     ] {
         let m = Fake::new(vec![]);
-        let mut e = engine(alert(cross(direction, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0 + 5);
-        assert!(live(&mut e, &m, bar(0, 100.0, 110.0, 90.0, first, false), 10).firings.is_empty());
+        let mut e = engine(
+            alert(
+                cross(direction, price(), level(100.0)),
+                Check::Intrabar,
+                Repeat::Once,
+            ),
+            T0 + 5,
+        );
+        assert!(
+            live(&mut e, &m, bar(0, 100.0, 110.0, 90.0, first, false), 10)
+                .firings
+                .is_empty()
+        );
         let out = live(&mut e, &m, bar(0, 100.0, 110.0, 90.0, second, false), 11);
-        assert_eq!(out.firings.len(), usize::from(fires), "{direction:?} {first} {second}");
+        assert_eq!(
+            out.firings.len(),
+            usize::from(fires),
+            "{direction:?} {first} {second}"
+        );
         assert!(out.firings.is_empty() || out.persist.contains("a"));
     }
 }
@@ -123,10 +161,25 @@ fn intrabar_crossing_directions() {
 #[test]
 fn extremes_from_before_the_alert_do_not_count() {
     let m = Fake::new(vec![]);
-    let mut e = engine(alert(cross(Direction::Up, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0 + 60);
+    let mut e = engine(
+        alert(
+            cross(Direction::Up, price(), level(100.0)),
+            Check::Intrabar,
+            Repeat::Once,
+        ),
+        T0 + 60,
+    );
     // The bar already touched 105 before the alert existed.
-    assert!(live(&mut e, &m, bar(0, 98.0, 105.0, 97.0, 99.0, false), 61).firings.is_empty());
-    assert!(live(&mut e, &m, bar(0, 98.0, 105.0, 97.0, 99.5, false), 62).firings.is_empty());
+    assert!(
+        live(&mut e, &m, bar(0, 98.0, 105.0, 97.0, 99.0, false), 61)
+            .firings
+            .is_empty()
+    );
+    assert!(
+        live(&mut e, &m, bar(0, 98.0, 105.0, 97.0, 99.5, false), 62)
+            .firings
+            .is_empty()
+    );
     let hit = live(&mut e, &m, bar(0, 98.0, 106.0, 97.0, 99.0, false), 63);
     assert_eq!(hit.firings[0].price, 106.0);
     assert_eq!(hit.firings[0].candle.c, 99.0);
@@ -135,31 +188,79 @@ fn extremes_from_before_the_alert_do_not_count() {
 #[test]
 fn a_spike_between_two_updates_is_found() {
     let m = Fake::new(vec![]);
-    let mut up = engine(alert(cross(Direction::Up, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0 + 1);
-    let mut down = engine(alert(cross(Direction::Down, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0 + 1);
+    let mut up = engine(
+        alert(
+            cross(Direction::Up, price(), level(100.0)),
+            Check::Intrabar,
+            Repeat::Once,
+        ),
+        T0 + 1,
+    );
+    let mut down = engine(
+        alert(
+            cross(Direction::Down, price(), level(100.0)),
+            Check::Intrabar,
+            Repeat::Once,
+        ),
+        T0 + 1,
+    );
     for e in [&mut up, &mut down] {
         live(e, &m, bar(0, 99.0, 99.0, 98.0, 99.0, false), 10);
     }
     let spike = bar(0, 99.0, 101.0, 98.0, 99.0, false);
-    assert_eq!(live(&mut up, &m, spike, 12).firings[0].direction, Some(Direction::Up));
+    assert_eq!(
+        live(&mut up, &m, spike, 12).firings[0].direction,
+        Some(Direction::Up)
+    );
     // It went over and came back, so it also crossed down.
-    assert_eq!(live(&mut down, &m, spike, 12).firings[0].direction, Some(Direction::Down));
+    assert_eq!(
+        live(&mut down, &m, spike, 12).firings[0].direction,
+        Some(Direction::Down)
+    );
 }
 
 #[test]
 fn touching_the_level_and_falling_back_is_not_a_crossing() {
     let m = Fake::new(vec![]);
-    let mut e = engine(alert(cross(Direction::Any, price(), level(100.0)), Check::Intrabar, Repeat::OncePerBar), T0 + 1);
+    let mut e = engine(
+        alert(
+            cross(Direction::Any, price(), level(100.0)),
+            Check::Intrabar,
+            Repeat::OncePerBar,
+        ),
+        T0 + 1,
+    );
     for (i, c) in [99.0, 100.0, 99.0, 100.0].into_iter().enumerate() {
-        assert!(live(&mut e, &m, bar(0, 99.0, 100.0, 98.0, c, false), 10 + i as i64).firings.is_empty());
+        assert!(
+            live(
+                &mut e,
+                &m,
+                bar(0, 99.0, 100.0, 98.0, c, false),
+                10 + i as i64
+            )
+            .firings
+            .is_empty()
+        );
     }
-    assert_eq!(live(&mut e, &m, bar(0, 99.0, 100.1, 98.0, 100.1, false), 20).firings.len(), 1);
+    assert_eq!(
+        live(&mut e, &m, bar(0, 99.0, 100.1, 98.0, 100.1, false), 20)
+            .firings
+            .len(),
+        1
+    );
 }
 
 #[test]
 fn a_gap_pauses_the_series_until_history_arrives() {
     let m = Fake::new(vec![]);
-    let mut e = engine(alert(cross(Direction::Up, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0 + 1);
+    let mut e = engine(
+        alert(
+            cross(Direction::Up, price(), level(100.0)),
+            Check::Intrabar,
+            Repeat::Once,
+        ),
+        T0 + 1,
+    );
     live(&mut e, &m, bar(0, 99.0, 99.0, 98.0, 99.0, false), 10);
     // Offline. Bar 1 spiked to 103, bar 2 is quiet.
     let mut e = restart(&e);
@@ -171,23 +272,42 @@ fn a_gap_pauses_the_series_until_history_arrives() {
     assert!(need.since < T0 + P, "bar 0 was not final yet");
     assert_eq!(e.history_needs(), [need]);
 
-    let bars = [bar(0, 99.0, 99.5, 98.0, 99.0, true), bar(1, 99.0, 103.0, 98.0, 99.0, true), quiet];
+    let bars = [
+        bar(0, 99.0, 99.5, 98.0, 99.0, true),
+        bar(1, 99.0, 103.0, 98.0, 99.0, true),
+        quiet,
+    ];
     let out = e.catch_up(&key(), &bars, T0 + now, T0 + now + 1, &m);
     assert_eq!(out.firings.len(), 1);
     let f = &out.firings[0];
-    assert_eq!((f.price, f.candle.t, f.event_at), (103.0, T0 + P, T0 + 2 * P));
+    assert_eq!(
+        (f.price, f.candle.t, f.event_at),
+        (103.0, T0 + P, T0 + 2 * P)
+    );
     assert!(!f.late, "30 s old is not worth calling late");
     // Same history again, and after another restart.
     for mut e in [restart(&e), e] {
-        assert!(e.catch_up(&key(), &bars, T0 + now + 5, T0 + now + 6, &m).firings.is_empty());
-        assert!(live(&mut e, &m, bar(2, 99.0, 105.0, 99.0, 105.0, false), now + 9).firings.is_empty());
+        assert!(
+            e.catch_up(&key(), &bars, T0 + now + 5, T0 + now + 6, &m)
+                .firings
+                .is_empty()
+        );
+        assert!(
+            live(&mut e, &m, bar(2, 99.0, 105.0, 99.0, 105.0, false), now + 9)
+                .firings
+                .is_empty()
+        );
     }
 }
 
 #[test]
 fn crash_before_saving_gives_the_same_firing_id() {
     let m = Fake::new(vec![]);
-    let a = alert(cross(Direction::Up, price(), level(100.0)), Check::Intrabar, Repeat::OncePerBar);
+    let a = alert(
+        cross(Direction::Up, price(), level(100.0)),
+        Check::Intrabar,
+        Repeat::OncePerBar,
+    );
     let mut e = engine(a, T0 + 1);
     live(&mut e, &m, bar(0, 99.0, 99.0, 98.0, 99.0, false), 10);
     let mut stale = restart(&e);
@@ -200,9 +320,19 @@ fn crash_before_saving_gives_the_same_firing_id() {
 #[test]
 fn late_and_too_old() {
     let m = Fake::new(vec![]);
-    let bars = [bar(0, 99.0, 99.0, 98.0, 99.0, true), bar(1, 99.0, 103.0, 98.0, 99.0, true)];
+    let bars = [
+        bar(0, 99.0, 99.0, 98.0, 99.0, true),
+        bar(1, 99.0, 103.0, 98.0, 99.0, true),
+    ];
     for (hours, late, missed) in [(2, 1, 0), (48, 0, 1)] {
-        let mut e = engine(alert(cross(Direction::Up, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0 + 1);
+        let mut e = engine(
+            alert(
+                cross(Direction::Up, price(), level(100.0)),
+                Check::Intrabar,
+                Repeat::Once,
+            ),
+            T0 + 1,
+        );
         live(&mut e, &m, bar(0, 99.0, 99.0, 98.0, 99.0, false), 10);
         let now = T0 + hours * 3600;
         let out = e.catch_up(&key(), &bars, now, now, &m);
@@ -217,7 +347,11 @@ fn late_and_too_old() {
 #[test]
 fn stale_or_broken_updates_change_nothing() {
     let m = Fake::new(vec![]);
-    let above = Condition::Compare { op: Op::Above, left: price(), right: level(100.0) };
+    let above = Condition::Compare {
+        op: Op::Above,
+        left: price(),
+        right: level(100.0),
+    };
     let mut e = engine(alert(above, Check::Intrabar, Repeat::Once), T0 + 1000);
     let c = bar(0, 105.0, 105.0, 105.0, 105.0, false);
     // Snapshot of data from 10 minutes ago.
@@ -227,16 +361,39 @@ fn stale_or_broken_updates_change_nothing() {
     assert!(e.live(&key(), &nan, T0 + 1000, T0 + 1000, &m).ignored);
 
     // Data older than what was already seen.
-    let mut e = engine(alert(cross(Direction::Any, price(), level(100.0)), Check::Intrabar, Repeat::OncePerBar), T0);
+    let mut e = engine(
+        alert(
+            cross(Direction::Any, price(), level(100.0)),
+            Check::Intrabar,
+            Repeat::OncePerBar,
+        ),
+        T0,
+    );
     live(&mut e, &m, bar(0, 99.0, 99.0, 99.0, 99.0, false), 50);
-    assert_eq!(live(&mut e, &m, bar(0, 99.0, 101.0, 99.0, 101.0, false), 60).firings.len(), 1);
-    assert!(live(&mut e, &m, bar(0, 99.0, 99.0, 99.0, 99.0, false), 55).firings.is_empty());
+    assert_eq!(
+        live(&mut e, &m, bar(0, 99.0, 101.0, 99.0, 101.0, false), 60)
+            .firings
+            .len(),
+        1
+    );
+    assert!(
+        live(&mut e, &m, bar(0, 99.0, 99.0, 99.0, 99.0, false), 55)
+            .firings
+            .is_empty()
+    );
     // A cached REST answer with less volume than live had is older too.
-    let cached = Candle { v: 0.5, ..bar(0, 99.0, 101.0, 99.0, 99.0, false) };
+    let cached = Candle {
+        v: 0.5,
+        ..bar(0, 99.0, 101.0, 99.0, 99.0, false)
+    };
     let out = e.catch_up(&key(), &[cached], T0 + 61, T0 + 61, &m);
     assert!(out.firings.is_empty() && out.persist.is_empty());
     // An old closed bar replayed live.
-    assert!(live(&mut e, &m, bar(-1, 99.0, 120.0, 9.0, 99.0, true), 62).firings.is_empty());
+    assert!(
+        live(&mut e, &m, bar(-1, 99.0, 120.0, 9.0, 99.0, true), 62)
+            .firings
+            .is_empty()
+    );
 }
 
 #[test]
@@ -251,12 +408,31 @@ fn bar_close_follows_pine() {
         (101.0, 102.0, 0, 0),
     ] {
         let m = Fake::new(vec![bar(-1, before, before, before, before, true)]);
-        for (direction, want) in [(Direction::Up, up), (Direction::Down, down), (Direction::Any, up + down)] {
-            let mut e = engine(alert(cross(direction, price(), level(100.0)), Check::BarClose, Repeat::OncePerBar), T0 + 60);
+        for (direction, want) in [
+            (Direction::Up, up),
+            (Direction::Down, down),
+            (Direction::Any, up + down),
+        ] {
+            let mut e = engine(
+                alert(
+                    cross(direction, price(), level(100.0)),
+                    Check::BarClose,
+                    Repeat::OncePerBar,
+                ),
+                T0 + 60,
+            );
             // A spike inside the bar must not fire.
-            assert!(live(&mut e, &m, bar(0, before, 200.0, 1.0, 200.0, false), 100).firings.is_empty());
+            assert!(
+                live(&mut e, &m, bar(0, before, 200.0, 1.0, 200.0, false), 100)
+                    .firings
+                    .is_empty()
+            );
             let last = bar(0, before, 200.0, 1.0, close, true);
-            assert_eq!(live(&mut e, &m, last, P + 1).firings.len(), want, "{before} {close} {direction:?}");
+            assert_eq!(
+                live(&mut e, &m, last, P + 1).firings.len(),
+                want,
+                "{before} {close} {direction:?}"
+            );
             assert!(live(&mut restart(&e), &m, last, P + 2).firings.is_empty());
         }
     }
@@ -265,32 +441,63 @@ fn bar_close_follows_pine() {
 #[test]
 fn bar_that_closed_before_the_alert_is_ignored() {
     let m = Fake::new(vec![bar(-1, 99.0, 99.0, 99.0, 99.0, true)]);
-    let a = alert(cross(Direction::Up, price(), level(100.0)), Check::BarClose, Repeat::Once);
+    let a = alert(
+        cross(Direction::Up, price(), level(100.0)),
+        Check::BarClose,
+        Repeat::Once,
+    );
     let mut e = engine(a, T0 + P);
-    assert!(live(&mut e, &m, bar(0, 99.0, 101.0, 99.0, 101.0, true), P).firings.is_empty());
+    assert!(
+        live(&mut e, &m, bar(0, 99.0, 101.0, 99.0, 101.0, true), P)
+            .firings
+            .is_empty()
+    );
 }
 
 #[test]
 fn late_listed_close_is_not_lost() {
     // Catch-up right after the close, before the exchange lists the closed bar.
     let m = Fake::new(vec![bar(-1, 99.0, 99.0, 99.0, 99.0, true)]);
-    let mut e = engine(alert(cross(Direction::Up, price(), level(100.0)), Check::BarClose, Repeat::Once), T0 + 60);
+    let mut e = engine(
+        alert(
+            cross(Direction::Up, price(), level(100.0)),
+            Check::BarClose,
+            Repeat::Once,
+        ),
+        T0 + 60,
+    );
     e.catch_up(&key(), &m.bars, T0 + P + 1, T0 + P + 1, &m);
-    assert_eq!(live(&mut e, &m, bar(0, 99.0, 101.0, 99.0, 101.0, true), P + 5).firings.len(), 1);
+    assert_eq!(
+        live(&mut e, &m, bar(0, 99.0, 101.0, 99.0, 101.0, true), P + 5)
+            .firings
+            .len(),
+        1
+    );
 }
 
 #[test]
 fn quiet_market_with_missing_bars_needs_one_fetch() {
     let m = Fake::new(vec![]);
     for check in [Check::Intrabar, Check::BarClose] {
-        let mut e = engine(alert(cross(Direction::Up, price(), level(100.0)), check, Repeat::Once), T0 + 1);
+        let mut e = engine(
+            alert(
+                cross(Direction::Up, price(), level(100.0)),
+                check,
+                Repeat::Once,
+            ),
+            T0 + 1,
+        );
         let first = bar(0, 99.0, 99.0, 99.0, 99.0, true);
         live(&mut e, &m, first, P);
         let now = 5 * P + 9;
         let next = bar(5, 99.0, 99.0, 99.0, 99.0, false);
         let need = live(&mut e, &m, next, now).needs_history.unwrap();
         assert_eq!(need.since, T0 + P);
-        assert!(e.catch_up(&key(), &[next], T0 + now, T0 + now, &m).firings.is_empty());
+        assert!(
+            e.catch_up(&key(), &[next], T0 + now, T0 + now, &m)
+                .firings
+                .is_empty()
+        );
         assert!(live(&mut e, &m, next, now + 1).needs_history.is_none());
     }
 }
@@ -299,19 +506,49 @@ fn quiet_market_with_missing_bars_needs_one_fetch() {
 fn indicator_against_price_and_level() {
     let m = Fake::new(vec![bar(-1, 100.0, 100.0, 100.0, 100.0, true)]);
     // mean of (100, c): price is over its mean exactly when c > 100.
-    let mut e = engine(alert(cross(Direction::Up, price(), mean()), Check::Intrabar, Repeat::Once), T0);
+    let mut e = engine(
+        alert(
+            cross(Direction::Up, price(), mean()),
+            Check::Intrabar,
+            Repeat::Once,
+        ),
+        T0,
+    );
     live(&mut e, &m, bar(0, 99.0, 99.0, 99.0, 99.0, false), 5);
-    let f = live(&mut e, &m, bar(0, 99.0, 104.0, 99.0, 99.0, false), 6).firings.remove(0);
+    let f = live(&mut e, &m, bar(0, 99.0, 104.0, 99.0, 99.0, false), 6)
+        .firings
+        .remove(0);
     assert_eq!((f.price, f.left, f.right), (104.0, 104.0, 102.0));
 
     // The indicator is recomputed at the spike, not at the close.
-    let mut e = engine(alert(cross(Direction::Up, mean(), level(101.0)), Check::Intrabar, Repeat::Once), T0);
+    let mut e = engine(
+        alert(
+            cross(Direction::Up, mean(), level(101.0)),
+            Check::Intrabar,
+            Repeat::Once,
+        ),
+        T0,
+    );
     live(&mut e, &m, bar(0, 99.0, 99.0, 99.0, 99.0, false), 5);
-    assert_eq!(live(&mut e, &m, bar(0, 99.0, 104.0, 99.0, 99.0, false), 6).firings[0].left, 102.0);
+    assert_eq!(
+        live(&mut e, &m, bar(0, 99.0, 104.0, 99.0, 99.0, false), 6).firings[0].left,
+        102.0
+    );
 
-    let mut e = engine(alert(cross(Direction::Up, price(), mean()), Check::BarClose, Repeat::Once), T0);
+    let mut e = engine(
+        alert(
+            cross(Direction::Up, price(), mean()),
+            Check::BarClose,
+            Repeat::Once,
+        ),
+        T0,
+    );
     // The previous bar has no mean yet, so like Pine there is no crossing.
-    assert!(live(&mut e, &m, bar(0, 99.0, 104.0, 99.0, 104.0, true), P).firings.is_empty());
+    assert!(
+        live(&mut e, &m, bar(0, 99.0, 104.0, 99.0, 104.0, true), P)
+            .firings
+            .is_empty()
+    );
 }
 
 #[test]
@@ -321,7 +558,10 @@ fn unavailable_indicator_delays_but_does_not_lose() {
         bar(-1, 98.0, 98.0, 98.0, 98.0, true),
     ]);
     for check in [Check::Intrabar, Check::BarClose] {
-        let mut e = engine(alert(cross(Direction::Up, price(), mean()), check, Repeat::Once), T0);
+        let mut e = engine(
+            alert(cross(Direction::Up, price(), mean()), check, Repeat::Once),
+            T0,
+        );
         m.ready.set(false);
         let hit = bar(0, 97.0, 104.0, 97.0, 104.0, true);
         let out = live(&mut e, &m, hit, P);
@@ -338,7 +578,14 @@ fn unavailable_indicator_delays_but_does_not_lose() {
 fn once_per_bar_and_cooldown() {
     let m = Fake::new(vec![]);
     let run = |repeat| {
-        let mut e = engine(alert(cross(Direction::Any, price(), level(100.0)), Check::Intrabar, repeat), T0 + 1);
+        let mut e = engine(
+            alert(
+                cross(Direction::Any, price(), level(100.0)),
+                Check::Intrabar,
+                repeat,
+            ),
+            T0 + 1,
+        );
         let mut times = vec![];
         for i in 0..180 {
             let at = i * 10;
@@ -349,7 +596,10 @@ fn once_per_bar_and_cooldown() {
             if at % P == 0 && n > 0 {
                 live(&mut e, &m, bar(n - 1, 99.0, 101.0, 99.0, 101.0, true), at);
             }
-            if !live(&mut e, &m, bar(n, 99.0, 101.0, 99.0, c, false), at).firings.is_empty() {
+            if !live(&mut e, &m, bar(n, 99.0, 101.0, 99.0, c, false), at)
+                .firings
+                .is_empty()
+            {
                 times.push(at);
             }
         }
@@ -363,29 +613,67 @@ fn once_per_bar_and_cooldown() {
 #[test]
 fn compare_fires_at_once_and_catch_up_folds_repeats() {
     let m = Fake::new(vec![]);
-    let above = Condition::Compare { op: Op::Above, left: price(), right: level(100.0) };
+    let above = Condition::Compare {
+        op: Op::Above,
+        left: price(),
+        right: level(100.0),
+    };
     let mut e = engine(alert(above, Check::BarClose, Repeat::OncePerBar), T0);
-    let bars: Vec<Candle> = (0..6).map(|n| bar(n, 101.0, 101.0, 101.0, 101.0, true)).collect();
+    let bars: Vec<Candle> = (0..6)
+        .map(|n| bar(n, 101.0, 101.0, 101.0, 101.0, true))
+        .collect();
     let out = e.catch_up(&key(), &bars, T0 + 6 * P, T0 + 6 * P, &m);
-    assert_eq!((out.firings.len(), out.firings[0].count, out.firings[0].candle.t), (1, 6, T0 + 5 * P));
+    assert_eq!(
+        (
+            out.firings.len(),
+            out.firings[0].count,
+            out.firings[0].candle.t
+        ),
+        (1, 6, T0 + 5 * P)
+    );
 
-    let below = Condition::Compare { op: Op::Below, left: price(), right: level(100.0) };
+    let below = Condition::Compare {
+        op: Op::Below,
+        left: price(),
+        right: level(100.0),
+    };
     let mut e = engine(alert(below, Check::Intrabar, Repeat::Once), T0 + 5);
-    assert!(live(&mut e, &m, bar(0, 100.0, 100.0, 50.0, 100.0, false), 6).firings.is_empty());
-    assert_eq!(live(&mut e, &m, bar(0, 100.0, 100.0, 50.0, 99.0, false), 7).firings.len(), 1);
+    assert!(
+        live(&mut e, &m, bar(0, 100.0, 100.0, 50.0, 100.0, false), 6)
+            .firings
+            .is_empty()
+    );
+    assert_eq!(
+        live(&mut e, &m, bar(0, 100.0, 100.0, 50.0, 99.0, false), 7)
+            .firings
+            .len(),
+        1
+    );
 }
 
 #[test]
 fn snooze_expiry_pause_and_rearm() {
     let m = Fake::new(vec![]);
-    let tick = |e: &mut AlertEngine, c: f64, at| live(e, &m, bar(0, 99.0, 101.0, 99.0, c, false), at).firings.len();
-    let mut a = alert(cross(Direction::Any, price(), level(100.0)), Check::Intrabar, Repeat::Every { cooldown_secs: 10 });
+    let tick = |e: &mut AlertEngine, c: f64, at| {
+        live(e, &m, bar(0, 99.0, 101.0, 99.0, c, false), at)
+            .firings
+            .len()
+    };
+    let mut a = alert(
+        cross(Direction::Any, price(), level(100.0)),
+        Check::Intrabar,
+        Repeat::Every { cooldown_secs: 10 },
+    );
     a.expires_at = Some(T0 + 200);
     let mut e = engine(a, T0 + 1);
     tick(&mut e, 99.0, 2);
     assert!(e.snooze("a", Some(T0 + 50)));
     assert_eq!(tick(&mut e, 101.0, 20), 0);
-    assert_eq!(tick(&mut e, 101.0, 60), 0, "a crossing during the snooze is not reported afterwards");
+    assert_eq!(
+        tick(&mut e, 101.0, 60),
+        0,
+        "a crossing during the snooze is not reported afterwards"
+    );
     assert_eq!(tick(&mut e, 99.0, 61), 1);
 
     assert!(e.pause("a"));
@@ -411,18 +699,34 @@ fn snooze_expiry_pause_and_rearm() {
 #[test]
 fn editing_the_text_keeps_the_position_editing_the_rule_does_not() {
     let m = Fake::new(vec![]);
-    let mut e = engine(alert(cross(Direction::Up, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0);
+    let mut e = engine(
+        alert(
+            cross(Direction::Up, price(), level(100.0)),
+            Check::Intrabar,
+            Repeat::Once,
+        ),
+        T0,
+    );
     live(&mut e, &m, bar(0, 99.0, 99.0, 99.0, 99.0, false), 5);
     let mut a = e.get("a").unwrap().0.clone();
     a.message = "{{ticker}} {{interval}} over {{level}} at {{price}} {{time}} {{what}}".into();
     e.upsert(a.clone(), T0 + 6).unwrap();
-    let f = live(&mut e, &m, bar(0, 99.0, 101.5, 99.0, 101.5, false), 7).firings.remove(0);
-    assert_eq!(f.body, "BTC-USD 15m over 100 at 101.5 2027-01-15T08:00:00Z {{what}}");
+    let f = live(&mut e, &m, bar(0, 99.0, 101.5, 99.0, 101.5, false), 7)
+        .firings
+        .remove(0);
+    assert_eq!(
+        f.body,
+        "BTC-USD 15m over 100 at 101.5 2027-01-15T08:00:00Z {{what}}"
+    );
     assert_eq!(f.title, "BTC-USD 15m");
 
     a.condition = cross(Direction::Up, price(), level(101.0));
     e.upsert(a, T0 + 8).unwrap();
-    assert!(live(&mut e, &m, bar(0, 99.0, 101.5, 99.0, 101.5, false), 9).firings.is_empty());
+    assert!(
+        live(&mut e, &m, bar(0, 99.0, 101.5, 99.0, 101.5, false), 9)
+            .firings
+            .is_empty()
+    );
 }
 
 #[test]
@@ -434,16 +738,43 @@ fn json_shape_and_validation() {
           "right":{"type":"indicator","id":"macd","params":{"fast":12,"src":"close"},"output":"signal"}}}"#;
     let a: Alert = serde_json::from_str(json).unwrap();
     a.validate().unwrap();
-    assert_eq!(serde_json::from_str::<Alert>(&serde_json::to_string(&a).unwrap()).unwrap(), a);
+    assert_eq!(
+        serde_json::from_str::<Alert>(&serde_json::to_string(&a).unwrap()).unwrap(),
+        a
+    );
 
-    let base = || alert(cross(Direction::Up, price(), level(1.0)), Check::Intrabar, Repeat::Once);
+    let base = || {
+        alert(
+            cross(Direction::Up, price(), level(1.0)),
+            Check::Intrabar,
+            Repeat::Once,
+        )
+    };
     let bad = [
-        Alert { condition: cross(Direction::Up, level(1.0), level(2.0)), ..base() },
-        Alert { condition: cross(Direction::Up, price(), price()), ..base() },
-        Alert { condition: cross(Direction::Up, price(), level(f64::NAN)), ..base() },
-        Alert { repeat: Repeat::Every { cooldown_secs: 0 }, ..base() },
-        Alert { id: String::new(), ..base() },
-        Alert { message: "x".repeat(1001), ..base() },
+        Alert {
+            condition: cross(Direction::Up, level(1.0), level(2.0)),
+            ..base()
+        },
+        Alert {
+            condition: cross(Direction::Up, price(), price()),
+            ..base()
+        },
+        Alert {
+            condition: cross(Direction::Up, price(), level(f64::NAN)),
+            ..base()
+        },
+        Alert {
+            repeat: Repeat::Every { cooldown_secs: 0 },
+            ..base()
+        },
+        Alert {
+            id: String::new(),
+            ..base()
+        },
+        Alert {
+            message: "x".repeat(1001),
+            ..base()
+        },
     ];
     for a in bad {
         assert!(a.validate().is_err());
@@ -465,7 +796,14 @@ fn random_paths_match_tick_by_tick() {
     for run in 0..3000 {
         let m = Fake::new(vec![]);
         let direction = [Direction::Any, Direction::Up, Direction::Down][run % 3];
-        let mut e = engine(alert(cross(direction, price(), level(100.0)), Check::Intrabar, Repeat::Once), T0);
+        let mut e = engine(
+            alert(
+                cross(direction, price(), level(100.0)),
+                Check::Intrabar,
+                Repeat::Once,
+            ),
+            T0,
+        );
         let mut saved = restart(&e);
         let mut bars: Vec<Candle> = vec![];
         let (mut side, mut expected, mut fired) = (0i32, false, 0);
@@ -517,9 +855,17 @@ fn random_paths_match_tick_by_tick() {
             }
             outs.push(live(&mut e, &m, *bars.last().unwrap(), at));
             if let Some(need) = outs.iter().find_map(|o| o.needs_history.clone()) {
-                let missing: Vec<Candle> = bars.iter().filter(|b| b.closes_at > need.since).copied().collect();
+                let missing: Vec<Candle> = bars
+                    .iter()
+                    .filter(|b| b.closes_at > need.since)
+                    .copied()
+                    .collect();
                 outs.push(e.catch_up(&key(), &missing, T0 + at, T0 + at, &m));
-                assert!(live(&mut e, &m, *bars.last().unwrap(), at).needs_history.is_none());
+                assert!(
+                    live(&mut e, &m, *bars.last().unwrap(), at)
+                        .needs_history
+                        .is_none()
+                );
             }
             for o in outs {
                 if !o.persist.is_empty() {
@@ -531,7 +877,11 @@ fn random_paths_match_tick_by_tick() {
         // Come back online at the end.
         let end = T0 + 90 * 50;
         for need in e.history_needs() {
-            let missing: Vec<Candle> = bars.iter().filter(|b| b.closes_at > need.since).copied().collect();
+            let missing: Vec<Candle> = bars
+                .iter()
+                .filter(|b| b.closes_at > need.since)
+                .copied()
+                .collect();
             fired += e.catch_up(&key(), &missing, end, end, &m).firings.len();
         }
         assert!(fired <= 1, "run {run} fired {fired} times");

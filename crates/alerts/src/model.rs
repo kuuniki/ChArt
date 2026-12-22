@@ -11,7 +11,10 @@ pub struct SeriesKey {
 
 impl SeriesKey {
     pub fn new(symbol: impl Into<String>, tf: impl Into<String>) -> Self {
-        Self { symbol: symbol.into(), tf: tf.into() }
+        Self {
+            symbol: symbol.into(),
+            tf: tf.into(),
+        }
     }
 }
 
@@ -32,7 +35,9 @@ pub struct Candle {
 
 impl Candle {
     pub(crate) fn is_sane(&self) -> bool {
-        [self.o, self.h, self.l, self.c, self.v].iter().all(|x| x.is_finite())
+        [self.o, self.h, self.l, self.c, self.v]
+            .iter()
+            .all(|x| x.is_finite())
             && self.l <= self.o.min(self.c)
             && self.h >= self.o.max(self.c)
             && self.closes_at > self.t
@@ -109,8 +114,16 @@ pub enum Op {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Condition {
-    Cross { direction: Direction, left: Operand, right: Operand },
-    Compare { op: Op, left: Operand, right: Operand },
+    Cross {
+        direction: Direction,
+        left: Operand,
+        right: Operand,
+    },
+    Compare {
+        op: Op,
+        left: Operand,
+        right: Operand,
+    },
 }
 
 impl Condition {
@@ -131,7 +144,11 @@ pub enum Check {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Repeat {
     Once,
     OncePerBar,
@@ -207,7 +224,10 @@ impl Alert {
             return fail("The wait between alerts must be between 10 seconds and 30 days.");
         }
         let (left, right) = self.condition.operands();
-        if matches!((left, right), (Operand::Level { .. }, Operand::Level { .. })) {
+        if matches!(
+            (left, right),
+            (Operand::Level { .. }, Operand::Level { .. })
+        ) {
             return fail("Compare a price or an indicator, not two fixed levels.");
         }
         if left == right {

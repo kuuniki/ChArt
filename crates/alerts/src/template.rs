@@ -6,8 +6,23 @@ use crate::{
 
 /// Names usable as `{{name}}` in a message. The first eleven match TradingView's.
 pub const PLACEHOLDERS: [&str; 17] = [
-    "ticker", "interval", "open", "high", "low", "close", "volume", "time", "timenow", "exchange",
-    "plot_0", "symbol", "name", "price", "value", "level", "condition",
+    "ticker",
+    "interval",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "time",
+    "timenow",
+    "exchange",
+    "plot_0",
+    "symbol",
+    "name",
+    "price",
+    "value",
+    "level",
+    "condition",
 ];
 
 /// Plain decimal, at most 8 places (more for tiny prices), no trailing zeros.
@@ -18,7 +33,11 @@ pub fn format_number(x: f64) -> String {
     let places = if x != 0.0 && x.abs() < 0.0001 { 12 } else { 8 };
     let text = format!("{x:.places$}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.into() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
 }
 
 /// Placeholders in `message` that would be left as typed, for a warning in the editor.
@@ -36,7 +55,11 @@ pub fn unknown_placeholders(message: &str) -> Vec<String> {
 
 pub(crate) fn describe(alert: &Alert) -> String {
     let (verb, left, right) = match &alert.condition {
-        Condition::Cross { direction, left, right } => {
+        Condition::Cross {
+            direction,
+            left,
+            right,
+        } => {
             let verb = match direction {
                 Direction::Any => "crossed",
                 Direction::Up => "crossed up through",
@@ -44,8 +67,16 @@ pub(crate) fn describe(alert: &Alert) -> String {
             };
             (verb, left, right)
         }
-        Condition::Compare { op: Op::Above, left, right } => ("is above", left, right),
-        Condition::Compare { op: Op::Below, left, right } => ("is below", left, right),
+        Condition::Compare {
+            op: Op::Above,
+            left,
+            right,
+        } => ("is above", left, right),
+        Condition::Compare {
+            op: Op::Below,
+            left,
+            right,
+        } => ("is below", left, right),
     };
     format!("{} {verb} {}", operand(left), operand(right))
 }
@@ -67,11 +98,18 @@ fn operand(operand: &Operand) -> String {
 
 pub(crate) fn render(alert: &Alert, firing: &Firing) -> String {
     if alert.message.trim().is_empty() {
-        return format!("{}. Price {}.", describe(alert), format_number(firing.price));
+        return format!(
+            "{}. Price {}.",
+            describe(alert),
+            format_number(firing.price)
+        );
     }
     expand(&alert.message, |name| {
-        let (exchange, ticker) =
-            alert.series.symbol.split_once(':').unwrap_or(("", &alert.series.symbol));
+        let (exchange, ticker) = alert
+            .series
+            .symbol
+            .split_once(':')
+            .unwrap_or(("", &alert.series.symbol));
         Some(match name {
             "ticker" => ticker.into(),
             "exchange" => exchange.into(),
@@ -99,7 +137,9 @@ fn expand(template: &str, mut value: impl FnMut(&str) -> Option<String>) -> Stri
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(start) = rest.find("{{") {
-        let Some(len) = rest[start + 2..].find("}}") else { break };
+        let Some(len) = rest[start + 2..].find("}}") else {
+            break;
+        };
         let end = start + 2 + len + 2;
         out.push_str(&rest[..start]);
         match value(rest[start + 2..end - 2].trim()) {

@@ -26,4 +26,8 @@ tokio = { version = "1", features = ["time"], optional = true }
 url = { version = "2", optional = true }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "time"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[[example]]
+name = "probe"
+required-features = ["reqwest-transport"]

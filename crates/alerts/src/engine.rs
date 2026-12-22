@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     model::{
-        Alert, Candle, Check, Condition, Direction, IndicatorRef, InvalidAlert, Op, Operand, Reading,
-        Repeat, SeriesKey,
+        Alert, Candle, Check, Condition, Direction, IndicatorRef, InvalidAlert, Op, Operand,
+        Reading, Repeat, SeriesKey,
     },
     template,
     time::iso_utc,
@@ -20,7 +20,13 @@ pub trait Market {
     /// (0 = on `candle`, 1 = the bar before). `candle` replaces the stored bar with the same `t`:
     /// the engine passes candles whose close is moved to the high or low to ask "what did the
     /// indicator say when price was there". Bars after `candle` must not influence the result.
-    fn indicator(&self, series: &SeriesKey, indicator: &IndicatorRef, candle: &Candle, back: usize) -> Reading;
+    fn indicator(
+        &self,
+        series: &SeriesKey,
+        indicator: &IndicatorRef,
+        candle: &Candle,
+        back: usize,
+    ) -> Reading;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -34,7 +40,10 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { max_live_age: 120, max_late: 86_400 }
+        Self {
+            max_live_age: 120,
+            max_late: 86_400,
+        }
     }
 }
 
@@ -156,7 +165,11 @@ pub struct AlertEngine {
 
 impl AlertEngine {
     pub fn new(config: Config) -> Self {
-        Self { config, entries: BTreeMap::new(), by_series: HashMap::new() }
+        Self {
+            config,
+            entries: BTreeMap::new(),
+            by_series: HashMap::new(),
+        }
     }
 
     /// Adds a new alert, or replaces one with the same id. Saving an edit re-arms the alert
@@ -207,7 +220,10 @@ impl AlertEngine {
         self.by_series.clear();
         for (id, entry) in &self.entries {
             if entry.state.status == Status::Active {
-                self.by_series.entry(entry.alert.series.clone()).or_default().push(id.clone());
+                self.by_series
+                    .entry(entry.alert.series.clone())
+                    .or_default()
+                    .push(id.clone());
             }
         }
     }
@@ -228,19 +244,32 @@ impl AlertEngine {
     /// What to fetch right after a restart or reconnect, without waiting for a live update.
     pub fn history_needs(&self) -> Vec<HistoryNeed> {
         let needs = self.by_series.iter().filter_map(|(series, ids)| {
-            let since = ids.iter().map(|id| self.entries[id].state.covered_to).min()?;
-            Some(HistoryNeed { series: series.clone(), since })
+            let since = ids
+                .iter()
+                .map(|id| self.entries[id].state.covered_to)
+                .min()?;
+            Some(HistoryNeed {
+                series: series.clone(),
+                since,
+            })
         });
         needs.collect()
     }
 
     /// Conditions met before `until` pass silently and are not reported afterwards.
     pub fn snooze(&mut self, id: &str, until: Option<i64>) -> bool {
-        self.entries.get_mut(id).map(|e| e.state.snoozed_until = until).is_some()
+        self.entries
+            .get_mut(id)
+            .map(|e| e.state.snoozed_until = until)
+            .is_some()
     }
 
     pub fn pause(&mut self, id: &str) -> bool {
-        let found = self.entries.get_mut(id).map(|e| e.state.status = Status::Paused).is_some();
+        let found = self
+            .entries
+            .get_mut(id)
+            .map(|e| e.state.status = Status::Paused)
+            .is_some();
         self.reindex();
         found
     }
@@ -249,7 +278,9 @@ impl AlertEngine {
     /// expired. What happened in between never fires.
     pub fn rearm(&mut self, id: &str, now: i64) -> bool {
         let entry = self.entries.get_mut(id);
-        let found = entry.map(|e| e.state = AlertState::armed(now, e.state.fired_count)).is_some();
+        let found = entry
+            .map(|e| e.state = AlertState::armed(now, e.state.fired_count))
+            .is_some();
         self.reindex();
         found
     }
@@ -275,7 +306,14 @@ impl AlertEngine {
     /// The newest bar of a series changed or closed. `as_of` is the time of the DATA (last trade
     /// or provider timestamp; the close time for a closed bar), not of its arrival. For a feed
     /// that is delayed by design, add the delay. Send every change; do not coalesce.
-    pub fn live(&mut self, series: &SeriesKey, candle: &Candle, as_of: i64, now: i64, market: &impl Market) -> Outcome {
+    pub fn live(
+        &mut self,
+        series: &SeriesKey,
+        candle: &Candle,
+        as_of: i64,
+        now: i64,
+        market: &impl Market,
+    ) -> Outcome {
         let mut out = Outcome::default();
         if now - as_of > self.config.max_live_age || !candle.is_sane() {
             out.ignored = true;
@@ -287,11 +325,23 @@ impl AlertEngine {
                 return;
             }
             if candle.t > state.covered_to {
-                let since = out.needs_history.as_ref().map_or(state.covered_to, |n| n.since.min(state.covered_to));
-                out.needs_history = Some(HistoryNeed { series: series.clone(), since });
+                let since = out
+                    .needs_history
+                    .as_ref()
+                    .map_or(state.covered_to, |n| n.since.min(state.covered_to));
+                out.needs_history = Some(HistoryNeed {
+                    series: series.clone(),
+                    since,
+                });
                 return;
             }
-            let ctx = Step { config, as_of, now, late: false, market };
+            let ctx = Step {
+                config,
+                as_of,
+                now,
+                late: false,
+                market,
+            };
             let mut found = None;
             ctx.step(entry, candle, &mut found, out);
             finish(entry, found, now, out);
@@ -302,7 +352,14 @@ impl AlertEngine {
     /// Replays bars after a restart, a disconnect or a `needs_history`. `candles` must hold every
     /// bar that closes after the requested `since`, ascending, optionally ending with the forming
     /// one (`closed: false`). `as_of` is when the request was STARTED.
-    pub fn catch_up(&mut self, series: &SeriesKey, candles: &[Candle], as_of: i64, now: i64, market: &impl Market) -> Outcome {
+    pub fn catch_up(
+        &mut self,
+        series: &SeriesKey,
+        candles: &[Candle],
+        as_of: i64,
+        now: i64,
+        market: &impl Market,
+    ) -> Outcome {
         let mut out = Outcome::default();
         if !candles.iter().all(Candle::is_sane) || !candles.is_sorted_by(|a, b| a.t < b.t) {
             out.ignored = true;
@@ -312,7 +369,13 @@ impl AlertEngine {
             if as_of < entry.state.as_of {
                 return;
             }
-            let ctx = Step { config, as_of, now, late: true, market };
+            let ctx = Step {
+                config,
+                as_of,
+                now,
+                late: true,
+                market,
+            };
             let mut found = None;
             let mut complete = true;
             for candle in candles {
@@ -339,8 +402,15 @@ impl AlertEngine {
         out
     }
 
-    fn for_series(&mut self, series: &SeriesKey, out: &mut Outcome, mut f: impl FnMut(&Config, &mut Entry, &mut Outcome)) {
-        let Some(ids) = self.by_series.get(series) else { return };
+    fn for_series(
+        &mut self,
+        series: &SeriesKey,
+        out: &mut Outcome,
+        mut f: impl FnMut(&Config, &mut Entry, &mut Outcome),
+    ) {
+        let Some(ids) = self.by_series.get(series) else {
+            return;
+        };
         let mut ended = false;
         for id in ids {
             let entry = self.entries.get_mut(id).expect("index matches entries");
@@ -388,9 +458,19 @@ struct Step<'a, M> {
 
 impl<M: Market> Step<'_, M> {
     /// Returns false if the candle could not be evaluated and must be offered again.
-    fn step(&self, entry: &mut Entry, candle: &Candle, found: &mut Option<Found>, out: &mut Outcome) -> bool {
+    fn step(
+        &self,
+        entry: &mut Entry,
+        candle: &Candle,
+        found: &mut Option<Found>,
+        out: &mut Outcome,
+    ) -> bool {
         let Entry { alert, state } = entry;
-        let event_at = if candle.closed { candle.closes_at.min(self.as_of) } else { self.as_of };
+        let event_at = if candle.closed {
+            candle.closes_at.min(self.as_of)
+        } else {
+            self.as_of
+        };
         let done = match alert.check {
             Check::BarClose => !candle.closed || state.last_closed.is_some_and(|c| candle.t <= c.t),
             Check::Intrabar => state
@@ -436,9 +516,9 @@ impl<M: Market> Step<'_, M> {
             || match alert.repeat {
                 Repeat::Once => false,
                 Repeat::OncePerBar => state.last_fired_bar.is_some_and(|t| candle.t <= t),
-                Repeat::Every { cooldown_secs } => {
-                    state.last_fired_at.is_some_and(|at| event_at < at + cooldown_secs)
-                }
+                Repeat::Every { cooldown_secs } => state
+                    .last_fired_at
+                    .is_some_and(|at| event_at < at + cooldown_secs),
             };
         if suppressed {
             return true;
@@ -454,11 +534,22 @@ impl<M: Market> Step<'_, M> {
         }
         let late = self.late && self.now - event_at > self.config.max_live_age;
         let count = found.as_ref().map_or(1, |f| f.count + 1);
-        *found = Some(Found { hit, candle: *candle, event_at, late, count });
+        *found = Some(Found {
+            hit,
+            candle: *candle,
+            event_at,
+            late,
+            count,
+        });
         true
     }
 
-    fn read(&self, series: &SeriesKey, operand: &Operand, candle: &Candle) -> Result<Option<f64>, NotNow> {
+    fn read(
+        &self,
+        series: &SeriesKey,
+        operand: &Operand,
+        candle: &Candle,
+    ) -> Result<Option<f64>, NotNow> {
         match operand {
             Operand::Price { field } => Ok(Some(candle.field(*field))),
             Operand::Level { value } => Ok(Some(*value)),
@@ -476,16 +567,32 @@ impl<M: Market> Step<'_, M> {
 
     /// Pine's rules on two final bars: `crossover = a > b and a[1] <= b[1]`.
     fn at_close(&self, alert: &Alert, state: &AlertState, candle: &Candle) -> Result<Eval, NotNow> {
-        let Some((left, right)) = self.pair(alert, candle)? else { return Ok(Eval::Quiet) };
-        let hit = |direction| Ok(Eval::Hit(Hit { price: candle.c, left, right, direction }));
+        let Some((left, right)) = self.pair(alert, candle)? else {
+            return Ok(Eval::Quiet);
+        };
+        let hit = |direction| {
+            Ok(Eval::Hit(Hit {
+                price: candle.c,
+                left,
+                right,
+                direction,
+            }))
+        };
         let direction = match &alert.condition {
             Condition::Compare { op, .. } => {
-                return if holds(*op, left - right) { hit(None) } else { Ok(Eval::Quiet) };
+                return if holds(*op, left - right) {
+                    hit(None)
+                } else {
+                    Ok(Eval::Quiet)
+                };
             }
             Condition::Cross { direction, .. } => *direction,
         };
 
-        let before = self.market.previous_bar(&alert.series, candle.t).or(state.last_closed);
+        let before = self
+            .market
+            .previous_bar(&alert.series, candle.t)
+            .or(state.last_closed);
         let earlier = |operand: &Operand| match operand {
             Operand::Price { field } => Ok(before.map(|b| b.field(*field))),
             Operand::Level { value } => Ok(Some(*value)),
@@ -507,20 +614,37 @@ impl<M: Market> Step<'_, M> {
     /// Looks at the current price and at any extreme reached since the last look, so a spike
     /// between two updates counts. A crossing means ending up strictly on the other side of
     /// where the pair last strictly was; touching is not crossing.
-    fn intrabar(&self, alert: &Alert, state: &mut AlertState, candle: &Candle) -> Result<Eval, NotNow> {
+    fn intrabar(
+        &self,
+        alert: &Alert,
+        state: &mut AlertState,
+        candle: &Candle,
+    ) -> Result<Eval, NotNow> {
         let at = |price: f64| {
-            let probe = Candle { c: price, ..*candle };
-            Ok(self.pair(alert, &probe)?.map(|(left, right)| Hit { price, left, right, direction: None }))
+            let probe = Candle {
+                c: price,
+                ..*candle
+            };
+            Ok(self.pair(alert, &probe)?.map(|(left, right)| Hit {
+                price,
+                left,
+                right,
+                direction: None,
+            }))
         };
-        let Some(end) = at(candle.c)? else { return Ok(Eval::Quiet) };
+        let Some(end) = at(candle.c)? else {
+            return Ok(Eval::Quiet);
+        };
 
         let (new_high, new_low, start) = match state.mark {
             Some(m) if m.t == candle.t => (candle.h > m.h, candle.l < m.l, state.side),
             Some(_) => (true, true, state.side),
             // The bar opened after arming, so all of it counts.
-            None if candle.t >= state.armed_at => {
-                (true, true, at(candle.o)?.and_then(|h| side(h.left - h.right)))
-            }
+            None if candle.t >= state.armed_at => (
+                true,
+                true,
+                at(candle.o)?.and_then(|h| side(h.left - h.right)),
+            ),
             // The extremes may predate the alert.
             None => (false, false, None),
         };
@@ -535,7 +659,11 @@ impl<M: Market> Step<'_, M> {
         let direction = match &alert.condition {
             Condition::Compare { op, .. } => {
                 let met = |h: &Hit| holds(*op, h.left - h.right);
-                let hit = if met(&end) { Some(end) } else { points.into_iter().find(met) };
+                let hit = if met(&end) {
+                    Some(end)
+                } else {
+                    points.into_iter().find(met)
+                };
                 return Ok(hit.map_or(Eval::Quiet, Eval::Hit));
             }
             Condition::Cross { direction, .. } => *direction,
@@ -546,7 +674,12 @@ impl<M: Market> Step<'_, M> {
             // Started exactly on the level. Leaving it is not a crossing, but having been on both
             // sides is; where the bar ended tells which way it went last.
             state.side = end_side;
-            let seen = |s: Side| points.iter().chain([&end]).any(|h| side(h.left - h.right) == Some(s));
+            let seen = |s: Side| {
+                points
+                    .iter()
+                    .chain([&end])
+                    .any(|h| side(h.left - h.right) == Some(s))
+            };
             let last = match end_side {
                 Some(Side::Above) => Direction::Up,
                 Some(Side::Below) => Direction::Down,
@@ -554,7 +687,10 @@ impl<M: Market> Step<'_, M> {
             };
             let wanted = direction == Direction::Any || direction == last;
             return Ok(if wanted && seen(Side::Above) && seen(Side::Below) {
-                Eval::Hit(Hit { direction: Some(last), ..end })
+                Eval::Hit(Hit {
+                    direction: Some(last),
+                    ..end
+                })
             } else {
                 Eval::Quiet
             });
@@ -564,7 +700,11 @@ impl<M: Market> Step<'_, M> {
             Side::Above => (Side::Below, Direction::Down, Direction::Up),
         };
         let crossed = |h: &Hit| side(h.left - h.right) == Some(other);
-        let excursion = if crossed(&end) { None } else { points.into_iter().find(crossed) };
+        let excursion = if crossed(&end) {
+            None
+        } else {
+            points.into_iter().find(crossed)
+        };
         if end_side != Some(other) && excursion.is_none() {
             state.side = Some(start);
             return Ok(Eval::Quiet);
@@ -572,9 +712,15 @@ impl<M: Market> Step<'_, M> {
         let returned = end_side == Some(start);
         state.side = Some(if returned { start } else { other });
         Ok(if direction == Direction::Any || direction == there {
-            Eval::Hit(Hit { direction: Some(there), ..excursion.unwrap_or(end) })
+            Eval::Hit(Hit {
+                direction: Some(there),
+                ..excursion.unwrap_or(end)
+            })
         } else if returned {
-            Eval::Hit(Hit { direction: Some(back), ..end })
+            Eval::Hit(Hit {
+                direction: Some(back),
+                ..end
+            })
         } else {
             Eval::Quiet
         })
@@ -607,10 +753,23 @@ fn holds(op: Op, difference: f64) -> bool {
 }
 
 fn finish(entry: &mut Entry, found: Option<Found>, now: i64, out: &mut Outcome) {
-    let Some(Found { hit, candle, event_at, late, count }) = found else { return };
+    let Some(Found {
+        hit,
+        candle,
+        event_at,
+        late,
+        count,
+    }) = found
+    else {
+        return;
+    };
     let Entry { alert, state } = entry;
     state.fired_count += 1;
-    let ticker = alert.series.symbol.split_once(':').map_or(alert.series.symbol.as_str(), |(_, t)| t);
+    let ticker = alert
+        .series
+        .symbol
+        .split_once(':')
+        .map_or(alert.series.symbol.as_str(), |(_, t)| t);
     let title = if alert.name.trim().is_empty() {
         format!("{ticker} {}", alert.series.tf)
     } else {

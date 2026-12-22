@@ -18,10 +18,12 @@ mod time;
 #[cfg(feature = "push")]
 pub mod push;
 
-pub use engine::{AlertEngine, AlertState, Config, Firing, HistoryNeed, Market, Outcome, Side, Status};
+pub use engine::{
+    AlertEngine, AlertState, Config, Firing, HistoryNeed, Market, Outcome, Side, Status,
+};
 pub use model::{
-    Alert, Candle, Check, Condition, Direction, IndicatorRef, InvalidAlert, Op, Operand, ParamValue,
-    PriceField, Reading, Repeat, SeriesKey,
+    Alert, Candle, Check, Condition, Direction, IndicatorRef, InvalidAlert, Op, Operand,
+    ParamValue, PriceField, Reading, Repeat, SeriesKey,
 };
 pub use template::{PLACEHOLDERS, format_number, unknown_placeholders};
 pub use time::iso_utc;
