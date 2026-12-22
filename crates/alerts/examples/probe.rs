@@ -28,7 +28,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|url| PushSubscription::new(url, KEY, AUTH))
         .collect::<Result<_, _>>()?,
     };
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs() as i64;
     let message = PushMessage {
         tag: "probe:1".into(),
         title: "Wickline test".into(),
@@ -37,7 +39,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         at: now,
     };
     for device in &devices {
-        let result = sender.send(device, &message, Options::default(), now).await?;
+        let result = sender
+            .send(device, &message, Options::default(), now)
+            .await?;
         println!("{}: {result:?}", device.endpoint.origin());
     }
     Ok(())
