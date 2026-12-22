@@ -82,11 +82,16 @@ pub const ALL: &[Meta] = &[
                 let (opens, whole) = anchor.step(b.t, new);
                 let before = state.begin(new);
                 let [mut volume, mut mean, mut squares] = if opens { [0.0; 3] } else { before };
+                let x = src.of(b);
+                if volume == 0.0 {
+                    // Exact, so the first bar's bands sit on the line instead of a rounding error away.
+                    mean = x;
+                }
                 if b.v > 0.0 {
                     volume += b.v;
-                    let d = src.of(b) - mean;
+                    let d = x - mean;
                     mean += d * b.v / volume;
-                    squares += b.v * d * (src.of(b) - mean);
+                    squares += b.v * d * (x - mean);
                 }
                 state.set([volume, mean, squares]);
                 if !whole || volume == 0.0 {

@@ -6,7 +6,8 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:-$here/pkg}
 cd "$here/../.."
-cargo build --release --locked --target wasm32-unknown-unknown -p wickline-indicators-wasm
+# The release profile strips the section that tells wasm-bindgen which WASM features are in use.
+CARGO_PROFILE_RELEASE_STRIP=debuginfo cargo build --release --locked --target wasm32-unknown-unknown -p wickline-indicators-wasm
 wasm-bindgen --target web --out-dir "$out" --out-name indicators \
   "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/wickline_indicators_wasm.wasm"
 ls -l "$out"
