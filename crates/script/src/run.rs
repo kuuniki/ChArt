@@ -45,7 +45,7 @@ impl Default for Env {
 }
 
 /// Rounds of loops and steps of a script on one bar before it is stopped.
-const FUEL: u64 = 4_000_000;
+const FUEL: u64 = 40_000_000;
 
 /// And over all of history, so that a page never waits for minutes.
 const FUEL_IN_ALL: u64 = 1_500_000_000;
@@ -100,6 +100,8 @@ pub struct St {
     pub notes: Vec<String>,
     fuel: u64,
     spent: u64,
+    /// Arguments on their way into a shared function.
+    stack: Vec<V>,
     /// This bar may run again, so what it does can be undone.
     pub guarded: bool,
     /// The bar is not over yet.
@@ -147,6 +149,7 @@ impl Machine {
             notes: Vec::new(),
             fuel: FUEL,
             spent: 0,
+            stack: Vec::new(),
             guarded: false,
             open: false,
             fresh: true,
@@ -434,12 +437,63 @@ pub fn block(nodes: &[Node], st: &mut St) -> V {
     last
 }
 
+/// A value that is just there, so that it need not be copied.
+#[inline(always)]
+fn held<'a>(node: &'a Node, st: &'a St) -> Option<&'a V> {
+    match node {
+        Node::Const(v) => Some(v),
+        Node::Var(slot) => Some(&st.vars[*slot as usize]),
+        _ => None,
+    }
+}
+
+/// The parts that scripts consist of most. The others are in `rare`, which keeps this one light.
 pub fn eval(node: &Node, st: &mut St) -> V {
     match node {
         Node::Const(v) => v.clone(),
-        Node::Input(i) => st.inputs[*i as usize].clone(),
         Node::Var(slot) => st.vars[*slot as usize].clone(),
         Node::Price(p) => st.price(*p, 0),
+        Node::Set(slot, value) => {
+            let v = eval(value, st);
+            st.set(*slot, v.clone());
+            v
+        }
+        Node::Bin(op, a, b) => {
+            if let (Some(a), Some(b)) = (held(a, st), held(b, st)) {
+                return binary(*op, a, b);
+            }
+            let a = eval(a, st);
+            if let Some(b) = held(b, st) {
+                return binary(*op, &a, b);
+            }
+            let b = eval(b, st);
+            binary(*op, &a, &b)
+        }
+        Node::Choose(parts) => {
+            let test = eval(&parts[0], st).yes();
+            eval(&parts[if test { 1 } else { 2 }], st)
+        }
+        Node::Block(body) => block(body, st),
+        Node::Call(f, site, args) => match &**args {
+            [] => f(st, *site, &[]),
+            [a] => {
+                let a = [eval(a, st)];
+                f(st, *site, &a)
+            }
+            [a, b] => {
+                let all = [eval(a, st), eval(b, st)];
+                f(st, *site, &all)
+            }
+            _ => call(*f, *site, args, st),
+        },
+        _ => rare(node, st),
+    }
+}
+
+#[inline(never)]
+fn rare(node: &Node, st: &mut St) -> V {
+    match node {
+        Node::Input(i) => st.inputs[*i as usize].clone(),
         Node::PriceBack(p, n) => st.back(n).map_or(V::Na, |n| st.price(*p, n)),
         Node::Picked(i) => st.picked(*i, 0),
         Node::PickedBack(i, n) => st.back(n).map_or(V::Na, |n| st.picked(*i, n)),
@@ -467,11 +521,6 @@ pub fn eval(node: &Node, st: &mut St) -> V {
                     .map_or(V::Na, |i| h.past[i].clone()),
             }
         }
-        Node::Set(slot, value) => {
-            let v = eval(value, st);
-            st.set(*slot, v.clone());
-            v
-        }
         Node::Init(slot, value) => {
             if !st.vars[*slot as usize].given() {
                 let v = eval(value, st);
@@ -482,11 +531,6 @@ pub fn eval(node: &Node, st: &mut St) -> V {
         }
         Node::Not(a) => V::Bool(!eval(a, st).yes()),
         Node::Minus(a) => negative(&eval(a, st)),
-        Node::Bin(op, a, b) => {
-            let a = eval(a, st);
-            let b = eval(b, st);
-            binary(*op, &a, &b)
-        }
         Node::Logic { and, lazy, sides } => {
             let left = eval(&sides[0], st).yes();
             if *lazy && left != *and {
@@ -494,10 +538,6 @@ pub fn eval(node: &Node, st: &mut St) -> V {
             }
             let right = eval(&sides[1], st).yes();
             V::Bool(if *and { left && right } else { left || right })
-        }
-        Node::Choose(parts) => {
-            let test = eval(&parts[0], st).yes();
-            eval(&parts[if test { 1 } else { 2 }], st)
         }
         Node::If(arms, rest, nothing) => {
             for (test, body) in arms {
@@ -514,7 +554,6 @@ pub fn eval(node: &Node, st: &mut St) -> V {
                 block(rest, st)
             }
         }
-        Node::Block(body) => block(body, st),
         Node::For(f) => count(f, st),
         Node::Each(e) => each(e, st),
         Node::While(test, body) => {
@@ -533,7 +572,15 @@ pub fn eval(node: &Node, st: &mut St) -> V {
             }
             last
         }
-        Node::Call(f, site, args) => call(*f, *site, args, st),
+        Node::Texts(f, site, args) => {
+            let all: Vec<V> = args.iter().map(|n| eval(n, st)).collect();
+            let size: usize = all.iter().map(|v| v.str().len()).sum();
+            if st.burn(size as u64 / 4) {
+                f(st, *site, &all)
+            } else {
+                V::Na
+            }
+        }
         Node::Tuple(items) => V::Tuple(Arc::new(items.iter().map(|n| eval(n, st)).collect())),
         Node::Untuple(slots, value) => {
             let v = eval(value, st);
@@ -573,6 +620,18 @@ pub fn eval(node: &Node, st: &mut St) -> V {
             set_field(st, &target, at, v)
         }
         Node::Method(name, site, args) => method(name, *site, args, st),
+        Node::Shared(body, args) => {
+            // All values first: one of them may come from the same function.
+            for a in args {
+                let v = eval(a, st);
+                st.stack.push(v);
+            }
+            for slot in body.slots.iter().rev() {
+                let v = st.stack.pop().unwrap_or(V::Na);
+                st.vars[*slot as usize] = v;
+            }
+            block(&body.nodes, st)
+        }
         Node::Out(column, paint, value) => {
             let v = eval(value, st);
             st.out[*column as usize] = match paint {
@@ -604,6 +663,15 @@ pub fn eval(node: &Node, st: &mut St) -> V {
             st.flow = Flow::Continue;
             V::Na
         }
+        // Done in `eval`.
+        Node::Const(_)
+        | Node::Var(_)
+        | Node::Price(_)
+        | Node::Set(..)
+        | Node::Bin(..)
+        | Node::Choose(_)
+        | Node::Block(_)
+        | Node::Call(..) => V::Na,
     }
 }
 
@@ -618,6 +686,7 @@ fn set_field(st: &mut St, target: &V, at: Option<usize>, v: V) -> V {
 }
 
 /// Most calls have few arguments, which then need no memory of their own.
+#[inline(never)]
 fn call(f: Native, site: u32, args: &[Node], st: &mut St) -> V {
     const FEW: usize = 5;
     if args.len() <= FEW {

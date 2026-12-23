@@ -203,6 +203,9 @@ fn compare(op: Op, a: f64, b: f64) -> bool {
     }
 }
 
+/// TradingView does not make longer texts either.
+const LONGEST: usize = 40_960;
+
 pub fn binary(op: Op, a: &V, b: &V) -> V {
     match (a, b) {
         (V::Num(x), V::Num(y)) => floats(op, *x, *y),
@@ -210,7 +213,7 @@ pub fn binary(op: Op, a: &V, b: &V) -> V {
         (V::Num(x), V::Int(y)) => floats(op, *x, *y as f64),
         (V::Int(x), V::Num(y)) => floats(op, *x as f64, *y),
         (V::Text(x), V::Text(y)) => match op {
-            Op::Add if x.len() + y.len() < 100_000 => V::text(format!("{x}{y}")),
+            Op::Add if x.len() + y.len() <= LONGEST => V::text(format!("{x}{y}")),
             Op::Same => V::Bool(x == y),
             Op::Differ => V::Bool(x != y),
             _ => V::Na,

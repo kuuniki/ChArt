@@ -143,6 +143,7 @@ pub struct Module {
 
 /// Deeper nesting than anyone writes; protects the stack from hostile input.
 const DEEPEST: usize = 120;
+const LONGEST_CHOICE: usize = 30;
 
 pub fn module(tokens: Vec<Token>) -> Result<Module, Problem> {
     let mut p = Parser {
@@ -160,6 +161,81 @@ pub fn module(tokens: Vec<Token>) -> Result<Module, Problem> {
         body,
         changed: p.changed.pop().unwrap_or_default(),
     })
+}
+
+/// One part of a function's body.
+pub enum Part<'a> {
+    Stmt(&'a Stmt),
+    Expr(&'a Expr),
+}
+
+/// Shows `see` everything in these statements.
+pub fn walk<'a>(body: &'a [Stmt], see: &mut dyn FnMut(Part<'a>)) {
+    for s in body {
+        see(Part::Stmt(s));
+        match &s.kind {
+            St::Let { value: e, .. } | St::Untuple(_, e) | St::Do(e) => walk_expr(e, see),
+            St::Set { target, value, .. } => {
+                walk_expr(target, see);
+                walk_expr(value, see);
+            }
+            St::Break
+            | St::Continue
+            | St::Func(_)
+            | St::Type(..)
+            | St::Enum(..)
+            | St::Import(..) => {}
+        }
+    }
+}
+
+fn walk_expr<'a>(e: &'a Expr, see: &mut dyn FnMut(Part<'a>)) {
+    see(Part::Expr(e));
+    match &e.kind {
+        Ex::Int(_) | Ex::Num(_) | Ex::Text(_) | Ex::Color(_) | Ex::Name(_) => {}
+        Ex::Member(x, _) | Ex::Un(_, x) => walk_expr(x, see),
+        Ex::Back(a, b) | Ex::Bin(_, a, b) => {
+            walk_expr(a, see);
+            walk_expr(b, see);
+        }
+        Ex::Call { f, args, .. } => {
+            walk_expr(f, see);
+            args.iter().for_each(|a| walk_expr(&a.value, see));
+        }
+        Ex::Choose(all) => all.iter().for_each(|x| walk_expr(x, see)),
+        Ex::Tuple(all) => all.iter().for_each(|x| walk_expr(x, see)),
+        Ex::If(arms, rest) => {
+            for (test, body) in arms {
+                walk_expr(test, see);
+                walk(body, see);
+            }
+            rest.iter().for_each(|b| walk(b, see));
+        }
+        Ex::Switch(subject, arms) => {
+            subject.iter().for_each(|x| walk_expr(x, see));
+            for (test, body) in arms {
+                test.iter().for_each(|x| walk_expr(x, see));
+                walk(body, see);
+            }
+        }
+        Ex::For {
+            from, to, by, body, ..
+        } => {
+            [Some(from), Some(to), by.as_ref()]
+                .into_iter()
+                .flatten()
+                .for_each(|x| walk_expr(x, see));
+            walk(body, see);
+        }
+        Ex::Each { list, body, .. } => {
+            walk_expr(list, see);
+            walk(body, see);
+        }
+        Ex::While(test, body) | Ex::Once(test, body) => {
+            walk_expr(test, see);
+            walk(body, see);
+        }
+    }
 }
 
 struct Parser {
@@ -255,7 +331,8 @@ impl Parser {
             let line = self.line();
             let kind = self.statement()?;
             out.push(Stmt { kind, line });
-            if !self.eat(",") {
+            // A comma may also end the line.
+            if !self.eat(",") || matches!(self.peek(), Tok::Line(_) | Tok::End) {
                 break;
             }
         }
@@ -285,7 +362,7 @@ impl Parser {
                 let line = self.line();
                 let kind = self.statement()?;
                 body.push(Stmt { kind, line });
-                if !self.eat(",") {
+                if !self.eat(",") || matches!(self.peek(), Tok::Line(_) | Tok::End) {
                     break;
                 }
             },
@@ -524,6 +601,10 @@ impl Parser {
     fn import(&mut self) -> Result<St, Problem> {
         self.at += 1;
         let mut path = self.name()?.to_string();
+        while self.eat("-") {
+            // Names of authors may have dashes.
+            path = format!("{path}-{}", self.name()?);
+        }
         let mut last = path.clone();
         while self.eat("/") {
             let part = match self.peek() {
@@ -612,17 +693,36 @@ impl Parser {
             return self.fail("The code is nested too deeply");
         }
         let line = self.line();
-        let first = self.binary(0)?;
-        let done = if self.eat("?") {
+        let mut last = self.binary(0)?;
+        let mut arms = Vec::new();
+        while self.eat("?") {
             let yes = self.expr()?;
             self.need(":")?;
-            let no = self.expr()?;
+            arms.push((last, yes));
+            last = self.binary(0)?;
+        }
+        let done = if arms.len() > LONGEST_CHOICE {
+            // Hundreds of `a ? b : c ? d : …` one in the other would be too deep.
+            let alone = |e: Expr| {
+                Rc::new(vec![Stmt {
+                    line: e.line,
+                    kind: St::Do(e),
+                }])
+            };
+            let mut all: Vec<_> = arms
+                .into_iter()
+                .map(|(test, yes)| (Some(test), alone(yes)))
+                .collect();
+            all.push((None, alone(last)));
             Expr {
-                kind: Ex::Choose(Box::new([first, yes, no])),
+                kind: Ex::Switch(None, all),
                 line,
             }
         } else {
-            first
+            arms.into_iter().rev().fold(last, |no, (test, yes)| Expr {
+                kind: Ex::Choose(Box::new([test, yes, no])),
+                line,
+            })
         };
         self.nesting -= 1;
         Ok(done)

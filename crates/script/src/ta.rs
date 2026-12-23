@@ -485,7 +485,7 @@ pub const TABLE: Table = &[
         let mean = |k: usize| w.iter().skip(k).step_by(2).sum::<f64>() / n as f64;
         let (mx, my) = (mean(0), mean(1));
         let (mut xy, mut xx, mut yy) = (0.0, 0.0, 0.0);
-        for p in w.chunks_exact(2) {
+        for p in w.as_chunks::<2>().0 {
             let (dx, dy) = (p[0] - mx, p[1] - my);
             xy += dx * dy;
             xx += dx * dx;

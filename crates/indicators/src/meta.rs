@@ -810,7 +810,7 @@ fn check(p: &Param, v: Option<&Value>) -> Result<Setting, Error> {
         Kind::Text { default, .. } | Kind::Span { default } => {
             let s = v
                 .map_or(Some(default), Value::as_str)
-                .filter(|s| s.len() <= LONGEST_TEXT);
+                .filter(|s| s.len() <= LONGEST_TEXT.max(default.len()));
             Setting::Text(s.ok_or_else(|| bad("a text".into()))?.into())
         }
         Kind::Time { default } => {

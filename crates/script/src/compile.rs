@@ -13,8 +13,8 @@ use crate::{
     Problem, broker,
     heap::{BUILT_IN, FIRST_OWN},
     lex, names,
-    parse::{self, Arg, Block, Ex, Expr, Func, Mode, Module, Name, St, Stmt, TypeRef},
-    program::{Ask, Choices, Each, For, Input, Limits, NONE, Node, Price, Program, Record},
+    parse::{self, Arg, Block, Ex, Expr, Func, Mode, Module, Name, Part, St, Stmt, TypeRef, walk},
+    program::{Ask, Body, Choices, Each, For, Input, Limits, NONE, Node, Price, Program, Record},
     run::{Env, Machine, eval},
     types::Ty,
     value::{Op, V},
@@ -93,6 +93,17 @@ pub type Res<T> = Result<T, Problem>;
 const MOST_NODES: usize = 600_000;
 const MOST_NESTED: usize = 60;
 
+/// Functions with more parts than this are written once and shared, when they can be.
+const SHARED_FROM: usize = 40;
+
+/// A function that is shared, for one set of argument types.
+struct Written {
+    of: Rc<Func>,
+    types: Vec<Ty>,
+    body: Arc<Body>,
+    result: Ty,
+}
+
 pub struct Compiler {
     units: Vec<Unit>,
     unit: usize,
@@ -103,6 +114,12 @@ pub struct Compiler {
     pub deep: usize,
     inlining: Vec<*const Func>,
     count: usize,
+    /// Parts that each function was written out to.
+    sizes: HashMap<*const Func, usize>,
+    steady: HashMap<*const Func, bool>,
+    bodies: Vec<Written>,
+    /// Lines of libraries, which run before the script.
+    first: Vec<Node>,
     pub line: u32,
 
     slots: u32,
@@ -162,6 +179,10 @@ impl Compiler {
             deep: 0,
             inlining: Vec::new(),
             count: 0,
+            sizes: HashMap::new(),
+            steady: HashMap::new(),
+            bodies: Vec::new(),
+            first: Vec::new(),
             line: 1,
             slots: 0,
             kept: Vec::new(),
@@ -222,6 +243,11 @@ impl Compiler {
         &self.choices[id as usize].items
     }
 
+    /// Nodes of functions that `Node::each` does not lead to.
+    pub fn bodies(&self) -> impl Iterator<Item = &Node> {
+        self.bodies.iter().flat_map(|b| &b.body.nodes)
+    }
+
     pub fn version(&self) -> u8 {
         self.units[self.unit].version
     }
@@ -268,6 +294,9 @@ impl Compiler {
         let made = self
             .describe(unit, &module, libraries, open)
             .and_then(|()| self.constants(unit, &module));
+        if made.is_ok() {
+            self.shared_lines(unit, &module);
+        }
         open.pop();
         made.map_err(|p| Problem {
             text: format!("In the library {path}, line {}: {}", p.line, p.text),
@@ -350,18 +379,85 @@ impl Compiler {
             if let St::Let {
                 name, value, ty, ..
             } = &s.kind
-                && is_plain(value)
+                && !module.changed.contains(name)
+                && is_plain(value, &self.units[unit].names)
             {
                 self.line = s.line;
                 let mut v = self.expr(value)?;
                 if let Some(t) = ty {
                     v = cast(v, &self.ty_of(t)?);
                 }
-                self.units[unit].names.insert(name.clone(), Bind::Alias(v));
+                if v.constant().is_some() {
+                    self.units[unit].names.insert(name.clone(), Bind::Alias(v));
+                }
             }
         }
         self.unit = before;
         Ok(())
+    }
+
+    /// Lines of a library that its functions look at, such as `size = ta.atr(14)`. They run first.
+    fn shared_lines(&mut self, unit: usize, module: &Module) {
+        let mut wanted: HashSet<Name> = HashSet::new();
+        let note = |body: &[Stmt], wanted: &mut HashSet<Name>| {
+            parse::walk(body, &mut |part| {
+                if let Part::Expr(Expr {
+                    kind: Ex::Name(n), ..
+                }) = part
+                {
+                    wanted.insert(n.clone());
+                }
+            });
+        };
+        for s in &module.body {
+            if let St::Func(f) = &s.kind {
+                note(&f.body, &mut wanted);
+            }
+        }
+        // Names that a line gives a value to.
+        let gives = |s: &Stmt| {
+            let mut names: Vec<Name> = Vec::new();
+            parse::walk(std::slice::from_ref(s), &mut |part| match part {
+                Part::Stmt(Stmt { kind, .. }) => match kind {
+                    St::Let { name, .. } => names.push(name.clone()),
+                    St::Untuple(all, _) => names.extend(all.iter().cloned()),
+                    St::Set { target, .. } => names.extend(Self::root(target).cloned()),
+                    _ => {}
+                },
+                Part::Expr(_) => {}
+            });
+            names
+        };
+        let mut takes = vec![false; module.body.len()];
+        loop {
+            let mut more = false;
+            for (take, s) in takes.iter_mut().zip(&module.body) {
+                if !*take && gives(s).iter().any(|n| wanted.contains(n)) {
+                    *take = true;
+                    more = true;
+                    note(std::slice::from_ref(s), &mut wanted);
+                }
+            }
+            if !more {
+                break;
+            }
+        }
+        let before = std::mem::replace(&mut self.unit, unit);
+        let changed = std::mem::replace(&mut self.changed, self.units[unit].changed.clone());
+        for (_, s) in takes.iter().zip(&module.body).filter(|(take, _)| **take) {
+            if let St::Let { name, .. } = &s.kind
+                && self.units[unit].names.contains_key(name)
+            {
+                continue;
+            }
+            let mut out = Vec::new();
+            // Whatever does not work here is reported where a function needs it.
+            if self.stmt(s, false, &mut out).is_ok() {
+                self.first.append(&mut out);
+            }
+        }
+        self.unit = before;
+        self.changed = changed;
     }
 
     /// Compiles the script itself.
@@ -375,7 +471,7 @@ impl Compiler {
         self.unit = unit;
         self.changed = self.units[unit].changed.clone();
         self.describe(unit, module, libraries, &mut Vec::new())?;
-        let mut body = Vec::new();
+        let mut body = std::mem::take(&mut self.first);
         for s in &module.body {
             self.stmt(s, false, &mut body)?;
         }
@@ -579,13 +675,11 @@ impl Compiler {
             Ty::Na | Ty::Void => Ty::Any,
             t => t,
         };
-        let fixed = mode == Mode::Fresh && early.is_none() && !self.changed.contains(name);
-        if fixed
-            && matches!(
-                made.node,
-                Node::Const(_) | Node::Input(_) | Node::Picked(_) | Node::Price(_)
-            )
-        {
+        // `var` makes no difference to what never changes.
+        let fixed = mode != Mode::Live && early.is_none() && !self.changed.contains(name);
+        let price = mode == Mode::Fresh && matches!(made.node, Node::Picked(_) | Node::Price(_));
+        let known = made.level == Level::Const || matches!(made.node, Node::Input(_));
+        if fixed && (price || known) {
             let bound = Val { ty, ..made };
             self.bind(name, Bind::Alias(bound.clone()));
             if last {
@@ -1132,6 +1226,10 @@ impl Compiler {
                 return Ok(v.clone());
             }
             let space = path.split('.').next().unwrap_or("");
+            if matches!(space, "syminfo" | "strategy") {
+                self.note(format!("This script asks for {path}, which Wickit does not know, so that part stays empty."));
+                return Ok(Val::series(Node::Const(V::Na), Ty::Any));
+            }
             if names::is_space(space) && !self.units[self.unit].enums.contains_key(space) {
                 return self.fail(format!("There is nothing called {path}"));
             }
@@ -1193,14 +1291,22 @@ impl Compiler {
             return self.fail("This cannot be called");
         };
         if let Some(path) = &path {
-            if !bound && let Some(v) = self.of_unit(path, args)? {
+            // `pivot.new()` makes a `pivot`, also when a variable is called that.
+            let makes = &**method == "new"
+                && matches!(&of.kind, Ex::Name(n) if self.units[self.unit].types.contains_key(n));
+            if (!bound || makes)
+                && let Some(v) = self.of_unit(path, args)?
+            {
                 return Ok(v);
             }
             // A variable may be called `line` too; then the number of arguments tells what is meant.
             let fits = |s: &names::Sig| {
-                args.len() <= s.params.len() && s.params.iter().skip(args.len()).all(|p| p.optional)
+                let many = s.params.last().is_some_and(|p| p.many);
+                (many || args.len() <= s.params.len())
+                    && s.params.iter().skip(args.len()).all(|p| p.optional)
             };
-            if !bound || names::sigs(path).iter().any(fits) {
+            let asks = path.starts_with("request.") || path.starts_with("input.");
+            if !bound || asks || names::sigs(path).iter().any(fits) {
                 if let Some(v) = self.known(path, types, args, name)? {
                     return Ok(v);
                 }
@@ -1295,7 +1401,11 @@ impl Compiler {
         name: &str,
     ) -> Res<Val> {
         let mut best: Option<(u32, Rc<Func>)> = None;
+        // A function called `nz` may use the `nz` that comes with the language.
         for f in funcs {
+            if self.runs(f) {
+                continue;
+            }
             let score = self.suits(unit, f, &args)?;
             if score > 0 && best.as_ref().is_none_or(|b| score > b.0) {
                 best = Some((score, f.clone()));
@@ -1317,8 +1427,24 @@ impl Compiler {
                     Problem { line, text }
                 })
             }
-            None => self.fail(format!("{name}() does not take these arguments")),
+            None => {
+                let known = names::renamed(name, self.version()).unwrap_or(name);
+                if unit == self.unit
+                    && (self.prelude_name(known).is_some() || !names::sigs(known).is_empty())
+                {
+                    return self.builtin(known, args);
+                }
+                if funcs.iter().any(|f| self.runs(f)) {
+                    return self.fail(format!("The function {name} calls itself"));
+                }
+                self.fail(format!("{name}() does not take these arguments"))
+            }
         }
+    }
+
+    /// Whether this function is being written out right now.
+    fn runs(&self, f: &Rc<Func>) -> bool {
+        self.inlining.contains(&Rc::as_ptr(f))
     }
 
     fn suits(&mut self, unit: usize, f: &Func, args: &[(Option<Name>, Val)]) -> Res<u32> {
@@ -1358,6 +1484,8 @@ impl Compiler {
     /// Writes a function of the script out in place of a call.
     fn inline(&mut self, unit: usize, f: &Rc<Func>, args: Vec<(Option<Name>, Val)>) -> Res<Val> {
         let id = Rc::as_ptr(f);
+        let share = self.sizes.get(&id).is_some_and(|n| *n > SHARED_FROM)
+            && self.is_steady(unit, f, &mut Vec::new());
         if self.inlining.contains(&id) {
             return self.fail(format!("The function {} calls itself", f.name));
         }
@@ -1374,7 +1502,13 @@ impl Compiler {
         let locals = std::mem::take(&mut self.locals);
         let changed = std::mem::replace(&mut self.changed, Rc::new(f.changed.clone()));
         self.inlining.push(id);
-        let made = self.written_out(f, values);
+        let before = self.count;
+        let made = if share {
+            self.shared(f, values)
+        } else {
+            self.written_out(f, values)
+        };
+        self.sizes.entry(id).or_insert(self.count - before);
         self.inlining.pop();
         self.changed = changed;
         self.locals = locals;
@@ -1385,23 +1519,163 @@ impl Compiler {
         made
     }
 
+    /// What a parameter gets, and its type inside the function.
+    fn param(&mut self, f: &Func, p: &parse::Param, v: Option<Val>) -> Res<(Val, Ty)> {
+        let v = match (v, &p.default) {
+            (Some(v), _) => v,
+            (None, Some(e)) => self.expr(e)?,
+            (None, None) => return self.fail(format!("{}() needs {}", f.name, p.name)),
+        };
+        let want = p.ty.as_ref().map_or(Ok(Ty::Any), |t| self.ty_of(t))?;
+        let v = cast(v, &want);
+        let ty = if want == Ty::Any || matches!((&want, &v.ty), (Ty::List(_), Ty::List(_))) {
+            v.ty.clone()
+        } else {
+            want
+        };
+        Ok((v, if ty == Ty::Na { Ty::Any } else { ty }))
+    }
+
+    /// Writes a function once for each set of argument types, and calls that.
+    fn shared(&mut self, f: &Rc<Func>, values: Vec<Option<Val>>) -> Res<Val> {
+        let (mut args, mut types) = (Vec::new(), Vec::new());
+        for (p, v) in f.params.iter().zip(values) {
+            let (v, ty) = self.param(f, p, v)?;
+            args.push(v.node);
+            types.push(ty);
+        }
+        let known = self
+            .bodies
+            .iter()
+            .find(|b| Rc::ptr_eq(&b.of, f) && b.types == types);
+        if let Some(b) = known {
+            return Ok(Val::series(
+                Node::Shared(b.body.clone(), args.into()),
+                b.result.clone(),
+            ));
+        }
+        let slots: Vec<u32> = types.iter().map(|_| self.slot()).collect();
+        let binds = slots
+            .iter()
+            .zip(&types)
+            .map(|(s, t)| Bind::Slot(*s, t.clone()));
+        let names = f.params.iter().map(|p| p.name.clone());
+        self.locals.push(names.zip(binds).collect());
+        let mut nodes = Vec::new();
+        self.deep += 1;
+        let made = self.stmts(&f.body, &mut nodes);
+        self.deep -= 1;
+        let result = made?.ty;
+        let body = Arc::new(Body { slots, nodes });
+        self.bodies.push(Written {
+            of: f.clone(),
+            types,
+            body: body.clone(),
+            result: result.clone(),
+        });
+        Ok(Val::series(Node::Shared(body, args.into()), result))
+    }
+
+    /// Whether a function keeps nothing in mind from bar to bar and shows nothing, so that all its
+    /// calls can run the same nodes.
+    fn is_steady(&mut self, unit: usize, f: &Rc<Func>, open: &mut Vec<*const Func>) -> bool {
+        let id = Rc::as_ptr(f);
+        if let Some(known) = self.steady.get(&id) {
+            return *known;
+        }
+        if open.contains(&id) {
+            return false;
+        }
+        open.push(id);
+        let mut own: HashSet<Name> = f.params.iter().map(|p| p.name.clone()).collect();
+        let (mut calls, mut pasts) = (Vec::new(), Vec::new());
+        let mut good = true;
+        walk(&f.body, &mut |part| match part {
+            Part::Stmt(s) => match &s.kind {
+                St::Let { mode, name, .. } => {
+                    good &= *mode == Mode::Fresh;
+                    own.insert(name.clone());
+                }
+                St::Untuple(names, _) => own.extend(names.iter().cloned()),
+                _ => {}
+            },
+            Part::Expr(e) => match &e.kind {
+                Ex::Back(of, _) => pasts.push(of),
+                Ex::Once(..) => good = false,
+                Ex::Call { f, .. } => calls.push(f),
+                Ex::For { name, .. } => {
+                    own.insert(name.clone());
+                }
+                Ex::Each { index, name, .. } => own.extend(index.iter().chain([name]).cloned()),
+                _ => {}
+            },
+        });
+        // The past of prices and of variables outside is there for everybody.
+        good &= pasts
+            .iter()
+            .all(|e| matches!(&e.kind, Ex::Name(n) if !own.contains(n)));
+        for f in calls {
+            good = good && self.is_steady_call(unit, f, &own, open);
+        }
+        open.pop();
+        self.steady.insert(id, good);
+        good
+    }
+
+    fn is_steady_call(
+        &mut self,
+        unit: usize,
+        f: &Expr,
+        own: &HashSet<Name>,
+        open: &mut Vec<*const Func>,
+    ) -> bool {
+        let Some(path) = Self::path(f) else {
+            // `f(x).g()`: only the method matters here.
+            return matches!(&f.kind, Ex::Member(_, n) if self.is_steady_method(n, open));
+        };
+        if let Some(funcs) = self.units[unit].funcs.get(&*path).cloned() {
+            return funcs.iter().all(|f| self.is_steady(unit, f, open));
+        }
+        let (root, last) = (
+            path.split('.').next().unwrap_or(""),
+            path.rsplit('.').next().unwrap_or(""),
+        );
+        if let Some(lib) = self.units[unit].imports.get(root).copied()
+            && let Some((_, name)) = path.split_once('.')
+            && let Some(funcs) = self.units[lib].funcs.get(name).cloned()
+        {
+            return funcs.iter().all(|f| self.is_steady(lib, f, open));
+        }
+        let version = self.units[unit].version;
+        let known = names::renamed(&path, version).unwrap_or(&path);
+        if self.prelude_name(known).is_some() {
+            return false;
+        }
+        let sigs = names::sigs(known);
+        if !sigs.is_empty() && !own.contains(root) {
+            return known != "alert" && !sigs.iter().any(|s| s.keeps);
+        }
+        path.contains('.')
+            && !matches!(root, "request" | "input")
+            && self.is_steady_method(last, open)
+    }
+
+    fn is_steady_method(&mut self, name: &str, open: &mut Vec<*const Func>) -> bool {
+        (PRELUDE + 1..self.units.len()).all(|unit| {
+            let funcs = self.units[unit].funcs.get(name).cloned();
+            funcs
+                .iter()
+                .flatten()
+                .filter(|f| f.method)
+                .all(|f| self.is_steady(unit, f, open))
+        })
+    }
+
     fn written_out(&mut self, f: &Func, values: Vec<Option<Val>>) -> Res<Val> {
         let mut nodes = Vec::new();
         let mut scope = HashMap::new();
         for (p, v) in f.params.iter().zip(values) {
-            let v = match (v, &p.default) {
-                (Some(v), _) => v,
-                (None, Some(e)) => self.expr(e)?,
-                (None, None) => return self.fail(format!("{}() needs {}", f.name, p.name)),
-            };
-            let want = p.ty.as_ref().map_or(Ok(Ty::Any), |t| self.ty_of(t))?;
-            let v = cast(v, &want);
-            let ty = if want == Ty::Any || matches!((&want, &v.ty), (Ty::List(_), Ty::List(_))) {
-                v.ty.clone()
-            } else {
-                want
-            };
-            let ty = if ty == Ty::Na { Ty::Any } else { ty };
+            let (v, ty) = self.param(f, p, v)?;
             // Something fixed can go by a second name. A value of the caller can too, as long as this
             // runs on every bar: otherwise the past of the parameter is one of its own.
             let fixed = matches!(v.node, Node::Const(_) | Node::Input(_) | Node::Picked(_));
@@ -1441,6 +1715,9 @@ impl Compiler {
                 .cloned()
                 .unwrap_or_default();
             for f in funcs.iter().filter(|f| f.method) {
+                if self.runs(f) {
+                    continue;
+                }
                 let score = self.suits(unit, f, &all)?;
                 if score > 0 && best.as_ref().is_none_or(|b| score > b.0) {
                     best = Some((score, unit, f.clone()));
@@ -1682,10 +1959,7 @@ impl Compiler {
                 } else {
                     score += 2;
                 }
-                if places[place].is_some() {
-                    if !many {
-                        continue 'sigs;
-                    }
+                if places[place].is_some() && many {
                     more.push(Some(i));
                 } else {
                     places[place] = Some(i);
@@ -1748,9 +2022,15 @@ impl Compiler {
         }
         let ty = Ty::result(sig.result, &types);
         let site = if sig.keeps { self.site() } else { NONE };
-        let node = Node::Call(sig.native, site, nodes.into());
+        let node = if path.starts_with("str.") {
+            Node::Texts(sig.native, site, nodes.into())
+        } else {
+            Node::Call(sig.native, site, nodes.into())
+        };
         if sig.pure {
             Ok(self.fold(node, ty, level))
+        } else if sig.steady {
+            Ok(Val { node, ty, level })
         } else {
             Ok(Val::series(node, ty))
         }
@@ -1779,15 +2059,18 @@ fn cast(v: Val, ty: &Ty) -> Val {
 }
 
 /// Literals and what can be made of them.
-fn is_plain(e: &Expr) -> bool {
+fn is_plain(e: &Expr, known: &HashMap<Name, Bind>) -> bool {
     match &e.kind {
         Ex::Int(_) | Ex::Num(_) | Ex::Text(_) | Ex::Color(_) => true,
+        Ex::Name(n) => known.contains_key(n) || &**n == "na",
         Ex::Member(..) => Compiler::path(e).is_some_and(|p| names::constant(&p, 6).is_some()),
-        Ex::Un(_, x) => is_plain(x),
-        Ex::Bin(_, a, b) => is_plain(a) && is_plain(b),
+        Ex::Un(_, x) => is_plain(x, known),
+        Ex::Bin(_, a, b) => is_plain(a, known) && is_plain(b, known),
+        Ex::Choose(all) => all.iter().all(|x| is_plain(x, known)),
         Ex::Call { f, args, .. } => {
-            let known = Compiler::path(f).is_some_and(|p| p == "color.new" || p == "color.rgb");
-            known && args.iter().all(|a| is_plain(&a.value))
+            let pure =
+                |p: String| !names::sigs(&p).is_empty() && names::sigs(&p).iter().all(|s| s.pure);
+            Compiler::path(f).is_some_and(pure) && args.iter().all(|a| is_plain(&a.value, known))
         }
         _ => false,
     }

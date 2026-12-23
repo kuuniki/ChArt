@@ -82,7 +82,7 @@ pub fn compile(source: &str, origin: &Origin, libraries: &Libraries) -> Result<S
     let mut c = Compiler::new();
     let body = c.script(header.version, &module, libraries)?;
     for (ty, id, name) in draw::OUTPUTS {
-        if body.iter().any(|n| draws(n, ty)) {
+        if body.iter().chain(c.bodies()).any(|n| draws(n, ty)) {
             c.output(Output::new(id, name, Plot::Shape, "#2962ff"));
         }
     }
@@ -106,6 +106,7 @@ pub fn compile(source: &str, origin: &Origin, libraries: &Libraries) -> Result<S
     let short = or(c.short.as_deref().unwrap_or(""), &title);
     let author = or(&origin.author, &header.author);
     let overlay = c.pane == wickit_indicators::Pane::Overlay;
+    let uses_volume = body.iter().chain(c.bodies()).any(reads_volume);
     let meta = Meta {
         id: intern(&origin.id),
         name: intern(title.trim()),
@@ -118,7 +119,7 @@ pub fn compile(source: &str, origin: &Origin, libraries: &Libraries) -> Result<S
             _ if overlay => Format::Price,
             _ => Format::Number,
         },
-        uses_volume: body.iter().any(reads_volume),
+        uses_volume,
         params: std::mem::take(&mut c.params).leak(),
         outputs: c.outputs.clone().leak(),
         fills: std::mem::take(&mut c.fills).leak(),

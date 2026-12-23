@@ -1,0 +1,13 @@
+//@version=6
+// @description Wickit's own test library
+library("tools")
+export const int LIMIT = 2 * 3
+range_ = ta.sma(high - low, 3)
+twice = range_ * 2
+var int count = 0
+count += 1
+unused = request.financial("X", "Y", "Z")
+export swing() => twice
+export rounds() =>
+    count
+plot(twice)

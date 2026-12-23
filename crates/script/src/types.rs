@@ -67,6 +67,10 @@ impl Ty {
         if self.is_open() {
             return 1;
         }
+        // Old versions take a number for a yes.
+        if hint == "b" && self.is_number() {
+            return 1;
+        }
         let fits = match hint {
             "s" => *self == Self::Str,
             "b" => *self == Self::Bool,

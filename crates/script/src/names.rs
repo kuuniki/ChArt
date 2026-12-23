@@ -35,6 +35,8 @@ pub struct Sig {
     pub keeps: bool,
     /// Gives the same for the same arguments, always.
     pub pure: bool,
+    /// Depends on nothing but its arguments and the market of the chart.
+    pub steady: bool,
 }
 
 type All = HashMap<&'static str, Vec<Sig>>;
@@ -65,30 +67,37 @@ fn all() -> &'static All {
 fn read(text: &'static str, native: Native, keeps: bool) -> (&'static str, Sig) {
     let (name, rest) = text.split_once('(').expect("a signature has brackets");
     let (params, result) = rest.rsplit_once("):").expect("a signature has a result");
-    let params = params.split(',').filter(|p| !p.is_empty()).map(|p| {
-        let (p, hint) = p.split_once(':').map_or((p, None), |(p, h)| (p, Some(h)));
-        let many = p.ends_with("...");
-        let p = p.trim_end_matches("...");
-        P {
-            optional: p.ends_with('?') || many,
-            name: p.trim_end_matches('?'),
-            hint,
-            many,
-        }
-    });
+    let params: Vec<P> = params
+        .split(',')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let (p, hint) = p.split_once(':').map_or((p, None), |(p, h)| (p, Some(h)));
+            let many = p.ends_with("...");
+            let p = p.trim_end_matches("...");
+            P {
+                optional: p.ends_with('?') || many,
+                name: p.trim_end_matches('?'),
+                hint,
+                many,
+            }
+        })
+        .collect();
     let space = name.split_once('.').map_or("", |(s, _)| s);
     let sig = Sig {
-        params: params.collect(),
         result,
         native,
         keeps,
         pure: !keeps
             && (matches!(space, "math" | "color")
+                || name == "timestamp" && params.first().is_some_and(|p| p.name == "dateString")
+                || name == "color"
                 || matches!(
                     name,
-                    "na" | "nz" | "int" | "float" | "bool" | "str.tostring"
+                    "na" | "nz" | "int" | "float" | "bool" | "string" | "str.tostring"
                 ))
             && !matches!(name, "math.random" | "math.round_to_mintick"),
+        steady: name == "timestamp",
+        params,
     };
     (name, sig)
 }
@@ -167,6 +176,15 @@ pub fn constant(path: &str, version: u8) -> Option<(V, &'static str)> {
     if let Some(c) = path.strip_prefix("color.") {
         return color(c, version).map(|c| (V::Color(c), "c"));
     }
+    // As some versions wrote it.
+    let path = match path {
+        "label.style_labelup" => "label.style_label_up",
+        "label.style_labeldown" => "label.style_label_down",
+        "label.style_labelleft" => "label.style_label_left",
+        "label.style_labelright" => "label.style_label_right",
+        "label.style_labelcenter" => "label.style_label_center",
+        path => path,
+    };
     let number = |x: f64| Some((V::Num(x), "f"));
     match path {
         "math.pi" => return number(std::f64::consts::PI),
@@ -309,6 +327,8 @@ pub fn constant(path: &str, version: u8) -> Option<(V, &'static str)> {
         "session" => &["regular", "extended"],
         "adjustment" => &["none", "splits", "dividends"],
         "backadjustment" | "settlement_as_close" => &["on", "off", "inherit"],
+        // The kinds of settings in versions up to 4, wherever they are written.
+        "input" if version <= 4 => return Some((V::text(last), "s")),
         "dividends" => &["gross", "net"],
         "splits" => &["numerator", "denominator"],
         "earnings" => &["actual", "estimate", "standardized"],

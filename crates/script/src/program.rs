@@ -65,6 +65,10 @@ pub enum Node {
     Each(Box<Each>),
     While(Box<Node>, Vec<Node>),
     Call(Native, u32, Box<[Node]>),
+    /// The same for `str.*`, where long texts take longer.
+    Texts(Native, u32, Box<[Node]>),
+    /// A function of the script that keeps nothing in mind, so it is written once.
+    Shared(Arc<Body>, Box<[Node]>),
     Tuple(Vec<Node>),
     /// Slots, or NONE for `_`.
     Untuple(Vec<u32>, Box<Node>),
@@ -92,6 +96,12 @@ pub enum Paint {
     Color,
     /// 1 when true, else nothing.
     Flag,
+}
+
+/// What `Node::Shared` runs, and where it expects its arguments.
+pub struct Body {
+    pub slots: Vec<u32>,
+    pub nodes: Vec<Node>,
 }
 
 #[derive(Clone)]
@@ -253,7 +263,13 @@ impl Node {
                 rest.iter().for_each(f);
             }
             Self::Block(all) | Self::Tuple(all) | Self::New(_, all) => all.iter().for_each(f),
-            Self::Call(_, _, all) | Self::Method(_, _, all) => all.iter().for_each(f),
+            // What it runs is not below it: many calls share that.
+            Self::Call(_, _, all)
+            | Self::Texts(_, _, all)
+            | Self::Method(_, _, all)
+            | Self::Shared(_, all) => {
+                all.iter().for_each(f);
+            }
             Self::While(test, body) => {
                 f(test);
                 body.iter().for_each(f);

@@ -13,11 +13,16 @@ fn bars() -> Vec<Bar> {
 
 fn scripts() -> Vec<(String, Script)> {
     let (mut all, mut wrong) = (Vec::new(), Vec::new());
+    let mut libraries = Libraries::new();
+    libraries.insert(
+        "tester/tools/2".into(),
+        include_str!("../libraries/tools.pine").into(),
+    );
     for f in fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/scripts")).unwrap() {
         let path = f.unwrap().path();
         let source = fs::read_to_string(&path).unwrap();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        match compile(&source, &Origin::default(), &Libraries::new()) {
+        match compile(&source, &Origin::default(), &libraries) {
             Ok(script) => all.push((name, script)),
             Err(e) => wrong.push(format!("{name}: {e}")),
         }

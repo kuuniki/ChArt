@@ -698,12 +698,30 @@ pub const TABLE: Table = &[
         },
     ),
     (
+        "strategy.close(id,when:b,comment?,qty?,qty_percent?,alert_message?):v",
+        |st, _, a| {
+            if !wanted(&a[1]) {
+                return V::Na;
+            }
+            with(st, |b, _| close(b, "close", a[0].str(), &a[3], &a[4]))
+        },
+    ),
+    (
         "strategy.close(id,comment?,qty?,qty_percent?,alert_message?,immediately?,disable_alert?,when?):v",
         |st, _, a| {
             if !wanted(&a[7]) {
                 return V::Na;
             }
             with(st, |b, _| close(b, "close", a[0].str(), &a[2], &a[3]))
+        },
+    ),
+    (
+        "strategy.close_all(when:b,comment?,alert_message?):v",
+        |st, _, a| {
+            if !wanted(&a[0]) {
+                return V::Na;
+            }
+            with(st, |b, _| close(b, "close all", "", &V::Na, &V::Na))
         },
     ),
     (

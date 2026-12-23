@@ -173,7 +173,7 @@ impl Lexer {
         let begun = matches!(self.out.last(), Some(t) if !matches!(t.tok, Tok::Line(_)));
         // An operator at the end of a line, or at the start of this one, cannot stand alone.
         let hangs = match self.out.last().map(|t| &t.tok) {
-            Some(Tok::Op(op)) => !matches!(*op, ")" | "]" | "=>"),
+            Some(Tok::Op(op)) => !matches!(*op, ")" | "]" | "=>" | ","),
             Some(Tok::Name(n)) => width > 0 && matches!(&**n, "and" | "or" | "not"),
             _ => false,
         };
@@ -256,7 +256,7 @@ impl Lexer {
         let mut text = String::new();
         loop {
             let c = self.peek(0);
-            let wrapped = self.open > 0 || self.peek(1) == ' ';
+            let wrapped = self.open > 0 || matches!(self.peek(1), ' ' | '\t' | '\n' | '\r');
             if self.at >= self.text.len() || (c == '\n' && !long && !wrapped) {
                 return Err(Problem::at(line, "A text has no closing quote"));
             }
@@ -282,7 +282,8 @@ impl Lexer {
                         text.push('\n');
                         continue;
                     }
-                    while self.peek(0) == ' ' {
+                    while self.peek(0).is_whitespace() {
+                        self.line += u32::from(self.peek(0) == '\n');
                         self.at += 1;
                     }
                     if !text.ends_with(' ') {

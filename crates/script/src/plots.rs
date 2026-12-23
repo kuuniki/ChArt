@@ -353,8 +353,11 @@ impl Compiler {
                 }
             });
         }
-        let Some(value) = self.settled(&default) else {
-            return self.fail("The default of a setting must be a fixed value");
+        let value = match self.settled(&default) {
+            Some(v) => v,
+            // Such as `timeframe.period`: an empty text stands for that of the chart.
+            None if default.ty == Ty::Str => V::text(""),
+            None => return self.fail("The default of a setting must be a fixed value"),
         };
         let mut all = Vec::new();
         if let Some(e) = options {
@@ -401,6 +404,9 @@ impl Compiler {
             }
             found
         };
+        // Some defaults are outside of their own range.
+        let min = if min > value.f() { value.f() } else { min };
+        let max = if max < value.f() { value.f() } else { max };
         const FAR: f64 = 1e12;
         let or = |x: f64, other: f64| if x.is_nan() { other } else { x };
         let kind = match kind {
@@ -1183,6 +1189,11 @@ fn colors_in(node: &Node, c: &Compiler, out: &mut Vec<u32>) {
         }
         // The first part only decides between the two others.
         Node::Choose(parts) => parts[1..].iter().for_each(|n| colors_in(n, c, out)),
+        Node::Shared(body, _) => body
+            .nodes
+            .last()
+            .into_iter()
+            .for_each(|n| colors_in(n, c, out)),
         other => other.each(&mut |n| colors_in(n, c, out)),
     }
 }

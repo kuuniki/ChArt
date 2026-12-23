@@ -3,7 +3,7 @@
 //! `run <bars.csv> <seconds> [--libs folder] [--last n] [--dump] <files…>`
 //! `--live n`: also sends the last n bars one by one, with prices in between, and compares with
 //! a run over all of them.
-//! Libraries are files named `Author_Name_Version.pine`.
+//! Libraries are files named `Author~Name~Version.pine`.
 
 #[path = "../tests/main/common.rs"]
 mod common;
@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         .file_stem()
                         .ok_or("name?")?
                         .to_string_lossy()
-                        .replace('_', "/");
+                        .replace('~', "/");
                     libraries.insert(name, fs::read_to_string(&path)?);
                 }
             }
@@ -42,19 +42,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let bars = read_bars(&bars);
     let now = bars.last().map_or(0, |b| b.t + tf_secs / 2);
-    let mut bad = 0;
-    for file in args {
-        let source = fs::read_to_string(&file)?;
-        let name = file.rsplit('/').next().unwrap_or(&file);
+    let one = |file: &str| -> Result<bool, Box<dyn Error>> {
+        let source = fs::read_to_string(file)?;
+        let name = file.rsplit('/').next().unwrap_or(file);
         let started = Instant::now();
         let script = match compile(&source, &Origin::default(), &libraries) {
             Ok(s) => s,
             Err(e) => {
-                bad += 1;
                 println!("✗ {name}: {e}");
-                continue;
+                return Ok(false);
             }
         };
+        let mut good = true;
         let read = started.elapsed();
         let symbol = Symbol {
             tf_secs,
@@ -67,7 +66,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 script.instance(&none, symbol.clone()).unwrap()
             })
         {
-            bad += 1;
+            good = false;
             println!("✗ {name}: live is not the same: {e}");
         }
         let mut it = script.instance(&none, symbol)?;
@@ -86,7 +85,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             shapes.len()
         );
         if let Some(e) = it.error() {
-            bad += 1;
+            good = false;
             println!("    error: {e}");
         }
         for n in it.notes() {
@@ -115,6 +114,18 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             for s in shapes.iter().take(if dump { 50 } else { 3 }) {
                 println!("    {}", serde_json::to_string(s)?);
+            }
+        }
+        Ok(good)
+    };
+    let mut bad = 0;
+    for file in args {
+        // A fault in one script must not keep the others from running.
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(&file))) {
+            Ok(good) => bad += usize::from(!good?),
+            Err(_) => {
+                bad += 1;
+                println!("✗ {file}: stopped by a fault in the engine");
             }
         }
     }
