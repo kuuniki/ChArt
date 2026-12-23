@@ -11,7 +11,10 @@ use wickit_alerts::Firing;
 use wickit_core::{Bar, Timeframe};
 
 use super::live::Update;
-use crate::providers::State;
+use crate::{
+    accounts::{UserId, Who},
+    providers::State,
+};
 
 const MAX_CLOSED: usize = 8;
 const MAX_ERRORS: usize = 16;
@@ -89,17 +92,40 @@ struct Pending {
 
 pub struct Outbox {
     pub id: u64,
+    /// Whose page it is. `None` for a client inside the server.
+    who: Option<Who>,
     pending: Mutex<Pending>,
     notify: Notify,
+    /// Its session has ended.
+    out: Notify,
 }
 
 impl Outbox {
-    pub fn new(id: u64) -> Self {
+    pub fn new(id: u64, who: Option<Who>) -> Self {
         Self {
             id,
+            who,
             pending: Mutex::default(),
             notify: Notify::new(),
+            out: Notify::new(),
         }
+    }
+
+    pub fn is(&self, user: UserId) -> bool {
+        self.who.as_ref().is_some_and(|w| w.user == user)
+    }
+
+    pub fn session(&self) -> Option<&str> {
+        self.who.as_ref()?.session.as_deref()
+    }
+
+    /// Closes the page's connection for good.
+    pub fn show_out(&self) {
+        self.out.notify_one();
+    }
+
+    pub async fn shown_out(&self) {
+        self.out.notified().await;
     }
 
     fn with(&self, f: impl FnOnce(&mut Pending)) {
@@ -293,7 +319,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_slow_reader_gets_only_the_latest() {
-        let outbox = Outbox::new(1);
+        let outbox = Outbox::new(1, None);
         let symbol: Arc<str> = "demo:BTC-USD".into();
         for t in 0..1000 {
             outbox.bar(&symbol, &update(t, false), false);
@@ -311,7 +337,7 @@ mod tests {
 
     #[tokio::test]
     async fn too_many_closes_become_a_resync() {
-        let outbox = Outbox::new(1);
+        let outbox = Outbox::new(1, None);
         let symbol: Arc<str> = "demo:BTC-USD".into();
         for t in 0..20 {
             outbox.bar(&symbol, &update(t * 60, true), false);
@@ -323,7 +349,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_close_drops_the_stale_forming_bar() {
-        let outbox = Outbox::new(1);
+        let outbox = Outbox::new(1, None);
         let symbol: Arc<str> = "demo:BTC-USD".into();
         outbox.bar(&symbol, &update(60, false), false);
         outbox.bar(&symbol, &update(60, true), false);

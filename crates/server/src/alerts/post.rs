@@ -18,6 +18,7 @@ use wickit_alerts::{
 
 use super::db::{Delivery, Device};
 use crate::{
+    accounts::UserId,
     clock,
     store::Store,
     vault::{Credentials, Secrets},
@@ -95,8 +96,20 @@ impl Post {
         self.wake.notify_one();
     }
 
+    /// Tells every device of someone but the one of this session, without trying again.
+    pub async fn tell_others(&self, user: UserId, session: String, message: &PushMessage) {
+        let devices = self
+            .store
+            .call(move |s| s.other_devices(user, &session))
+            .await;
+        for device in devices.unwrap_or_default() {
+            // What went wrong is in the log and in the list of devices.
+            let _ = self.send(&device, message).await;
+        }
+    }
+
     /// Runs until the task is aborted. `changed` is told when a device turned out to be gone.
-    pub async fn run(&self, changed: impl Fn()) {
+    pub async fn run(&self, changed: impl Fn(UserId)) {
         loop {
             match self.round(&changed).await {
                 Ok(()) => {}
@@ -111,7 +124,7 @@ impl Post {
         }
     }
 
-    async fn round(&self, changed: &impl Fn()) -> rusqlite::Result<()> {
+    async fn round(&self, changed: &impl Fn(UserId)) -> rusqlite::Result<()> {
         let now = clock::now();
         let due = self.store.call(move |s| s.due(now)).await?;
         let results = futures_util::stream::iter(due)
@@ -122,7 +135,7 @@ impl Post {
         results.into_iter().collect()
     }
 
-    async fn deliver(&self, d: Delivery, changed: &impl Fn()) -> rusqlite::Result<()> {
+    async fn deliver(&self, d: Delivery, changed: &impl Fn(UserId)) -> rusqlite::Result<()> {
         let now = clock::now();
         let (firing, device) = (d.firing, d.device.id.clone());
         if let Err(e) = self.sender() {
@@ -152,7 +165,7 @@ impl Post {
             }
             _ => {
                 if matches!(outcome, Ok(Outcome::Gone)) {
-                    changed();
+                    changed(d.user);
                 }
                 self.store
                     .call(move |s| s.delivered(&firing, &device))

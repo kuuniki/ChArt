@@ -1,7 +1,7 @@
 //! Alerts and the devices that hear about them.
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
     routing::{delete, get, post, put},
@@ -13,11 +13,14 @@ use wickit_alerts::{
     push::{Delivery, PushMessage, PushSubscription},
 };
 
-use super::{Error, Result};
+use super::{Error, Mine, Result};
 use crate::{
     App,
+    accounts::Who,
     alerts::{View, db::Device, post::device_id},
     clock,
+    spaces::Space,
+    store::Store,
 };
 
 pub fn routes() -> Router<App> {
@@ -40,10 +43,11 @@ struct Lists {
     log: Vec<Box<RawValue>>,
 }
 
-async fn list(State(app): State<App>) -> Result<Json<Lists>> {
-    let log = app.store.call(|s| s.firings()).await?;
+async fn list(State(app): State<App>, Extension(mine): Mine) -> Result<Json<Lists>> {
+    let alerts = mine.alerts.list().await;
+    let log = app.store.call(move |s| s.firings(mine.user)).await?;
     Ok(Json(Lists {
-        alerts: app.alerts.list().await,
+        alerts,
         log: log
             .into_iter()
             .filter_map(|json| RawValue::from_string(json).ok())
@@ -52,39 +56,44 @@ async fn list(State(app): State<App>) -> Result<Json<Lists>> {
 }
 
 async fn save(
-    State(app): State<App>,
+    Extension(mine): Mine,
     Path(id): Path<String>,
     Json(alert): Json<Alert>,
 ) -> Result<StatusCode> {
     if alert.id != id {
         return Err(Error::bad("The alert has another id."));
     }
-    app.alerts.put(alert).await.map_err(Error::bad)?;
+    mine.alerts.put(alert).await.map_err(Error::bad)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn remove(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    app.alerts.remove(&id).await.map_err(Error::bad)?;
+async fn remove(Extension(mine): Mine, Path(id): Path<String>) -> Result<StatusCode> {
+    mine.alerts.remove(&id).await.map_err(Error::bad)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn on(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    switch(&app, &id, true).await
+async fn on(Extension(mine): Mine, Path(id): Path<String>) -> Result<StatusCode> {
+    switch(&mine, &id, true).await
 }
 
-async fn off(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    switch(&app, &id, false).await
+async fn off(Extension(mine): Mine, Path(id): Path<String>) -> Result<StatusCode> {
+    switch(&mine, &id, false).await
 }
 
-async fn switch(app: &App, id: &str, on: bool) -> Result<StatusCode> {
-    let done = app.alerts.switch(id, on).await;
+async fn switch(mine: &Space, id: &str, on: bool) -> Result<StatusCode> {
+    let done = mine.alerts.switch(id, on).await;
     done.map_err(|why| Error::new(StatusCode::NOT_FOUND, why))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn clear_log(State(app): State<App>) -> Result<StatusCode> {
-    app.store.call(|s| s.clear_firings()).await?;
-    app.alerts.announce();
+async fn clear_log(State(app): State<App>, Extension(mine): Mine) -> Result<StatusCode> {
+    app.store
+        .call({
+            let of = mine.user;
+            move |s| s.clear_firings(of)
+        })
+        .await?;
+    mine.alerts.announce();
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -93,10 +102,10 @@ fn view(d: &Device) -> Value {
     json!({"id": d.id, "name": d.name, "made": d.made, "sent": d.sent, "problem": d.problem})
 }
 
-async fn push(State(app): State<App>) -> Result<Json<Value>> {
-    let key = app.alerts.post.public_key();
+async fn push(State(app): State<App>, Extension(mine): Mine) -> Result<Json<Value>> {
+    let key = mine.alerts.post.public_key();
     let key = key.map_err(|why| Error::new(StatusCode::INTERNAL_SERVER_ERROR, why))?;
-    let devices = app.store.call(|s| s.devices()).await?;
+    let devices = app.store.call(move |s| s.devices(mine.user)).await?;
     let devices: Vec<Value> = devices.iter().map(view).collect();
     Ok(Json(json!({"publicKey": key, "devices": devices})))
 }
@@ -113,6 +122,8 @@ struct NewDevice {
 
 async fn add_device(
     State(app): State<App>,
+    Extension(mine): Mine,
+    Extension(who): Extension<Who>,
     headers: HeaderMap,
     Json(new): Json<NewDevice>,
 ) -> Result<Json<Value>> {
@@ -138,10 +149,11 @@ async fn add_device(
         sent: None,
         problem: None,
     };
+    let of = who.user;
     let device = app
         .store
         .call(move |s| {
-            let before = old.map(|id| s.device(&id)).transpose()?.flatten();
+            let before = old.map(|id| s.device(of, &id)).transpose()?.flatten();
             let mut device = device;
             if let Some(before) = before {
                 s.remove_device(&before.id)?;
@@ -149,24 +161,43 @@ async fn add_device(
                     device.name = before.name;
                 }
             }
-            s.save_device(&device)?;
+            s.save_device(of, who.session.as_deref(), &device)?;
             Ok(device)
         })
         .await?;
     let shown = view(&device);
-    app.alerts.announce();
+    mine.alerts.announce();
     Ok(Json(shown))
 }
 
-async fn remove_device(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    app.store.call(move |s| s.remove_device(&id)).await?;
-    app.alerts.announce();
+async fn remove_device(
+    State(app): State<App>,
+    Extension(mine): Mine,
+    Path(id): Path<String>,
+) -> Result<StatusCode> {
+    let of = mine.user;
+    let remove = move |s: &Store| match s.device(of, &id)? {
+        Some(device) => s.remove_device(&device.id),
+        None => Ok(()),
+    };
+    app.store.call(remove).await?;
+    mine.alerts.announce();
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn test_device(State(app): State<App>, Path(id): Path<String>) -> Result<Json<Value>> {
+async fn test_device(
+    State(app): State<App>,
+    Extension(mine): Mine,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
     let gone = "This device is no longer signed up. Turn notifications on again.";
-    let device = app.store.call(move |s| s.device(&id)).await?;
+    let device = app
+        .store
+        .call({
+            let of = mine.user;
+            move |s| s.device(of, &id)
+        })
+        .await?;
     let device = device.ok_or_else(|| Error::new(StatusCode::NOT_FOUND, gone))?;
     let message = PushMessage {
         tag: format!("test:{}", clock::now()),
@@ -174,8 +205,8 @@ async fn test_device(State(app): State<App>, Path(id): Path<String>) -> Result<J
         body: format!("This is how an alert looks on {}.", device.name),
         path: "/?alerts=1".into(),
     };
-    let sent = app.alerts.post.send(&device, &message).await;
-    app.alerts.announce();
+    let sent = mine.alerts.post.send(&device, &message).await;
+    mine.alerts.announce();
     match sent {
         Ok(Delivery::Delivered) => Ok(Json(json!({"ok": true}))),
         Ok(Delivery::Gone) => Err(Error::new(StatusCode::NOT_FOUND, gone)),

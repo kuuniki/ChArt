@@ -10,7 +10,7 @@ use std::{
 use sha2::{Digest, Sha256};
 use wickit_script::{Libraries, Origin, Problem, Script, compile, imports};
 
-use crate::{clock, store::Store};
+use crate::{accounts::UserId, clock, store::Store};
 
 pub mod db;
 pub mod tradingview;
@@ -69,9 +69,11 @@ pub struct Added {
     pub notes: Vec<String>,
 }
 
+/// The scripts of one person.
 pub struct Scripts {
+    of: UserId,
     store: Arc<Store>,
-    site: TradingView,
+    site: Arc<TradingView>,
 }
 
 /// One script from one place keeps its id, so that bringing it in again updates it everywhere.
@@ -96,19 +98,18 @@ pub async fn read(source: String, origin: Origin, libraries: Libraries) -> Resul
 }
 
 impl Scripts {
-    pub fn new(store: Arc<Store>, tradingview: &[String; 2]) -> Self {
-        Self {
-            store,
-            site: TradingView::new(tradingview),
-        }
+    pub const fn new(of: UserId, store: Arc<Store>, site: Arc<TradingView>) -> Self {
+        Self { of, store, site }
     }
 
     pub async fn list(&self) -> rusqlite::Result<Vec<About>> {
-        self.store.call(Store::scripts).await
+        let of = self.of;
+        self.store.call(move |s| s.scripts(of)).await
     }
 
     pub async fn get(&self, id: String) -> rusqlite::Result<Option<Saved>> {
-        self.store.call(move |s| s.script(&id)).await
+        let of = self.of;
+        self.store.call(move |s| s.script(of, &id)).await
     }
 
     /// A script that is ready to run, or why it is not, in words for the person who uses it.
@@ -128,23 +129,35 @@ impl Scripts {
     }
 
     pub async fn remove(&self, id: String) -> rusqlite::Result<bool> {
-        let now = clock::now();
-        self.store.call(move |s| s.remove_script(&id, now)).await
+        let (of, now) = (self.of, clock::now());
+        self.store
+            .call(move |s| s.remove_script(of, &id, now))
+            .await
     }
 
     pub async fn restore(&self, id: String) -> rusqlite::Result<bool> {
-        self.store.call(move |s| s.restore_script(&id)).await
+        let of = self.of;
+        self.store.call(move |s| s.restore_script(of, &id)).await
+    }
+
+    fn fetching_key(&self) -> String {
+        match self.of {
+            // From before there were accounts.
+            UserId::OWNER => FETCHING.into(),
+            UserId(id) => format!("{FETCHING}:{id}"),
+        }
     }
 
     /// Whether scripts may be fetched from other sites.
     pub async fn fetching(&self) -> rusqlite::Result<bool> {
-        let saved = self.store.call(|s| s.meta(FETCHING)).await?;
+        let key = self.fetching_key();
+        let saved = self.store.call(move |s| s.meta(&key)).await?;
         Ok(saved.as_deref() != Some("0"))
     }
 
     pub async fn set_fetching(&self, on: bool) -> rusqlite::Result<()> {
-        let value = if on { "1" } else { "0" };
-        self.store.call(move |s| s.set_meta(FETCHING, value)).await
+        let (key, value) = (self.fetching_key(), if on { "1" } else { "0" });
+        self.store.call(move |s| s.set_meta(&key, value)).await
     }
 
     async fn may_fetch(&self) -> Result<(), Refusal> {
@@ -258,7 +271,8 @@ impl Scripts {
             source: found.source,
             libraries: serde_json::to_string(&libraries).expect("texts become JSON"),
         };
-        self.store.call(move |s| s.save_script(&saved)).await?;
+        let of = self.of;
+        self.store.call(move |s| s.save_script(of, &saved)).await?;
         tracing::info!(name = about.name, author = about.author, "script added");
         Ok(Added {
             about,

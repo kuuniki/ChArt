@@ -78,6 +78,7 @@ impl Config {
             .map_err(|_| "WICKIT_BIND must look like 127.0.0.1:8095".to_owned())?;
         let auth = match or("WICKIT_AUTH", "tailscale").as_str() {
             "tailscale" => Mode::Tailscale,
+            "accounts" => Mode::Accounts,
             "open" if bind.ip().is_loopback() || on("WICKIT_ALLOW_OPEN") => Mode::Open,
             "open" => {
                 return Err(
@@ -85,7 +86,7 @@ impl Config {
                         .into(),
                 );
             }
-            _ => return Err("WICKIT_AUTH must be tailscale or open".into()),
+            _ => return Err("WICKIT_AUTH must be tailscale, accounts or open".into()),
         };
         let data = PathBuf::from(or("WICKIT_DATA", "./data"));
         Ok(Self {

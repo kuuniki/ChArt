@@ -1,26 +1,33 @@
-//! Who is asking, and whether a browser request really comes from our own page.
+//! Logins that someone else vouches for, and whether a request really comes from our own page.
+//! What such a login opens is up to `accounts`.
 
 use std::sync::Arc;
 
 use axum::http::{HeaderMap, HeaderName, header};
-use serde::Serialize;
 
-use crate::store::Store;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
     pub login: String,
     pub name: String,
 }
 
-/// A way to log in. Swap this to support something other than Tailscale.
+/// Something in front of us that knows who people are. Swap this to support another one than
+/// Tailscale.
 pub trait Auth: Send + Sync {
     fn identify(&self, headers: &HeaderMap) -> Option<Identity>;
+
+    fn everyone_is_owner(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    /// Tailscale Serve in front of us says who people are.
     Tailscale,
+    /// Only passkeys and codes count, for any other address with HTTPS.
+    Accounts,
+    /// Nobody has to sign in.
     Open,
 }
 
@@ -28,6 +35,7 @@ impl Mode {
     pub fn build(self) -> Arc<dyn Auth> {
         match self {
             Self::Tailscale => Arc::new(Tailscale),
+            Self::Accounts => Arc::new(Nobody),
             Self::Open => Arc::new(Open),
         }
     }
@@ -60,15 +68,25 @@ impl Auth for Tailscale {
     }
 }
 
-/// Development only: everyone is the owner.
+/// The headers of Tailscale could come from anyone here.
+struct Nobody;
+
+impl Auth for Nobody {
+    fn identify(&self, _: &HeaderMap) -> Option<Identity> {
+        None
+    }
+}
+
+/// Development only.
 struct Open;
 
 impl Auth for Open {
     fn identify(&self, _: &HeaderMap) -> Option<Identity> {
-        Some(Identity {
-            login: "local".into(),
-            name: "Local".into(),
-        })
+        None
+    }
+
+    fn everyone_is_owner(&self) -> bool {
+        true
     }
 }
 
@@ -122,14 +140,6 @@ fn decode_q(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&bytes).into_owned()
-}
-
-/// The first login to arrive owns the installation. Returns whether `login` is the owner.
-pub async fn owns(store: &Arc<Store>, login: &str) -> rusqlite::Result<bool> {
-    let login = login.to_owned();
-    store
-        .call(move |s| Ok(s.claim_meta("owner", &login)? == login))
-        .await
 }
 
 /// Whether the page that sent this request was served by us.
@@ -225,13 +235,5 @@ mod tests {
         ]));
         assert!(!ok(&[("origin", "null"), ("host", "wick.tail1.ts.net")]));
         assert!(!ok(&[("host", "wick.tail1.ts.net")]));
-    }
-
-    #[tokio::test]
-    async fn the_first_login_owns_it() {
-        let store = Arc::new(Store::in_memory().unwrap());
-        assert!(owns(&store, "a@example.com").await.unwrap());
-        assert!(!owns(&store, "b@example.com").await.unwrap());
-        assert!(owns(&store, "a@example.com").await.unwrap());
     }
 }

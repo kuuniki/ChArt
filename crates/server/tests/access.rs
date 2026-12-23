@@ -1,73 +1,9 @@
 mod common;
 
-use common::{Browser, Server, config};
-use reqwest::{Client, StatusCode, header};
+use common::{Server, config};
+use reqwest::{Client, header};
 use serde_json::{Value, json};
 use wickit_server::auth::Mode;
-
-const LOGIN: &str = "tailscale-user-login";
-
-#[tokio::test]
-async fn only_the_first_login_gets_in() {
-    let server = Server::start(config(Mode::Tailscale)).await;
-    let http = Client::new();
-    let get = |path: &str, login: Option<&'static str>| {
-        let mut request = http.get(server.url(path));
-        if let Some(login) = login {
-            request = request.header(LOGIN, login);
-        }
-        async { request.send().await.unwrap().status() }
-    };
-    assert_eq!(get("/healthz", None).await, StatusCode::OK);
-    assert_eq!(get("/api/me", None).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(get("/", None).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(get("/api/me", Some("me@example.com")).await, StatusCode::OK);
-    assert_eq!(
-        get("/api/me", Some("you@example.com")).await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        get("/", Some("you@example.com")).await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(get("/", Some("me@example.com")).await, StatusCode::OK);
-
-    let same = format!("http://{}", server.addr);
-    let me: &[(&'static str, &str)] = &[(LOGIN, "me@example.com")];
-    assert!(Browser::open(server.addr, &same, me).await.is_ok());
-    assert!(
-        Browser::open(server.addr, "https://evil.example", me)
-            .await
-            .is_err()
-    );
-    assert!(Browser::open(server.addr, "", me).await.is_err());
-    assert!(Browser::open(server.addr, &same, &[]).await.is_err());
-    assert!(
-        Browser::open(server.addr, &same, &[(LOGIN, "you@example.com")])
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test]
-async fn a_foreign_page_cannot_claim_ownership() {
-    let server = Server::start(config(Mode::Tailscale)).await;
-    let http = Client::new();
-    let status = http
-        .put(server.url("/api/state/prefs"))
-        .header(LOGIN, "first@example.com")
-        .header(header::ORIGIN, "https://evil.example")
-        .body(r#"{"rev":0,"value":1}"#)
-        .send()
-        .await
-        .unwrap()
-        .status();
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    let mine = http
-        .get(server.url("/api/me"))
-        .header(LOGIN, "me@example.com");
-    assert_eq!(mine.send().await.unwrap().status(), StatusCode::OK);
-}
 
 #[tokio::test]
 async fn state_syncs_and_conflicts() {

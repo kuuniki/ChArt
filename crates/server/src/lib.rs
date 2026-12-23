@@ -1,5 +1,6 @@
 //! Wickit server: web app, API, live feeds and storage in one process.
 
+pub mod accounts;
 pub mod alerts;
 pub mod api;
 mod assets;
@@ -9,6 +10,7 @@ pub mod config;
 pub mod engine;
 pub mod providers;
 pub mod scripts;
+pub mod spaces;
 pub mod store;
 pub mod symbols;
 pub mod vault;
@@ -19,21 +21,22 @@ use std::{io, sync::Arc, time::Duration};
 use axum::Router;
 use tokio::{net::TcpListener, sync::watch};
 
-use alerts::Alerts;
-use auth::Auth;
+use accounts::{Accounts, owner_code};
+use alerts::post::Post;
+use auth::Mode;
 use config::Config;
-use engine::Engine;
-use scripts::Scripts;
+use engine::{Engine, outbox::Outbox};
+use scripts::tradingview::TradingView;
+use spaces::Spaces;
 use store::Store;
 use vault::{Credentials, FileVault};
 
 #[derive(Clone)]
 pub struct App {
     pub engine: Arc<Engine>,
-    pub alerts: Arc<Alerts>,
-    pub scripts: Arc<Scripts>,
+    pub accounts: Arc<Accounts>,
+    pub spaces: Arc<Spaces>,
     pub store: Arc<Store>,
-    pub auth: Arc<dyn Auth>,
     pub vault: Arc<dyn Credentials>,
     /// Turns true when the server is going down.
     pub stopping: watch::Receiver<bool>,
@@ -53,28 +56,33 @@ pub async fn serve(
     let providers = config.providers(&vault);
     let engine = Arc::new(Engine::new(providers, &store, config.linger));
     let mut tasks = engine.start();
-    let scripts = Arc::new(Scripts::new(store.clone(), &config.tradingview));
-    let alerts = Alerts::open(
-        engine.clone(),
+    let accounts = Accounts::open(store.clone(), config.auth.build()).map_err(io::Error::other)?;
+    let post = Arc::new(Post::new(
         store.clone(),
-        scripts.clone(),
         vault.clone(),
         config.push.transport().map_err(io::Error::other)?,
         config.push_contact.clone(),
-    );
-    let alerts = Arc::new(alerts.await?);
-    tasks.push(tokio::spawn(alerts.clone().run()));
-    let post = alerts.clone();
+    ));
+    let site = Arc::new(TradingView::new(&config.tradingview));
+    let spaces = Spaces::new(engine.clone(), store.clone(), site, post.clone());
+    let spaces = Arc::new(spaces);
+    spaces.open_all().await?;
+    let clients = engine.clients.clone();
     tasks.push(tokio::spawn(async move {
-        post.post.run(|| post.announce()).await;
+        post.run(|user| clients.of(user, Outbox::alerts)).await;
     }));
+    if config.auth == Mode::Accounts {
+        let fresh = |s: &Store| s.unclaimed()?.then(|| owner_code(s)).transpose();
+        if let Some(code) = store.call(fresh).await.map_err(io::Error::other)? {
+            tracing::info!("no owner yet: open Wickit within an hour and enter the code {code}");
+        }
+    }
     let (stopping_tx, stopping) = watch::channel(false);
     let app = App {
         engine,
-        alerts: alerts.clone(),
-        scripts,
+        accounts: Arc::new(accounts),
+        spaces: spaces.clone(),
         store: store.clone(),
-        auth: config.auth.build(),
         vault,
         stopping: stopping.clone(),
     };
@@ -100,7 +108,7 @@ pub async fn serve(
     for task in tasks {
         task.abort();
     }
-    alerts.save_all().await;
+    spaces.save_all().await;
     if let Err(e) = store.call(Store::checkpoint).await {
         tracing::error!(error = %e, "final checkpoint failed");
     }

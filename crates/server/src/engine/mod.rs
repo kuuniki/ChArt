@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use wickit_core::Timeframe;
 
 use crate::{
+    accounts::{UserId, Who},
     providers::{Provider, SymbolInfo},
     store::Store,
     symbols::Catalog,
@@ -37,6 +38,15 @@ impl Clients {
         for client in self.all.lock().unwrap().values() {
             f(client);
         }
+    }
+
+    /// The pages of one person.
+    pub fn of(&self, user: UserId, f: impl Fn(&Outbox)) {
+        self.each(|c| {
+            if c.is(user) {
+                f(c);
+            }
+        });
     }
 }
 
@@ -79,6 +89,12 @@ impl Engine {
         tasks
     }
 
+    /// The sources that this person may see. Alpaca and OANDA give their prices only to whoever holds
+    /// the account, so those stay with the owner, whose keys they need.
+    pub fn sources_of(&self, user: UserId) -> impl Iterator<Item = &Source> {
+        self.sources.iter().filter(move |s| s.hub.open_to(user))
+    }
+
     fn locate<'a>(&self, id: &'a str) -> Option<(&Source, &'a str)> {
         let (provider, native) = id.split_once(':')?;
         let source = self.sources.iter().find(|s| s.hub.info().id == provider)?;
@@ -86,8 +102,9 @@ impl Engine {
     }
 
     /// Finds the provider and native name behind a symbol id.
-    pub async fn resolve(&self, id: &str) -> Result<(&Arc<Hub>, String), Refusal> {
+    pub async fn resolve(&self, user: UserId, id: &str) -> Result<(&Arc<Hub>, String), Refusal> {
         if let Some((source, native)) = self.locate(id)
+            && source.hub.open_to(user)
             && source.catalog.knows(native).await
         {
             return Ok((&source.hub, native.to_owned()));
@@ -120,11 +137,12 @@ impl Engine {
             .await
     }
 
-    pub fn join(&self) -> Arc<Outbox> {
+    pub fn join(&self, who: Option<Who>) -> Arc<Outbox> {
         let id = self.clients.next.fetch_add(1, Ordering::Relaxed);
-        let client = Arc::new(Outbox::new(id));
+        let user = who.as_ref().map(|w| w.user);
+        let client = Arc::new(Outbox::new(id, who));
         self.clients.all.lock().unwrap().insert(id, client.clone());
-        for source in &self.sources {
+        for source in user.into_iter().flat_map(|u| self.sources_of(u)) {
             let (state, message) = source.hub.state();
             client.status(source.hub.info().id, state, message);
         }
@@ -139,10 +157,10 @@ impl Engine {
     }
 
     /// Replaces the quote list of `client`. Unknown symbols are skipped and reported.
-    pub async fn quotes(&self, client: &Arc<Outbox>, symbols: &[String]) {
+    pub async fn quotes(&self, user: UserId, client: &Arc<Outbox>, symbols: &[String]) {
         let mut wanted: HashMap<&str, BTreeSet<String>> = HashMap::new();
         for id in symbols {
-            match self.resolve(id).await {
+            match self.resolve(user, id).await {
                 Ok((hub, native)) => {
                     wanted.entry(hub.info().id).or_default().insert(native);
                 }

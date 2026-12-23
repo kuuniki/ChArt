@@ -19,6 +19,7 @@ use super::{
     outbox::Outbox,
 };
 use crate::{
+    accounts::UserId,
     clock::now_ms,
     providers::{LiveEvent, Provider, ProviderInfo, State, Sub},
     store::{Chunk, Store},
@@ -108,6 +109,20 @@ impl Hub {
                 quotes: HashMap::new(),
             }),
         }
+    }
+
+    /// Whether this person may see its prices; see `Engine::sources_of`.
+    pub fn open_to(&self, user: UserId) -> bool {
+        user == UserId::OWNER || self.provider.key_form().is_none()
+    }
+
+    fn tell(&self, state: State, message: Option<&String>) {
+        let everyone = self.provider.key_form().is_none();
+        self.clients.each(|c| {
+            if everyone || c.is(UserId::OWNER) {
+                c.status(self.info().id, state, message.cloned());
+            }
+        });
     }
 
     pub fn info(&self) -> &ProviderInfo {
@@ -374,8 +389,7 @@ impl Hub {
                 let message = inner.message.clone();
                 drop(inner);
                 tracing::info!(provider = self.info().id, state = ?state, "feed");
-                self.clients
-                    .each(|c| c.status(self.info().id, state, message.clone()));
+                self.tell(state, message.as_ref());
             }
             LiveEvent::Notice {
                 native: None,
@@ -387,8 +401,7 @@ impl Hub {
                 inner.message.clone_from(&message);
                 let state = inner.state;
                 drop(inner);
-                self.clients
-                    .each(|c| c.status(self.info().id, state, message.clone()));
+                self.tell(state, message.as_ref());
             }
             LiveEvent::Notice {
                 native: Some(native),

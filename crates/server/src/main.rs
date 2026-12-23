@@ -9,7 +9,7 @@ use tracing_subscriber::{
     filter::Targets, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _,
 };
 use wickit_core::date;
-use wickit_server::{clock, config::Config, serve};
+use wickit_server::{accounts::owner_code, clock, config::Config, serve, store::Store};
 
 fn main() -> ExitCode {
     let level = env::var("WICKIT_LOG")
@@ -35,6 +35,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if env::args().nth(1).as_deref() == Some("code") {
+        return code(&config);
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .max_blocking_threads(4)
@@ -49,6 +52,21 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             tracing::error!(error = %e, "stopped");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// For an owner who lost every way in: `docker exec wickit wickit-server code`.
+fn code(config: &Config) -> ExitCode {
+    let made = Store::open(&config.data.join("wickit.db")).and_then(|s| owner_code(&s));
+    match made {
+        Ok(code) => {
+            println!("Enter this code on the sign-in page within an hour: {code}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("The database could not be used: {e}");
             ExitCode::FAILURE
         }
     }

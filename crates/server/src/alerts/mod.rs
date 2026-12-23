@@ -20,19 +20,19 @@ use tokio::{
 };
 use wickit_alerts::{
     Alert, AlertEngine, AlertState, Config, Firing, HistoryNeed, Operand, Outcome, SeriesKey,
-    Status, push::Transport,
+    Status,
 };
 use wickit_core::{Bar, Timeframe};
 use wickit_indicators::Market;
 use wickit_script::{Script, Symbol};
 
 use crate::{
+    accounts::UserId,
     clock,
     engine::{Engine, Hub, outbox::Outbox},
     providers::Hours,
     scripts::{PREFIX, Scripts},
     store::Store,
-    vault::Credentials,
 };
 
 pub mod db;
@@ -79,11 +79,14 @@ struct Inner {
     refused: HashMap<SeriesKey, (String, Instant)>,
 }
 
+/// The alerts of one person. Each person's rules have their own thread, so that nobody's slow
+/// indicator holds up someone else.
 pub struct Alerts {
+    of: UserId,
     engine: Arc<Engine>,
     store: Arc<Store>,
     scripts: Arc<Scripts>,
-    pub post: Post,
+    pub post: Arc<Post>,
     worker: Worker,
     /// Only for the worker; see [`Alerts::with`].
     inner: Arc<Mutex<Inner>>,
@@ -105,6 +108,14 @@ pub struct View {
     /// Why it is not being watched right now.
     #[serde(skip_serializing_if = "Option::is_none")]
     problem: Option<String>,
+}
+
+struct Leaves<'a>(&'a Engine, &'a Outbox);
+
+impl Drop for Leaves<'_> {
+    fn drop(&mut self) {
+        self.0.leave(self.1);
+    }
 }
 
 struct Loaded {
@@ -136,15 +147,14 @@ const fn market(hours: Hours) -> Market {
 impl Alerts {
     /// Reads the saved alerts. One that cannot be read any more is left out and stays saved.
     pub async fn open(
+        of: UserId,
         engine: Arc<Engine>,
         store: Arc<Store>,
         scripts: Arc<Scripts>,
-        vault: Arc<dyn Credentials>,
-        transport: Arc<dyn Transport>,
-        contact: String,
+        post: Arc<Post>,
     ) -> io::Result<Self> {
         let mut rules = AlertEngine::new(Config::default());
-        let all = store.call(|s| s.alerts()).await;
+        let all = store.call(move |s| s.alerts(of)).await;
         for saved in all.map_err(io::Error::other)? {
             let alert: Result<Alert, _> = serde_json::from_str(&saved.json);
             let state: Result<AlertState, _> = serde_json::from_str(&saved.state);
@@ -163,7 +173,8 @@ impl Alerts {
             }
         }
         Ok(Self {
-            post: Post::new(store.clone(), vault, transport, contact),
+            of,
+            post,
             engine,
             store,
             scripts,
@@ -188,7 +199,9 @@ impl Alerts {
 
     /// Runs until the task is aborted.
     pub async fn run(self: Arc<Self>) {
-        let client = self.engine.join();
+        let client = self.engine.join(None);
+        // Also when the task is aborted, or its series would be fed for ever.
+        let _leaves = Leaves(&self.engine, &client);
         let (tx, mut rx) = mpsc::channel::<Loaded>(16);
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -300,9 +313,10 @@ impl Alerts {
             .tf
             .parse()
             .map_err(|_| format!("There is no timeframe {}.", key.tf))?;
-        let (hub, native) = self.engine.resolve(&key.symbol).await?;
+        let of = self.of;
+        let (hub, native) = self.engine.resolve(of, &key.symbol).await?;
         let name = drawings_key(&key.symbol);
-        let drawn = self.store.call(move |s| s.state(&name)).await;
+        let drawn = self.store.call(move |s| s.state(of, &name)).await;
         let drawn = drawn.map_err(|e| format!("The database cannot be read: {e}."))?;
         let track = Track::new(
             tf,
@@ -402,7 +416,7 @@ impl Alerts {
         tf: Timeframe,
         depth: usize,
     ) -> Result<Vec<Bar>, String> {
-        let (hub, _) = self.engine.resolve(&key.symbol).await?;
+        let (hub, _) = self.engine.resolve(self.of, &key.symbol).await?;
         let page = self.engine.candles(hub, native, tf, None, depth).await;
         page.map(|p| p.bars).map_err(|e| {
             tracing::warn!(symbol = %key.symbol, %tf, error = %e, "bars for an alert failed");
@@ -445,7 +459,7 @@ impl Alerts {
         if self.save(outcome.persist, &outcome.firings).await && !outcome.firings.is_empty() {
             for firing in &outcome.firings {
                 tracing::info!(alert = %firing.alert_id, title = %firing.title, "alert fired");
-                self.engine.clients.each(|c| c.fired(firing));
+                self.engine.clients.of(self.of, |c| c.fired(firing));
             }
             self.announce();
             self.post.wake();
@@ -473,10 +487,10 @@ impl Alerts {
                 json: serde_json::to_string(f).ok()?,
             })
         });
-        let (fired, now): (Vec<_>, _) = (fired.collect(), clock::now());
+        let (of, fired, now) = (self.of, fired.collect::<Vec<_>>(), clock::now());
         let saved = self
             .store
-            .call(move |s| s.save_alerts(&alerts, &fired, now))
+            .call(move |s| s.save_alerts(of, &alerts, &fired, now))
             .await;
         if let Err(e) = &saved {
             tracing::error!(error = %e, "alerts could not be saved");
@@ -494,7 +508,7 @@ impl Alerts {
 
     /// Every open page reads the list again.
     pub fn announce(&self) {
-        self.engine.clients.each(Outbox::alerts);
+        self.engine.clients.of(self.of, Outbox::alerts);
     }
 
     // What the page can ask for.
@@ -511,7 +525,7 @@ impl Alerts {
             .tf
             .parse()
             .map_err(|_| format!("There is no timeframe {}.", alert.series.tf))?;
-        let (hub, _) = self.engine.resolve(&alert.series.symbol).await?;
+        let (hub, _) = self.engine.resolve(self.of, &alert.series.symbol).await?;
         if tf.base(hub.info().native).is_none() {
             return Err(format!("{} has no {tf} bars.", hub.info().name));
         }
@@ -557,8 +571,8 @@ impl Alerts {
         let _turn = self.saving.lock().await;
         let name = id.to_owned();
         self.with(move |inner| inner.rules.remove(&name)).await;
-        let name = id.to_owned();
-        let removed = self.store.call(move |s| s.remove_alert(&name)).await;
+        let (of, name) = (self.of, id.to_owned());
+        let removed = self.store.call(move |s| s.remove_alert(of, &name)).await;
         self.changed.notify_one();
         self.announce();
         removed.map_err(|e| format!("The alert could not be deleted: {e}."))

@@ -1,7 +1,7 @@
 //! Indicators brought in from TradingView or pasted.
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State, rejection::JsonRejection},
     http::StatusCode,
     routing::{get, post, put},
@@ -9,10 +9,11 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 
-use super::{Error, Result};
+use super::{Error, Mine, Result};
 use crate::{
     App,
     scripts::{MAX_SOURCE, Refusal, Wanted, tradingview::plausible},
+    spaces::Space,
 };
 
 pub fn routes() -> Router<App> {
@@ -50,15 +51,15 @@ impl From<Refusal> for Error {
     }
 }
 
-async fn list(State(app): State<App>) -> Result<Json<Value>> {
-    let (scripts, fetching) = (app.scripts.list().await?, app.scripts.fetching().await?);
+async fn list(Extension(mine): Mine) -> Result<Json<Value>> {
+    let (scripts, fetching) = (mine.scripts.list().await?, mine.scripts.fetching().await?);
     Ok(Json(json!({"fetching": fetching, "scripts": scripts})))
 }
 
 /// The code of one script with its libraries, for the page to run.
-async fn read(State(app): State<App>, Path(id): Path<String>) -> Result<Json<Value>> {
+async fn read(Extension(mine): Mine, Path(id): Path<String>) -> Result<Json<Value>> {
     let gone = || Error::new(StatusCode::NOT_FOUND, "This script was removed.");
-    let saved = app.scripts.get(id).await?.ok_or_else(gone)?;
+    let saved = mine.scripts.get(id).await?.ok_or_else(gone)?;
     let libraries =
         RawValue::from_string(saved.libraries).map_err(|e| Error::bad(e.to_string()))?;
     let a = saved.about;
@@ -83,13 +84,14 @@ struct New {
 }
 
 /// Tells the pages and the alerts.
-async fn changed(app: &App, id: &str) {
-    app.engine.clients.each(|c| c.scripts());
-    app.alerts.rewritten(id.to_owned()).await;
+async fn changed(app: &App, mine: &Space, id: &str) {
+    app.engine.clients.of(mine.user, |c| c.scripts());
+    mine.alerts.rewritten(id.to_owned()).await;
 }
 
 async fn add(
     State(app): State<App>,
+    Extension(mine): Mine,
     body: std::result::Result<Json<New>, JsonRejection>,
 ) -> Result<Json<Value>> {
     let Json(new) =
@@ -110,27 +112,35 @@ async fn add(
     } else {
         Wanted::Link(new.link)
     };
-    let added = app.scripts.add(wanted).await?;
-    changed(&app, &added.about.id).await;
+    let added = mine.scripts.add(wanted).await?;
+    changed(&app, &mine, &added.about.id).await;
     Ok(Json(json!({"script": added.about, "notes": added.notes})))
 }
 
-async fn remove(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    if app.scripts.remove(id.clone()).await? {
-        changed(&app, &id).await;
+async fn remove(
+    State(app): State<App>,
+    Extension(mine): Mine,
+    Path(id): Path<String>,
+) -> Result<StatusCode> {
+    if mine.scripts.remove(id.clone()).await? {
+        changed(&app, &mine, &id).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Undoes the removal of the last weeks.
-async fn restore(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    if !app.scripts.restore(id.clone()).await? {
+async fn restore(
+    State(app): State<App>,
+    Extension(mine): Mine,
+    Path(id): Path<String>,
+) -> Result<StatusCode> {
+    if !mine.scripts.restore(id.clone()).await? {
         return Err(Error::new(
             StatusCode::NOT_FOUND,
             "This script is no longer kept. Bring it in again.",
         ));
     }
-    changed(&app, &id).await;
+    changed(&app, &mine, &id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -140,12 +150,12 @@ struct Words {
     q: String,
 }
 
-async fn find(State(app): State<App>, Query(words): Query<Words>) -> Result<Json<Value>> {
+async fn find(Extension(mine): Mine, Query(words): Query<Words>) -> Result<Json<Value>> {
     let words: String = words.q.trim().chars().take(100).collect();
     if words.chars().count() < 2 {
         return Ok(Json(json!([])));
     }
-    Ok(Json(json!(app.scripts.find(&words).await?)))
+    Ok(Json(json!(mine.scripts.find(&words).await?)))
 }
 
 #[derive(Deserialize)]
@@ -153,8 +163,12 @@ struct Switch {
     on: bool,
 }
 
-async fn set_fetching(State(app): State<App>, Json(switch): Json<Switch>) -> Result<StatusCode> {
-    app.scripts.set_fetching(switch.on).await?;
-    app.engine.clients.each(|c| c.scripts());
+async fn set_fetching(
+    State(app): State<App>,
+    Extension(mine): Mine,
+    Json(switch): Json<Switch>,
+) -> Result<StatusCode> {
+    mine.scripts.set_fetching(switch.on).await?;
+    app.engine.clients.of(mine.user, |c| c.scripts());
     Ok(StatusCode::NO_CONTENT)
 }
