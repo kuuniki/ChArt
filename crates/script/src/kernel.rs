@@ -5,11 +5,12 @@ use std::{collections::HashMap, sync::Arc};
 use serde_json::{Map, Value, json};
 use wickit_indicators::{
     Bar, Credit, Error, Format, Group, Instance, Kernel, Look, Market, Meta, Output, Params, Plot,
-    Setting, Shape,
+    Results, Setting, Shape,
 };
 
 use crate::{
     Libraries, Problem,
+    broker::Broker,
     compile::Compiler,
     draw, intern, lex, parse,
     plots::plot_kind,
@@ -330,6 +331,23 @@ impl Kernel for Runner {
 
     fn error(&self) -> Option<&str> {
         self.machine.st.error.as_deref()
+    }
+
+    fn score(&self) -> Option<(f64, usize)> {
+        self.machine.st.broker.as_ref().map(Broker::score)
+    }
+
+    fn results(&self) -> Option<Results> {
+        let st = &self.machine.st;
+        let (first, last) = (st.bars.first()?, st.bars.last()?);
+        let mut all = st
+            .broker
+            .as_ref()?
+            .results(last.c, st.env.clock.opens(last.t));
+        all.hold = last.c / first.c - 1.0;
+        all.bars = st.bars.len();
+        all.from = first.t;
+        Some(all)
     }
 
     fn notes(&self) -> Vec<String> {

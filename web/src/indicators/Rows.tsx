@@ -191,6 +191,7 @@ const VOLUME = {
 
 function Row({ chart, c, meta, volume }: { chart: string; c: IndicatorConfig; meta: Meta; volume: '' | keyof typeof VOLUME }) {
   const label = labelOf(meta, c)
+  const score = statuses.value[c.id]?.score
   const settings = () => {
     // A finger is too wide for one line of small text, so on a phone every row opens the full list.
     overlay.value = isPhone.peek() ? { kind: 'indicators' } : { kind: 'indicator', chart, id: c.id, back: false }
@@ -204,6 +205,22 @@ function Row({ chart, c, meta, volume }: { chart: string; c: IndicatorConfig; me
       {statuses.value[c.id]?.error && !c.off && (
         <button type="button" class="indicator-error" title={statuses.value[c.id]!.error!} onClick={settings}>
           stopped
+        </button>
+      )}
+      {score && !c.off && (
+        <button
+          type="button"
+          class="indicator-score"
+          title="Results of this strategy"
+          onClick={() => {
+            selectChart(chart)
+            overlay.value = { kind: 'results', chart, id: c.id }
+          }}
+        >
+          <b data-up={score[0] > 0} data-down={score[0] < 0}>
+            {formatPercent(score[0])}
+          </b>{' '}
+          {score[1]} {score[1] === 1 ? 'trade' : 'trades'}
         </button>
       )}
       {volume && meta.uses_volume && (

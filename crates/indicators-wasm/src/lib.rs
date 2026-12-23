@@ -262,6 +262,15 @@ pub extern "C" fn update(handle: usize, now: f64) -> *const f64 {
     })
 }
 
+/// Leaves what came of a strategy in `text` as JSON: `Results`, or null for everything else.
+#[unsafe(no_mangle)]
+pub extern "C" fn results(handle: usize) -> usize {
+    host(|h| {
+        let found = h.item(handle).and_then(|i| i.instance.results());
+        h.say(json!(found))
+    })
+}
+
 /// Leaves what belongs to the whole run in `text` as JSON. `offsets`: bars to shift an output by when
 /// drawing it. `segments`: lines that end at the newest bar. The rest is as in `Kernel`.
 #[unsafe(no_mangle)]
@@ -276,6 +285,7 @@ pub extern "C" fn extras(handle: usize) -> usize {
                 "looks": i.looks(),
                 "error": i.error(),
                 "notes": i.notes(),
+                "score": i.score(),
             })
         });
         h.say(extras.unwrap_or_default())

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { CANDLES } from '../chart/colors'
+import { formatPercent } from '../lib/format'
 import { changeIndicator, layout, prefs, removeIndicator, selectChart } from '../state/app'
 import { overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
@@ -114,6 +115,11 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
           <p class="alert" role="alert">
             {status.error}
           </p>
+        )}
+        {status?.score && (
+          <button type="button" class="button quiet to-results" onClick={() => (overlay.value = { kind: 'results', chart, id })}>
+            Results: {formatPercent(status.score[0])} in {status.score[1]} {status.score[1] === 1 ? 'trade' : 'trades'}
+          </button>
         )}
         {grouped(meta.params).map(([title, params]) => (
           <section class="group fields" key={title}>

@@ -22,7 +22,7 @@ import { restartScript, type Indicators } from './engine'
 import { seen } from './ink'
 import { paintGround, paintLines, paintTop, visibleRange, type Drawn, type OutputStyle, type View } from './paint'
 import { report } from './status'
-import { NO_EXTRAS, NUMBERS, type About, type Dash, type Extras, type Mark, type Meta, type Place, type Plot, type Sign } from './types'
+import { NO_EXTRAS, NUMBERS, type About, type Dash, type Extras, type Mark, type Meta, type Place, type Plot, type Results, type Sign } from './types'
 import type { IndicatorEngine } from './wasm'
 
 type Chart = IChartApiBase<Time>
@@ -344,6 +344,12 @@ export class IndicatorLayer {
       item.behind = Math.min(item.behind, from)
       this.follow(item)
     }
+  }
+
+  /** What came of a strategy. Null while it still runs, and for everything that is not one. */
+  results(id: string): Results | null {
+    const item = this.items.find((i) => i.config.id === id)
+    return item && !item.stale && !item.job && !item.failed ? item.engine.results(item.handle) : null
   }
 
   /** The colour that indicators give a candle, if any. */

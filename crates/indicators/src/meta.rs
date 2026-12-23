@@ -7,6 +7,46 @@ use wickit_core::{Timeframe, date::DAY};
 
 use crate::{Error, Kernel, Market, Source, calendar::Days};
 
+/// What came of the orders of a strategy, all in its own currency.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Results {
+    pub capital: f64,
+    /// Profit of what is closed, after fees.
+    pub net: f64,
+    pub gains: f64,
+    pub losses: f64,
+    pub won: i64,
+    pub lost: i64,
+    pub fees: f64,
+    /// The deepest fall from a peak of the account, and that as a part of the peak.
+    pub drawdown: f64,
+    pub drawdown_part: f64,
+    /// What buying on the first bar and holding would have made, as a part of its price.
+    pub hold: f64,
+    /// Bars it ran over, and when the first of them began.
+    pub bars: usize,
+    pub from: i64,
+    /// Closed, oldest first.
+    pub trades: Vec<Trade>,
+    pub open: Vec<Trade>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Trade {
+    pub long: bool,
+    pub qty: f64,
+    pub entry: f64,
+    pub start: i64,
+    /// For an open trade, the newest price and bar.
+    pub exit: f64,
+    pub end: i64,
+    pub profit: f64,
+    /// Profit as a part of what was paid.
+    pub part: f64,
+    pub name: String,
+    pub exit_name: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Pane {

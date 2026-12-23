@@ -67,8 +67,9 @@ pub fn stream(
                 ));
             }
         }
-        let shown =
-            |it: &Instance| serde_json::to_string(&(it.shapes(), it.looks())).unwrap_or_default();
+        let shown = |it: &Instance| {
+            serde_json::to_string(&(it.shapes(), it.looks(), it.results())).unwrap_or_default()
+        };
         if shown(&it) != shown(&all) {
             return Err(format!("drawings at {i}"));
         }

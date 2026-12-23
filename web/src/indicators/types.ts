@@ -165,9 +165,46 @@ export interface Extras {
   /** Why it stopped. */
   error: string | null
   notes: string[]
+  /** Only for strategies: profit as a part of the money at the start, and how many trades that took. */
+  score: [number, number] | null
 }
 
-export const NO_EXTRAS: Extras = { offsets: [], segments: [], shapes: [], looks: [], error: null, notes: [] }
+export const NO_EXTRAS: Extras = { offsets: [], segments: [], shapes: [], looks: [], error: null, notes: [], score: null }
+
+/** One deal of a strategy. While it is open, `exit` and `end` are the newest price and bar. */
+export interface Trade {
+  long: boolean
+  qty: number
+  entry: number
+  start: number
+  exit: number
+  end: number
+  profit: number
+  /** Profit as a part of what was paid. */
+  part: number
+  name: string
+  exit_name: string
+}
+
+/** What came of the orders of a strategy. */
+export interface Results {
+  capital: number
+  net: number
+  gains: number
+  losses: number
+  won: number
+  lost: number
+  fees: number
+  drawdown: number
+  drawdown_part: number
+  /** What buying on the first bar and holding would have made, as a part. */
+  hold: number
+  bars: number
+  from: number
+  /** Closed, oldest first. */
+  trades: Trade[]
+  open: Trade[]
+}
 
 /** Only scripts ask about it. */
 export interface About {

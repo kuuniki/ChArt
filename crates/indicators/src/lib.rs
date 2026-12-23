@@ -33,8 +33,8 @@ use serde_json::{Map, Value, json};
 
 pub use meta::{
     Cell, Coloring, Credit, Dash, Extend, Fill, Form, Format, Group, Ink, Kind, Level, Look,
-    MAX_LENGTH, Mark, Meta, Output, Pane, Param, Params, Place, Plot, Segment, Setting, Shape,
-    Sign, Stroke, Words, rgba,
+    MAX_LENGTH, Mark, Meta, Output, Pane, Param, Params, Place, Plot, Results, Segment, Setting,
+    Shape, Sign, Stroke, Trade, Words, rgba,
 };
 pub use series::{Bar, Source};
 
@@ -84,6 +84,16 @@ pub trait Kernel: Send {
     /// What it could not do as asked.
     fn notes(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// Net profit as a part of the money it began with, and how many trades that took. Only strategies
+    /// have it.
+    fn score(&self) -> Option<(f64, usize)> {
+        None
+    }
+
+    fn results(&self) -> Option<Results> {
+        None
     }
 
     /// Texts for alerts that belong to the newest bar.
@@ -286,6 +296,14 @@ impl Instance {
 
     pub fn notes(&self) -> Vec<String> {
         self.kernel.notes()
+    }
+
+    pub fn score(&self) -> Option<(f64, usize)> {
+        self.kernel.score()
+    }
+
+    pub fn results(&self) -> Option<Results> {
+        self.kernel.results()
     }
 
     pub fn said(&self) -> &[String] {

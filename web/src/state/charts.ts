@@ -13,5 +13,7 @@ export function addController(chart: string, ctl: ChartController): () => void {
   }
 }
 
+export const controllerOf = (chart: string): ChartController | null => controllers.value.get(chart) ?? null
+
 /** Buttons and keys act on the chart that was pressed last. */
 export const activeController = computed(() => controllers.value.get(activeChart.value.id) ?? null)

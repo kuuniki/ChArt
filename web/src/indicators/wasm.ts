@@ -1,6 +1,6 @@
 /** The other half of `crates/indicators-wasm`: plain calls over shared buffers. */
 import type { BarTuple, Hours } from '../lib/types'
-import type { About, Code, Extras, Learned, Registry } from './types'
+import type { About, Code, Extras, Learned, Registry, Results } from './types'
 
 interface Exports {
   memory: WebAssembly.Memory
@@ -17,6 +17,7 @@ interface Exports {
   result(handle: number): number
   update(handle: number, now: number): number
   extras(handle: number): number
+  results(handle: number): number
 }
 
 const FIELDS = 6
@@ -102,6 +103,11 @@ export class IndicatorEngine {
 
   extras(handle: number): Extras {
     return JSON.parse(this.read(this.x.extras(handle))) as Extras
+  }
+
+  /** Null for everything that is not a strategy. */
+  results(handle: number): Results | null {
+    return JSON.parse(this.read(this.x.results(handle))) as Results | null
   }
 
   private write(value: unknown): void {

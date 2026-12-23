@@ -53,6 +53,69 @@ fn live_prices_lead_to_the_same_as_all_bars_at_once() {
     }
 }
 
+/// Ten pieces bought at 100 and sold at 110, then ten sold short at 108 with the price now at 100.
+#[test]
+fn a_strategy_tells_what_came_of_it() {
+    let code = "//@version=5
+strategy('Two trades', initial_capital = 1000, default_qty_value = 10)
+if bar_index == 1
+    strategy.entry('Up', strategy.long)
+if bar_index == 3
+    strategy.close('Up')
+if bar_index == 5
+    strategy.entry('Down', strategy.short)
+plot(close)
+";
+    let script = compile(code, &Origin::default(), &Libraries::new()).unwrap();
+    let mut it = script.instance(&Map::new(), Symbol::default()).unwrap();
+    let bars: Vec<Bar> = [
+        [100.0, 101.0, 99.0, 100.0],
+        [100.0, 101.0, 99.0, 100.0],
+        [100.0, 112.0, 100.0, 110.0],
+        [110.0, 112.0, 108.0, 110.0],
+        [110.0, 110.0, 108.0, 108.0],
+        [108.0, 108.0, 108.0, 108.0],
+        [108.0, 118.0, 104.0, 106.0],
+        [106.0, 107.0, 98.0, 100.0],
+    ]
+    .iter()
+    .zip(0..)
+    .map(|([o, h, l, c], i)| Bar {
+        t: i * 3600,
+        o: *o,
+        h: *h,
+        l: *l,
+        c: *c,
+        v: 1.0,
+    })
+    .collect();
+    it.compute(&bars);
+    let r = it.results().unwrap();
+    assert_eq!(it.score(), Some((0.1, 1)));
+    assert_eq!(
+        (r.capital, r.net, r.gains, r.losses),
+        (1000.0, 100.0, 100.0, 0.0)
+    );
+    assert_eq!((r.won, r.lost, r.bars, r.from), (1, 0, 8, 0));
+    // The second trade was at 1140 when the price was at 104, and at 1000 when it was at 118.
+    assert_eq!(r.drawdown, 140.0);
+    assert!((r.drawdown_part - 140.0 / 1140.0).abs() < 1e-12);
+    let first = &r.trades[0];
+    assert_eq!((first.long, first.entry, first.exit), (true, 100.0, 110.0));
+    assert_eq!((first.start, first.end), (2 * 3600, 4 * 3600));
+    assert_eq!((first.profit, first.part), (100.0, 0.1));
+    let open = &r.open[0];
+    assert_eq!((open.long, open.name.as_str()), (false, "Down"));
+    assert_eq!((open.entry, open.exit, open.profit), (108.0, 100.0, 80.0));
+    assert_eq!((open.start, open.end), (6 * 3600, 7 * 3600));
+
+    let plain = "//@version=5\nindicator('Plain')\nplot(close)\n";
+    let script = compile(plain, &Origin::default(), &Libraries::new()).unwrap();
+    let mut it = script.instance(&Map::new(), Symbol::default()).unwrap();
+    it.compute(&bars);
+    assert_eq!((it.score(), it.results()), (None, None));
+}
+
 /// A script comes from strangers. Whatever it looks like, it must not bring the server down.
 #[test]
 fn endless_code_is_refused() {

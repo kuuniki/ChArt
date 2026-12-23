@@ -27,6 +27,7 @@ import {
 import { CodeSheet } from './indicators/CodeSheet'
 import { ImportSheet } from './indicators/Import'
 import { IndicatorPicker } from './indicators/Picker'
+import { ResultsSheet } from './indicators/ResultsSheet'
 import { IndicatorSettings } from './indicators/SettingsSheet'
 import { startAlerts } from './state/alerts'
 import { activeLayer } from './state/drawings'
@@ -117,6 +118,7 @@ function Overlays() {
       {o?.kind === 'ask' && <Ask ask={o} />}
       {o?.kind === 'indicators' && <IndicatorPicker />}
       {o?.kind === 'indicator' && <IndicatorSettings key={o.id} chart={o.chart} id={o.id} back={o.back} />}
+      {o?.kind === 'results' && <ResultsSheet key={o.id} chart={o.chart} id={o.id} />}
       {o?.kind === 'import' && <ImportSheet text={o.text} />}
       {o?.kind === 'code' && <CodeSheet key={o.id ?? 'new'} id={o.id} />}
       {o?.kind === 'alert' && (

@@ -38,6 +38,8 @@ export type Overlay =
   | { kind: 'indicators' }
   /** `back` returns to the list the person came from. */
   | { kind: 'indicator'; chart: string; id: string; back: boolean }
+  /** What came of the trades of a strategy. */
+  | { kind: 'results'; chart: string; id: string }
   /** Bring in an indicator from TradingView, by its link or its name. */
   | { kind: 'import'; text: string }
   /** The code of a script: a new one, or one to edit. */

@@ -1,7 +1,7 @@
 //! `strategy.*`: orders a script places on paper. They fill on the next bar, along the path that
 //! TradingView assumes too: first to the end of the bar that is closer to its open.
 
-use wickit_indicators::Bar;
+use wickit_indicators::{Bar, Results, Trade as Deal};
 
 use crate::{names::Table, run::St, value::V};
 
@@ -125,6 +125,8 @@ struct Book {
     peak: f64,
     trough: f64,
     drawdown: f64,
+    /// The deepest one as a part of its peak.
+    drawdown_part: f64,
     runup: f64,
     /// 0 both, 1 only long, -1 only short.
     allowed: f64,
@@ -476,6 +478,48 @@ impl Broker {
         best
     }
 
+    pub fn score(&self) -> (f64, usize) {
+        (self.book.net / self.rules.capital, self.trades.len())
+    }
+
+    /// Everything so far, with the open trades valued at `price`. The caller fills in what the bars say.
+    pub fn results(&self, price: f64, now: i64) -> Results {
+        let deal = |lot: &Lot, exit: f64, end: i64, profit: f64, exit_name: &str| Deal {
+            long: lot.way > 0.0,
+            qty: lot.qty,
+            entry: lot.price,
+            start: lot.time / 1000,
+            exit,
+            end,
+            profit,
+            part: profit / (lot.price * lot.qty).abs(),
+            name: lot.id.clone(),
+            exit_name: exit_name.into(),
+        };
+        let b = &self.book;
+        let open = b.lots.iter().map(|l| {
+            let profit = (price - l.price) * l.way * l.qty - l.fee;
+            deal(l, price, now, profit, "")
+        });
+        let done = |t: &Trade| deal(&t.lot, t.exit, t.time / 1000, t.profit, &t.exit_id);
+        Results {
+            capital: self.rules.capital,
+            net: b.net,
+            gains: b.gains,
+            losses: b.losses,
+            won: b.won,
+            lost: b.lost,
+            fees: self.trades.iter().map(|t| t.fee).sum(),
+            drawdown: b.drawdown,
+            drawdown_part: b.drawdown_part,
+            hold: 0.0,
+            bars: 0,
+            from: 0,
+            open: open.collect(),
+            trades: self.trades.iter().map(done).collect(),
+        }
+    }
+
     fn measure(&mut self, bar: &Bar) {
         let way = self.size();
         let (worst, top) = if way >= 0.0 {
@@ -488,6 +532,9 @@ impl Broker {
         b.peak = b.peak.max(high);
         b.trough = b.trough.min(low);
         b.drawdown = b.drawdown.max(b.peak - low);
+        if b.peak > 0.0 {
+            b.drawdown_part = b.drawdown_part.max(((b.peak - low) / b.peak).min(1.0));
+        }
         b.runup = b.runup.max(high - b.trough);
     }
 
