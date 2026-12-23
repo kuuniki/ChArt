@@ -435,6 +435,9 @@ async fn code_for(
 
 async fn remove(app: &App, user: UserId) -> Result<()> {
     app.accounts.remove(user, || app.spaces.close(user)).await?;
+    if let Err(e) = app.backups.forget(user).await {
+        tracing::error!(error = %e, "the backups of someone who left are still there");
+    }
     app.engine.clients.of(user, |c| c.show_out());
     Ok(())
 }

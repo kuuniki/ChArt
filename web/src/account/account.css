@@ -81,22 +81,27 @@
 }
 
 /* The sheet */
-.account .group {
+.account .group,
+.backups {
   display: grid;
   justify-items: start;
   gap: 8px;
 }
-.account .group h2 {
+.account .group h2,
+.group.backups h2 {
   margin: 0;
 }
-.account ul {
+.account ul,
+.backups ul {
   width: 100%;
 }
-.account .lead {
+.account .lead,
+.backups .lead {
   max-width: 60ch;
   color: var(--ash);
 }
-.account .fine {
+.account .fine,
+.backups .fine {
   margin: 0;
 }
 .entry {
@@ -129,7 +134,8 @@
   flex: 1;
   min-width: 0;
 }
-.account .keys-ask {
+.account .keys-ask,
+.backups .keys-ask {
   padding: 10px 0;
 }
 .code-card {
@@ -167,4 +173,10 @@
     height: 200px;
     margin: 0 auto;
   }
+}
+
+a.text-button {
+  display: inline-grid;
+  align-content: center;
+  text-decoration: none;
 }

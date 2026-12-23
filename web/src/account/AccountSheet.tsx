@@ -7,6 +7,7 @@ import { me, prefs, signOut } from '../state/app'
 import { overlay, showToast } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
+import { Sure } from '../ui/Sure'
 import { CodeCard, copy } from './code'
 import type { Account, OneTimeCode } from './types'
 
@@ -147,23 +148,6 @@ function NameForm({ label, value, action, send, cancel }: { label: string; value
         Cancel
       </button>
     </form>
-  )
-}
-
-/** Asks once more, in place. */
-function Sure({ text, action, yes, no, busy }: { text: string; action: string; yes: () => void; no: () => void; busy: boolean }) {
-  return (
-    <div class="keys-ask" role="group">
-      <p>{text}</p>
-      <div class="keys-actions">
-        <button type="button" class="button quiet" onClick={no}>
-          Cancel
-        </button>
-        <button type="button" class="button danger" disabled={busy} onClick={yes}>
-          {action}
-        </button>
-      </div>
-    </div>
   )
 }
 

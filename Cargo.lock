@@ -2403,6 +2403,7 @@ dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
  "fastrand",
+ "flate2",
  "futures-util",
  "reqwest",
  "ring",

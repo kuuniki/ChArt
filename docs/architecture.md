@@ -87,6 +87,9 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 `state(user, key, rev, json)`, alerts, scripts and devices belong to a person; bars, symbols and keys do not. The number in `PRAGMA user_version` says which form
 the tables have; `Store::set_up` brings an older file up to date in one transaction. A small page cache (≤ 8 MB). All SQLite work happens off the async threads.
 
+`backups.rs` writes one file for each person and day to `WICKIT_DATA/backups`: documents, alerts and scripts, no bars, keys, passkeys or devices. Unchanged days
+are skipped; 14 daily and 12 monthly files stay. Putting one back saves what is there first, and gives every document a new revision so that other devices follow.
+
 ## HTTP API
 
 * `GET /api/me` → `{id, name, owner, session}`, or 401 with `{vouched, fresh}`: whom Tailscale vouches for, and whether nobody owns this Wickit yet
@@ -106,6 +109,8 @@ the tables have; `Store::set_up` brings an older file up to date in one transact
 * `GET /api/scripts` → `{fetching, scripts}`; `POST` with one of `{link}`, `{name}`, `{part,author,link}` (a search result) or `{source,id?}` (pasted; with an id it
   replaces that script) → `{script, notes}`; `GET /api/scripts/{id}` → the code with its libraries; `DELETE`, and `POST …/restore` for 30 days;
   `GET /api/scripts/find?q=` searches TradingView; `PUT /api/scripts/fetching` `{on}`
+* `GET /api/backups` → `{backups:[{made,size}]}`; `GET /api/backups/now` and `/api/backups/{made}` download a file, `POST /api/backups/{made}/restore`
+  and `POST /api/backups/restore` (with such a file) put everything back → `{problems}`
 * `GET /api/push` → `{publicKey, devices}`; `POST /api/push/devices` `{name?, subscription, old?}` signs this browser up (`old`: the address it had before),
   `DELETE /api/push/devices/{id}`, `POST …/{id}/test` sends one notification and answers with what the push service said
 * Errors: `{error: "plain sentence"}` with a fitting status.

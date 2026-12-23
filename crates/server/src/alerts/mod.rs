@@ -517,6 +517,16 @@ impl Alerts {
         self.with(|inner| inner.views()).await
     }
 
+    /// Every alert, and whether it is on.
+    pub async fn all(&self) -> Vec<(Alert, bool)> {
+        self.with(|inner| {
+            let all = inner.rules.iter();
+            all.map(|(a, s)| (a.clone(), s.status == Status::Active))
+                .collect()
+        })
+        .await
+    }
+
     /// Makes an alert or changes one. A changed rule starts watching from now.
     pub async fn put(&self, mut alert: Alert) -> Result<(), String> {
         alert.validate().map_err(|why| why.to_string())?;

@@ -16,6 +16,7 @@ use wickit_core::{Bar, Timeframe, date::DAY};
 
 mod accounts;
 mod alerts;
+mod backups;
 mod scripts;
 
 use crate::{
@@ -97,6 +98,7 @@ pub fn router(app: App, web: &FilePath) -> Router {
         .route("/api/keys/{provider}/test", post(test_keys))
         .merge(accounts::routes())
         .merge(alerts::routes())
+        .merge(backups::routes())
         .merge(scripts::routes())
         .route("/api/{*rest}", any(no_such_call))
         .route("/ws", any(ws::upgrade))

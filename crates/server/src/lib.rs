@@ -5,6 +5,7 @@ pub mod alerts;
 pub mod api;
 mod assets;
 pub mod auth;
+pub mod backups;
 pub mod clock;
 pub mod config;
 pub mod engine;
@@ -24,6 +25,7 @@ use tokio::{net::TcpListener, sync::watch};
 use accounts::{Accounts, owner_code};
 use alerts::post::Post;
 use auth::Mode;
+use backups::Backups;
 use config::Config;
 use engine::{Engine, outbox::Outbox};
 use scripts::tradingview::TradingView;
@@ -36,6 +38,7 @@ pub struct App {
     pub engine: Arc<Engine>,
     pub accounts: Arc<Accounts>,
     pub spaces: Arc<Spaces>,
+    pub backups: Arc<Backups>,
     pub store: Arc<Store>,
     pub vault: Arc<dyn Credentials>,
     /// Turns true when the server is going down.
@@ -68,6 +71,10 @@ pub async fn serve(
     let spaces = Arc::new(spaces);
     spaces.open_all().await?;
     let clients = engine.clients.clone();
+    let backups = Backups::new(&config.data, store.clone(), spaces.clone(), clients.clone());
+    let backups = Arc::new(backups);
+    let daily = backups.clone();
+    tasks.push(tokio::spawn(async move { daily.run().await }));
     tasks.push(tokio::spawn(async move {
         post.run(|user| clients.of(user, Outbox::alerts)).await;
     }));
@@ -82,6 +89,7 @@ pub async fn serve(
         engine,
         accounts: Arc::new(accounts),
         spaces: spaces.clone(),
+        backups,
         store: store.clone(),
         vault,
         stopping: stopping.clone(),

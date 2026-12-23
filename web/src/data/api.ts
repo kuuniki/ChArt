@@ -3,7 +3,7 @@ import type { Alert, AlertView, Firing, PushDevice } from '../alerts/types'
 import type { Code, FoundScript, ScriptInfo, Wanted } from '../indicators/types'
 import type { Timeframe } from '../lib/timeframe'
 import type { NewPasskeyAnswer, NewPasskeyQuestion, SignInAnswer, SignInQuestion } from './passkey'
-import type { CandlesResponse, Hours, KeyForm, KeyReport, MarketHours, ProviderInfo, Stored, SymbolInfo } from '../lib/types'
+import type { Backup, CandlesResponse, Hours, KeyForm, KeyReport, MarketHours, ProviderInfo, Stored, SymbolInfo } from '../lib/types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -109,6 +109,11 @@ export const api = {
   restoreScript: (id: string) => call<void>(`/api/scripts/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
   findScripts: (q: string, signal: AbortSignal) => call<FoundScript[]>(`/api/scripts/find?${new URLSearchParams({ q })}`, { signal }),
   setFetching: (on: boolean) => call<void>('/api/scripts/fetching', json('PUT', { on })),
+  backups: () => call<{ backups: Backup[] }>('/api/backups'),
+  /** Answers with what could not be put back. */
+  restoreBackup: (made: number) => call<{ problems: string[] }>(`/api/backups/${made}/restore`, { method: 'POST' }, 90000),
+  restoreFile: (file: Blob) =>
+    call<{ problems: string[] }>('/api/backups/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: file }, 90000),
   push: () => call<{ publicKey: string; devices: PushDevice[] }>('/api/push'),
   /** `old` is the address this device had before; its entry goes. */
   addDevice: (name: string, subscription: PushSubscriptionJSON, old?: string) =>

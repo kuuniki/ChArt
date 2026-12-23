@@ -21,6 +21,7 @@ It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The fir
 * If the new version does not answer, the script starts the old one again and says so.
 * It stops before changing anything when port 8095 or address 8446 belongs to another app.
 * Everything worth keeping is in `/volume1/docker/wickit/data` on the NAS. Include that folder in your NAS backup.
+* Wickit saves everyone's layouts, drawings, alerts and indicators there once a day. Settings, Backups, puts a day back or downloads it as a file.
 * Keys for stock and forex data are stored encrypted in there. What opens them is in `/volume1/docker/wickit/keys`: leave that folder out of the backup.
   After a restore without it, enter the keys again in Settings.
 * Building needs about 600 MB of free memory on the VM. If GitHub has already built the same version and the VM may read it, the script downloads that instead.

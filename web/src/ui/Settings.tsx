@@ -9,6 +9,7 @@ import { Notifications } from '../alerts/Notifications'
 import { fetching, setFetching } from '../state/scripts'
 import { isPhone, overlay, settingsPart } from '../state/ui'
 import { Glyph, Icon } from './Icon'
+import { Backups } from './Backups'
 import { Keys, useKeyForms } from './Keys'
 
 const FEED: Record<ProviderInfo['status'], string> = {
@@ -65,7 +66,7 @@ export function SettingsBody() {
               overlay.value = { kind: 'account', back: !isPhone.peek() }
             }}
           >
-            <Icon name="bust-in-silhouette" size={32} />
+            <Icon name="identification-card" size={32} />
             <span>
               <b>{me.value.name}</b>
               <small>{me.value.owner ? 'Passkeys, signed-in devices and people' : 'Passkeys and signed-in devices'}</small>
@@ -153,6 +154,7 @@ export function SettingsBody() {
           </p>
         )}
       </section>
+      <Backups />
       <section class="group about">
         <h2>About</h2>
         <p>

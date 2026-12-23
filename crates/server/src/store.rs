@@ -1,6 +1,7 @@
 //! SQLite storage. One connection, only ever touched from blocking threads.
 
 use std::{
+    collections::BTreeMap,
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
 };
@@ -222,6 +223,21 @@ impl Store {
 
     pub fn state(&self, of: UserId, key: &str) -> Result<Versioned> {
         read_state(&self.db.lock().unwrap(), of, key)
+    }
+
+    /// Every document of someone that has something in it.
+    pub fn all_state(&self, of: UserId) -> Result<BTreeMap<String, Box<RawValue>>> {
+        let db = self.db();
+        let mut all = db.prepare("SELECT key, json FROM state WHERE user = ? AND json != '{}'")?;
+        let rows = all.query_map([of], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let mut found = BTreeMap::new();
+        for row in rows {
+            let (key, json): (String, String) = row?;
+            if let Ok(json) = RawValue::from_string(json) {
+                found.insert(key, json);
+            }
+        }
+        Ok(found)
     }
 
     /// Saves only when `rev` is the current revision.

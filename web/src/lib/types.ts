@@ -74,3 +74,9 @@ export interface Stored {
   rev: number
   value: unknown
 }
+
+export interface Backup {
+  /** When it was made, which also names it. */
+  made: number
+  size: number
+}
