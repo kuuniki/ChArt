@@ -30,6 +30,22 @@ function fluentIcons(): Plugin {
   }
 }
 
+// The page waits for the font. Without this the browser hears of it only after it has read the styles.
+function earlyFont(): Plugin {
+  return {
+    name: 'early-font',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (_, { bundle }) => {
+        const font = Object.keys(bundle ?? {}).find((f) => /-latin-wght-normal-[^/]*\.woff2$/.test(f))
+        if (!font) throw new Error('The font is not where it was')
+        return [{ tag: 'link', attrs: { rel: 'preload', href: `/${font}`, as: 'font', type: 'font/woff2', crossorigin: '' }, injectTo: 'head' }]
+      },
+    },
+  }
+}
+
 // The server picks up .br and .gz files as they are, so the NAS never compresses anything itself.
 function precompress(): Plugin {
   let out = 'dist'
@@ -54,7 +70,7 @@ function precompress(): Plugin {
 const backend = process.env['WICKIT_BACKEND'] ?? 'http://127.0.0.1:8095'
 
 export default defineConfig({
-  plugins: [preact(), fluentIcons(), precompress()],
+  plugins: [preact(), fluentIcons(), earlyFont(), precompress()],
   define: { __BUILT__: Math.floor(Date.now() / 1000) },
   build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
   server: {

@@ -33,7 +33,7 @@ import type { BarSource, Reach } from '../data/series'
 import { lowerBound } from '../lib/bars'
 import { forexDay } from '../lib/newyork'
 import { formatAxisMark, formatPrice, formatStamp, guessTick, type Zone } from '../lib/format'
-import { cancelFrame, onFrame } from '../lib/frame'
+import { cancelFrame, inTurn, onFrame } from '../lib/frame'
 import { isDaily, tfSeconds } from '../lib/timeframe'
 import type { BarTuple, Hours } from '../lib/types'
 import { withAlpha, type CandleColors } from './colors'
@@ -252,7 +252,7 @@ export class ChartController {
     this.stopSeries = series.listen({
       onChange: (from) => {
         this.dirtyFrom = Math.min(this.dirtyFrom, from)
-        onFrame(this.draw)
+        inTurn(this.draw)
       },
       onRebuild: (reason) => {
         this.rebuild = true
@@ -352,7 +352,7 @@ export class ChartController {
     const rival: RivalLine = { symbol, color, source, line, tag: null, closes: [], dirtyFrom: -Infinity, drawnLast: -Infinity, reaching: false, stop: () => {} }
     const changed = (from: number) => {
       rival.dirtyFrom = Math.min(rival.dirtyFrom, from)
-      onFrame(this.draw)
+      inTurn(this.draw)
     }
     rival.stop = source.listen({ onChange: changed, onRebuild: () => changed(-Infinity) })
     return rival

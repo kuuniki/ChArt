@@ -1,11 +1,19 @@
 /** Everything that changes on a tick lands here, so any number of updates costs one paint per frame. */
 const jobs = new Set<() => void>()
+/** Charts with new prices. Sixteen that repaint together would take longer than a frame. */
+const turns = new Set<() => void>()
+const TURNS = 4
 let pending = 0
 
 function run(): void {
   pending = 0
-  const batch = [...jobs]
+  const batch = new Set(jobs)
   jobs.clear()
+  for (const job of [...turns].slice(0, TURNS)) {
+    turns.delete(job)
+    batch.add(job)
+  }
+  if (turns.size) pending = requestAnimationFrame(run)
   for (const job of batch) {
     try {
       job()
@@ -20,8 +28,15 @@ export function onFrame(job: () => void): void {
   if (!pending) pending = requestAnimationFrame(run)
 }
 
+/** Soon, but only a few of these in each frame. The one that waits longest goes first. */
+export function inTurn(job: () => void): void {
+  turns.add(job)
+  if (!pending) pending = requestAnimationFrame(run)
+}
+
 export function cancelFrame(job: () => void): void {
   jobs.delete(job)
+  turns.delete(job)
 }
 
 const ticks = new Set<(nowMs: number) => void>()

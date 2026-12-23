@@ -417,8 +417,10 @@ async function seedFirstVisit(): Promise<void> {
 }
 
 async function syncDocs(): Promise<void> {
-  await watchDoc.pull()
-  await Promise.all([workDoc.pull(), prefsDoc.pull()])
+  const first = watchDoc.pull()
+  // An empty workspace starts with symbols from the watchlist, so on a new device that one has to be here.
+  if (!watchDoc.rev) await first
+  await Promise.all([first, workDoc.pull(), prefsDoc.pull()])
 }
 
 const FORGETFUL = 'You got in, but this browser did not keep it. Allow cookies for Wickit and use the address that starts with https.'
