@@ -1,12 +1,12 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
-import { isPhone } from '../state/ui'
+import { isPhone, type Anchor } from '../state/ui'
 
 interface Props {
   class: string
   label: string
   /** Placed next to this element on a wide screen, as a sheet at the bottom on a phone. */
-  anchor?: HTMLElement
+  anchor?: Anchor
   close: () => void
   children: ComponentChildren
 }

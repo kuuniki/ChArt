@@ -1325,6 +1325,7 @@ input::placeholder {
   padding: 0 14px;
   border-radius: 5px;
   color: var(--ash);
+  white-space: nowrap;
 }
 .segments [aria-checked='true'] {
   background: var(--seam);
@@ -1468,6 +1469,7 @@ a.button {
   background: var(--smoke);
   color: var(--linen);
   font-weight: 600;
+  white-space: nowrap;
 }
 .splash {
   display: flex;
@@ -1824,6 +1826,13 @@ a.button {
   }
 }
 @media (max-height: 500px) and (pointer: coarse) {
+  .sheet {
+    max-height: calc(100dvh - 16px);
+    margin-top: 8px;
+  }
+  .sheet .settings .group {
+    padding: 8px 0;
+  }
   /* On its side, the menu moves to the left edge and both rows of tools become one. */
   .phone {
     display: grid;

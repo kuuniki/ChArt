@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import type { Firing } from '../alerts/types'
 import type { Timeframe } from '../lib/timeframe'
 
 export type ServerMessage =
@@ -9,6 +10,8 @@ export type ServerMessage =
   | { type: 'resync'; symbol: string; tf: string }
   | { type: 'state'; key: string; rev: number }
   | { type: 'error'; message: string }
+  | { type: 'alerts' }
+  | { type: 'fired'; firing: Firing }
   | { type: 'pong' }
 
 type Handler = (msg: ServerMessage) => void

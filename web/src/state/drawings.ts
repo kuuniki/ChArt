@@ -50,6 +50,16 @@ export function addLayer(chart: string, layer: DrawingLayer): () => void {
 }
 /** Buttons and keys act on the chart that was pressed last. */
 export const activeLayer = computed(() => layers.value.get(activeChart.value.id) ?? null)
+const aims = new Map<string, () => number | null>()
+/** Lets the keyboard use the price under the mouse. */
+export function addAim(chart: string, aim: () => number | null): () => void {
+  aims.set(chart, aim)
+  return () => {
+    if (aims.get(chart) === aim) aims.delete(chart)
+  }
+}
+export const aimedPrice = (): number | null => aims.get(activeChart.peek().id)?.() ?? null
+
 effect(() => {
   const active = activeLayer.value
   for (const layer of layers.value.values()) if (layer !== active) layer.selectedId.value = null

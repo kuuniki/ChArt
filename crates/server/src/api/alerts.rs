@@ -103,8 +103,12 @@ async fn push(State(app): State<App>) -> Result<Json<Value>> {
 
 #[derive(Deserialize)]
 struct NewDevice {
+    #[serde(default)]
     name: String,
     subscription: PushSubscription,
+    /// The address that this browser had before. Its name moves on, its entry goes.
+    #[serde(default)]
+    old: Option<String>,
 }
 
 async fn add_device(
@@ -117,27 +121,39 @@ async fn add_device(
         .get(header::ORIGIN)
         .and_then(|v| v.to_str().ok())
         .ok_or_else(|| Error::bad("The browser did not say where the page is."))?;
+    let old = new.old.as_deref().map(device_id);
     let name: String = new
         .name
         .chars()
         .filter(|c| !c.is_control())
         .take(60)
         .collect();
+    let unnamed = name.trim().is_empty();
     let device = Device {
         id: device_id(new.subscription.endpoint.as_str()),
-        name: if name.trim().is_empty() {
-            "A device".into()
-        } else {
-            name
-        },
+        name: if unnamed { "A device".into() } else { name },
         site: site.to_owned(),
         json: serde_json::to_string(&new.subscription).map_err(|e| Error::bad(e.to_string()))?,
         made: clock::now(),
         sent: None,
         problem: None,
     };
+    let device = app
+        .store
+        .call(move |s| {
+            let before = old.map(|id| s.device(&id)).transpose()?.flatten();
+            let mut device = device;
+            if let Some(before) = before {
+                s.remove_device(&before.id)?;
+                if unnamed {
+                    device.name = before.name;
+                }
+            }
+            s.save_device(&device)?;
+            Ok(device)
+        })
+        .await?;
     let shown = view(&device);
-    app.store.call(move |s| s.save_device(&device)).await?;
     app.alerts.announce();
     Ok(Json(shown))
 }

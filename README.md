@@ -27,7 +27,7 @@ It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The fir
 
 ### On the iPhone
 
-Open the address, then Share, then Add to Home Screen. Start it from the new icon: iOS only allows notifications for apps opened that way.
+Open the address, then Share, then Add to Home Screen. Start it from the new icon: iOS only allows notifications for apps opened that way. Then open Settings there and switch on "Notifications on this device".
 
 ## Development
 
@@ -52,6 +52,6 @@ Stocks and forex with made-up prices, at a fixed moment of the trading week (key
 WICKIT_NOW=2026-03-11T14:30:05Z WICKIT_AUTH=open cargo run -p wickit-server --example markets
 ```
 
-Other settings: `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_KEY_FILE`, `WICKIT_WEB`, `WICKIT_LOG`.
+Other settings: `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_KEY_FILE`, `WICKIT_WEB`, `WICKIT_LOG`, `WICKIT_PUSH_CONTACT`.
 
 Licences of bundled work: [LICENSES.md](LICENSES.md).

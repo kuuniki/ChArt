@@ -5,6 +5,7 @@ import { socket } from '../data/socket'
 import type { ProviderInfo } from '../lib/types'
 import { COLOR_SETS } from '../lib/workspace'
 import { account, prefs, saveState, setPrefs } from '../state/app'
+import { Notifications } from '../alerts/Notifications'
 import { settingsPart } from '../state/ui'
 import { Keys, useKeyForms } from './Keys'
 
@@ -40,11 +41,14 @@ export function SettingsBody() {
   const { forms, error: keysError, reload } = useKeyForms()
   const sources = useRef<HTMLElement>(null)
   const ready = forms !== null
+  const notifications = useRef<HTMLElement>(null)
+  const part = settingsPart.value
   useLayoutEffect(() => {
-    if (!ready || settingsPart.peek() !== 'sources') return
+    // The part before it has its full height only once the forms are there.
+    if (!part || (part === 'sources' && !ready)) return
     settingsPart.value = null
-    sources.current?.scrollIntoView()
-  }, [ready])
+    ;(part === 'sources' ? sources : notifications).current?.scrollIntoView()
+  }, [ready, part])
   const offset = -new Date().getTimezoneOffset()
   const hours = `UTC${offset < 0 ? '\u2212' : '+'}${Math.floor(Math.abs(offset) / 60)}${offset % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`
   return (
@@ -74,6 +78,10 @@ export function SettingsBody() {
           </button>
         </div>
         <p class="fine">Daily and weekly bars show the date of their market.</p>
+      </section>
+      <section class="group" ref={notifications}>
+        <h2>Alerts</h2>
+        <Notifications />
       </section>
       <section class="group" ref={sources}>
         <h2>Data sources</h2>

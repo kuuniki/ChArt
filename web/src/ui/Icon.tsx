@@ -15,14 +15,13 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 }
 
 /** Window controls have no emoji equivalent, so these few are plain strokes. */
-export function Glyph({ shape }: { shape: 'expand' | 'shrink' | 'chevron' | 'grip' | 'more' | 'rail' }) {
+export function Glyph({ shape }: { shape: 'expand' | 'shrink' | 'chevron' | 'grip' | 'more' }) {
   const paths = {
     expand: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10',
     shrink: 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5',
     chevron: 'M4 6.5 8 10.5l4-4',
     grip: 'M3 5.5h10M3 10.5h10',
     more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
-    rail: 'M2.5 3.5h11v9h-11zM6.5 3.5v9',
   }
   return (
     <svg class={`glyph glyph-${shape}`} viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

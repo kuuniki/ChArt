@@ -61,11 +61,15 @@ async fn fired(browser: &mut Browser) -> Value {
         .clone()
 }
 
-async fn add_device(server: &Server) -> String {
-    // The browser keys of the example in RFC 8291.
-    let subscription = json!({"endpoint": "https://web.push.apple.com/made-up", "keys": {
+/// What a browser hands over, with the keys of the example in RFC 8291.
+fn subscription(endpoint: &str) -> Value {
+    json!({"endpoint": endpoint, "keys": {
         "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
-        "auth": "BTBZMqHH6r4Tts7J_aSIgg"}});
+        "auth": "BTBZMqHH6r4Tts7J_aSIgg"}})
+}
+
+async fn add_device(server: &Server) -> String {
+    let subscription = subscription("https://web.push.apple.com/made-up");
     let body = json!({"name": "iPhone", "subscription": subscription});
     let (status, device) = server.call("POST", "/api/push/devices", Some(body)).await;
     assert_eq!(status, 200, "{device}");
@@ -305,5 +309,23 @@ async fn what_cannot_work_is_refused() {
     }
     assert_eq!(list(&server).await["alerts"], json!([]));
     assert_eq!(server.call("POST", "/api/alerts/a/on", None).await.0, 404);
+    server.shut_down().await;
+}
+
+#[tokio::test]
+async fn a_device_keeps_its_place_when_its_address_changes() {
+    let fake = Fake::coinbase().await;
+    let (config, _) = setup(&fake);
+    let server = Server::start(config).await;
+    let first = add_device(&server).await;
+    let moved = json!({"subscription": subscription("https://web.push.apple.com/moved"),
+        "old": "https://web.push.apple.com/made-up"});
+    let (status, second) = server.call("POST", "/api/push/devices", Some(moved)).await;
+    assert_eq!(status, 200, "{second}");
+    let devices = server.get("/api/push").await.1["devices"].clone();
+    assert_eq!(devices.as_array().unwrap().len(), 1, "{devices}");
+    assert_eq!(devices[0]["id"], second["id"]);
+    assert_ne!(devices[0]["id"], first.as_str());
+    assert_eq!(devices[0]["name"], "iPhone");
     server.shut_down().await;
 }

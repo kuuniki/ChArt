@@ -71,12 +71,16 @@ interface Device {
   list: string
   chart: Record<string, string>
   rail: boolean
+  /** What the left column shows. */
+  side: 'watchlist' | 'alerts'
+  /** Alerts make a sound in this window. */
+  sound: boolean
   /** The drawing tools are open. */
   draw: boolean
 }
 
 function readDevice(): Device {
-  const fallback: Device = { layout: '', list: '', chart: {}, rail: true, draw: !matchMedia('(max-width: 760px)').matches }
+  const fallback: Device = { layout: '', list: '', chart: {}, rail: true, side: 'watchlist', sound: true, draw: !matchMedia('(max-width: 760px)').matches }
   try {
     const saved = JSON.parse(localStorage.getItem('wickit.device') ?? '{}') as Partial<Device>
     return { ...fallback, ...saved, chart: { ...saved.chart } }
@@ -138,7 +142,13 @@ export function selectLayout(id: string): void {
 }
 
 export const toggleDraw = (): void => setDevice({ draw: !device.peek().draw })
-export const toggleRail = (): void => setDevice({ rail: !device.peek().rail })
+export const showSide = (side: Device['side']): void => setDevice({ rail: true, side })
+/** Shows this list in the left column, or closes the column when it is already there. */
+export const toggleSide = (side: Device['side']): void => {
+  const now = device.peek()
+  setDevice({ rail: !(now.rail && now.side === side), side })
+}
+export const toggleSound = (): void => setDevice({ sound: !device.peek().sound })
 export const selectList = (id: string): void => setDevice({ list: id })
 
 function editLayout(id: string, change: (l: Layout) => Layout): void {

@@ -22,8 +22,14 @@ const WEIGHTS: Weight[] = [1, 2, 3, 4]
 const SIZE_NAMES = { 1: 'Small', 2: 'Medium', 3: 'Large', 4: 'Extra large' }
 const LOOKS: LineLook[] = ['solid', 'dashed', 'dotted']
 
+/** The alert on a line. */
+export interface Bell {
+  set: boolean
+  open: () => void
+}
+
 /** Buttons for the selected drawing: over the chart on a computer, in the bottom row on a phone. */
-export function DrawStrip({ layer, d, float }: { layer: DrawingLayer; d: Drawing; float?: boolean }) {
+export function DrawStrip({ layer, d, float, bell }: { layer: DrawingLayer; d: Drawing; float?: boolean; bell?: Bell | null }) {
   const { color, width, line } = d.style
   const text = d.kind === 'text'
   const lineName = text ? `Size: ${SIZE_NAMES[width]}` : `Line: ${width} px, ${line}`
@@ -120,6 +126,18 @@ export function DrawStrip({ layer, d, float }: { layer: DrawingLayer; d: Drawing
           )}
         </div>
       </Pop>
+      {bell && (
+        <button
+          type="button"
+          class="draw-button pick"
+          title={bell.set ? 'Edit the alert on this line' : 'Alert when the price reaches this line'}
+          aria-label={bell.set ? 'Edit alert' : 'New alert'}
+          aria-pressed={bell.set}
+          onClick={bell.open}
+        >
+          <Icon name="bell" />
+        </button>
+      )}
       <button type="button" class="draw-button" title="Duplicate (Ctrl+D)" aria-label="Duplicate" onClick={() => layer.duplicate()}>
         <Line name="copy" />
       </button>
@@ -132,15 +150,17 @@ export function DrawStrip({ layer, d, float }: { layer: DrawingLayer; d: Drawing
       >
         <Icon name={d.locked ? 'locked' : 'unlocked'} />
       </button>
-      <button
-        type="button"
-        class="draw-button"
-        title="Hide. Bring it back from the drawings list"
-        aria-label="Hide"
-        onClick={() => layer.toggleHidden()}
-      >
-        <Icon name="eye" />
-      </button>
+      {(float || !bell) && (
+        <button
+          type="button"
+          class="draw-button"
+          title="Hide. Bring it back from the drawings list"
+          aria-label="Hide"
+          onClick={() => layer.toggleHidden()}
+        >
+          <Icon name="eye" />
+        </button>
+      )}
       <button
         type="button"
         class="draw-button"

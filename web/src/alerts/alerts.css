@@ -1,0 +1,197 @@
+/* Alerts */
+.list-title {
+  flex: 1;
+  padding: 0 8px;
+  font-size: var(--body);
+  font-weight: 600;
+}
+.phone .list-title {
+  font-size: var(--title);
+  font-weight: 700;
+}
+.alert-row {
+  display: flex;
+  align-items: center;
+}
+.alert-row[data-here='true'] {
+  background: var(--lifted);
+}
+@media (hover: hover) {
+  .alert-row:hover {
+    background: var(--lifted);
+  }
+}
+.alert-row .row,
+.alert-log .row {
+  flex: 1;
+  min-width: 0;
+  padding-block: 8px;
+}
+.alert-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.35;
+}
+.alert-text b i {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ash);
+}
+.alert-row[data-on='false'] .alert-text b {
+  color: var(--ash);
+}
+.alert-text .alert-wait {
+  display: flex;
+  gap: 5px;
+  color: var(--linen);
+}
+.alert-wait .icon {
+  margin-top: 1px;
+}
+.alert-switch {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: stretch;
+  min-height: var(--hit);
+  padding: 0 14px 0 8px;
+}
+.rail .alert-switch .switch {
+  width: 36px;
+  height: 20px;
+}
+.rail .alert-switch .switch::after {
+  width: 14px;
+  height: 14px;
+}
+.rail [aria-checked='true'] > .switch::after {
+  transform: translateX(16px);
+}
+.alert-log header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 0 4px 0 14px;
+}
+.phone .alert-log header {
+  padding: 0 6px 0 16px;
+}
+.alert-log h2 {
+  font-size: var(--body);
+  font-weight: 600;
+}
+.alert-log .alert-text {
+  flex: 1;
+}
+.alert-log b {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.alert-log time {
+  font-size: var(--small);
+  font-weight: 400;
+  color: var(--ash);
+  white-space: nowrap;
+}
+.alert-silent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% - 16px);
+  margin: 2px 8px 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--lifted);
+  line-height: 1.35;
+}
+.alert-silent span {
+  display: grid;
+}
+.alert-silent small {
+  color: var(--beeswax);
+}
+
+.alert-sheet h2 small {
+  margin-left: 4px;
+  font-size: var(--strong);
+  font-weight: 400;
+}
+.alert-when {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.alert-when h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.alert-when select,
+.alert-when input,
+.alert-message input {
+  width: 100%;
+  min-width: 0;
+  height: max(40px, var(--hit));
+  padding: 0 12px;
+  border: 1px solid #5c536a;
+  border-radius: 6px;
+  background: var(--smoke);
+  color: var(--linen);
+  font: inherit;
+  font-size: 16px;
+}
+.alert-when input[aria-invalid='true'] {
+  border-color: var(--rose);
+}
+/* Without lines to compare with, only the number is left, and it gets the whole row. */
+.alert-when select:nth-of-type(2):nth-last-of-type(1) ~ input,
+.alert-when select:last-child:nth-of-type(3) {
+  grid-column: 1 / -1;
+}
+.alert-sheet .fields {
+  gap: 8px;
+}
+.alert-message {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+}
+.alert-problem {
+  flex: 1;
+  padding: 0 8px;
+  color: var(--rose);
+}
+.alert-sheet .sheet-foot .button {
+  margin-left: 0;
+}
+.alert-test {
+  margin: 2px 0 8px;
+}
+.alert-help {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 8px;
+  max-width: 64ch;
+}
+.alert-help ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+}
+.alert-devices {
+  display: grid;
+}
+.alert-devices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+}
+.alert-devices span {
+  display: grid;
+  line-height: 1.3;
+}

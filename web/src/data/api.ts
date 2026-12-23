@@ -1,3 +1,4 @@
+import type { Alert, AlertView, Firing, PushDevice } from '../alerts/types'
 import type { Timeframe } from '../lib/timeframe'
 import type { CandlesResponse, Hours, KeyForm, KeyReport, MarketHours, ProviderInfo, Stored, SymbolInfo } from '../lib/types'
 
@@ -33,6 +34,12 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   throw new ApiError(res.status, typeof said === 'string' ? said : `The server answered with error ${res.status}.`, body)
 }
 
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
 export const api = {
   me: () => call<{ login: string; name: string }>('/api/me'),
   providers: () => call<ProviderInfo[]>('/api/providers'),
@@ -49,20 +56,22 @@ export const api = {
   },
   getState: (key: string) => call<Stored>(`/api/state/${encodeURIComponent(key)}`),
   putState: (key: string, rev: number, value: unknown, keepalive = false) =>
-    call<{ rev: number }>(`/api/state/${encodeURIComponent(key)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rev, value }),
-      keepalive,
-    }),
+    call<{ rev: number }>(`/api/state/${encodeURIComponent(key)}`, { ...json('PUT', { rev, value }), keepalive }),
   keys: () => call<KeyForm[]>('/api/keys'),
   /** Tries the keys first and saves them only when they work. */
   saveKeys: (provider: string, fields: Record<string, string>) =>
-    call<KeyReport>(`/api/keys/${provider}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields }),
-    }),
+    call<KeyReport>(`/api/keys/${provider}`, json('PUT', { fields })),
   testKeys: (provider: string) => call<KeyReport>(`/api/keys/${provider}/test`, { method: 'POST' }),
   removeKeys: (provider: string) => call<void>(`/api/keys/${provider}`, { method: 'DELETE' }),
+  alerts: () => call<{ alerts: AlertView[]; log: Firing[] }>('/api/alerts'),
+  saveAlert: (alert: Alert) => call<void>(`/api/alerts/${alert.id}`, json('PUT', alert)),
+  switchAlert: (id: string, on: boolean) => call<void>(`/api/alerts/${id}/${on ? 'on' : 'off'}`, { method: 'POST' }),
+  removeAlert: (id: string) => call<void>(`/api/alerts/${id}`, { method: 'DELETE' }),
+  clearFired: () => call<void>('/api/alerts/log', { method: 'DELETE' }),
+  push: () => call<{ publicKey: string; devices: PushDevice[] }>('/api/push'),
+  /** `old` is the address this device had before; its entry goes. */
+  addDevice: (name: string, subscription: PushSubscriptionJSON, old?: string) =>
+    call<PushDevice>('/api/push/devices', json('POST', { name, subscription, old })),
+  removeDevice: (id: string) => call<void>(`/api/push/devices/${id}`, { method: 'DELETE' }),
+  testDevice: (id: string) => call<void>(`/api/push/devices/${id}/test`, { method: 'POST' }),
 }

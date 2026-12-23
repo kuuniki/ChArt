@@ -1,7 +1,7 @@
 import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { countsTicks, feedId, hoursOf, infoOf, noticeOf, pool, providerName, providerOf, providers, quoteOf, refreshHours, sessionsOf } from '../data/market'
+import { countsTicks, feedId, hoursOf, infoOf, noticeOf, plainId, pool, providerName, providerOf, providers, quoteOf, refreshHours, sessionsOf } from '../data/market'
 import type { Series } from '../data/series'
 import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, symbolParts } from '../lib/format'
 import { everySecond } from '../lib/frame'
@@ -20,13 +20,15 @@ import {
 } from '../state/app'
 import { indicators, loadIndicators } from '../indicators/engine'
 import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
-import { activeLayer, addLayer, drawingsOf, magnet, tool } from '../state/drawings'
-import { isPhone, openMenu, openSearch, openSettings, overlay, showToast } from '../state/ui'
+import { activeLayer, addAim, addLayer, drawingsOf, magnet, tool } from '../state/drawings'
+import { isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, showToast } from '../state/ui'
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
-import { DrawStrip } from '../draw/ui/DrawStrip'
+import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
+import { alerts, moveAlert } from '../state/alerts'
 import { GridThumb } from '../ui/GridPicker'
 import { Glyph, Icon } from '../ui/Icon'
-import type { DrawingLayer } from '../draw/index'
+import { canAlert } from '../alerts/draft'
+import type { Drawing, DrawingLayer } from '../draw/index'
 import { CANDLES } from './colors'
 import { ChartController, type Look, type Reading } from './controller'
 
@@ -73,6 +75,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
       say: (text, undo) => showToast(text, undo && { label: 'Undo', run: undo }),
     })
     const forget = addLayer(id, c.drawings)
+    const forgetAim = addAim(id, () => c.aimed)
     c.onReading = (r) => {
       showReading(r, legend.current, price.current)
       newest.value = r.last?.[4] ?? null
@@ -82,6 +85,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     setCtl(c)
     return () => {
       forget()
+      forgetAim()
       c.destroy()
     }
   }, [])
@@ -98,6 +102,20 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
   useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume, market])
+
+  const waiting = useComputed(() =>
+    alerts.value.flatMap(({ id, symbol: of, status, condition: { left, right } }) =>
+      status === 'active' && plainId(of) === symbol && left.type === 'price' && right.type === 'level' ? [{ id, price: right.value }] : [],
+    ),
+  )
+  useEffect(() => {
+    if (!ctl) return
+    ctl.alerts.onMove = (alert, price) => void moveAlert(alert, price)
+    ctl.alerts.onOpen = (alert) => {
+      overlay.value = { kind: 'alert', id: alert }
+    }
+    return waiting.subscribe((levels) => ctl.alerts.set(levels))
+  }, [ctl, symbol])
 
   const some = config.indicators.length > 0
   useEffect(() => {
@@ -190,6 +208,21 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <span>Indicators</span>
           </button>
         )}
+        {!phone && (
+          <button
+            type="button"
+            class="pane-button"
+            title="New alert (Alt+A)"
+            aria-label="New alert"
+            onClick={() => {
+              selectChart(id)
+              overlay.value = { kind: 'alert', id: null }
+            }}
+          >
+            <Icon name="bell" size={18} />
+            <span>Alert</span>
+          </button>
+        )}
         <span ref={count} class="countdown" />
         {phone ? (
           <Pager />
@@ -213,7 +246,16 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         <i ref={wick} />
       </div>
       <div class="plot">
-        <div ref={host} class="canvas" />
+        <div
+          ref={host}
+          class="canvas"
+          onContextMenu={(e) => {
+            const price = phone ? null : (ctl?.priceAt(e.clientX, e.clientY) ?? null)
+            if (!ctl || price === null) return
+            e.preventDefault()
+            chartMenu(e, ctl, price)
+          }}
+        />
         <div ref={legend} class="legend">
           <span>
             O <b />
@@ -251,12 +293,33 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   )
 }
 
+/** A line can carry an alert. Read it while rendering, so that the bell follows the list. */
+function bellFor(d: Drawing): Bell | null {
+  if (!canAlert(d)) return null
+  const known = alerts.value.find((a) => a.condition.right.type === 'drawing' && a.condition.right.id === d.id)
+  return {
+    set: known?.status === 'active',
+    open: () => {
+      overlay.value = known ? { kind: 'alert', id: known.id } : { kind: 'alert', id: null, line: d.id }
+    },
+  }
+}
+
 /** Over the chart: the next step of a tool, or the buttons of the selected drawing. */
 function Editing({ layer }: { layer: DrawingLayer }) {
   const kind = layer.tool.value
   const d = layer.selected.value
   if (kind) return activeLayer.value === layer ? <ToolHint layer={layer} kind={kind} float /> : null
-  return d && <DrawStrip layer={layer} d={d} float />
+  return d && <DrawStrip layer={layer} d={d} float bell={bellFor(d)} />
+}
+
+/** Right click: what can start at this price. */
+function chartMenu(e: MouseEvent, ctl: ChartController, price: number): void {
+  const text = ctl.priceText(price)
+  openMenu(pointAnchor(e.clientX, e.clientY), 'Chart', [
+    { label: `Alert at ${text}`, hint: 'Alt+A', run: () => (overlay.value = { kind: 'alert', id: null, price }) },
+    { label: `Horizontal line at ${text}`, run: () => ctl.drawings.addLevel(price) },
+  ])
 }
 
 /** The phone's first row changes with what the finger is doing, so nothing covers the chart. */
@@ -266,7 +329,7 @@ function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }
   const kind = layer.tool.value
   const d = layer.selected.value
   if (kind) return <ToolHint layer={layer} kind={kind} />
-  if (d) return <DrawStrip layer={layer} d={d} />
+  if (d) return <DrawStrip layer={layer} d={d} bell={bellFor(d)} />
   if (drawing.value) return <DrawRow layer={layer} close={() => (drawing.value = false)} />
   return (
     <>
@@ -285,9 +348,29 @@ function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }
         <Icon name="pencil" />
         <span>Draw</span>
       </button>
+      <button
+        type="button"
+        class="tool"
+        aria-label="New alert"
+        onClick={() => {
+          overlay.value = { kind: 'alert', id: null }
+        }}
+      >
+        <Icon name="bell" />
+        <span>Alert</span>
+      </button>
       <span class="spacer" />
       <ScaleButtons ctl={ctl} config={config} />
     </>
+  )
+}
+
+/** Dragging the price scale switches this off, and that is the only moment to offer it. */
+function AutoButton({ ctl }: { ctl: ChartController }) {
+  return (
+    <button type="button" class="tool" title="Fit prices to the screen automatically" onClick={() => ctl.setAutoScale(true)}>
+      Auto
+    </button>
   )
 }
 
@@ -444,15 +527,17 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       >
         Log
       </button>
-      <button
-        type="button"
-        class="tool"
-        aria-pressed={ctl.autoScale.value}
-        title="Fit prices to the screen automatically"
-        onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
-      >
-        Auto
-      </button>
+      {!isPhone.value && (
+        <button
+          type="button"
+          class="tool"
+          aria-pressed={ctl.autoScale.value}
+          title="Fit prices to the screen automatically"
+          onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
+        >
+          Auto
+        </button>
+      )}
     </>
   )
 }
@@ -550,7 +635,7 @@ function Overlays({
             Latest
           </button>
         )}
-        {!phone && <ScaleButtons ctl={ctl} config={config} />}
+        {phone ? !ctl.autoScale.value && <AutoButton ctl={ctl} /> : <ScaleButtons ctl={ctl} config={config} />}
       </div>
     </>
   )

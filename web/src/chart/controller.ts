@@ -30,6 +30,7 @@ import { cancelFrame, onFrame } from '../lib/frame'
 import { isDaily, tfSeconds } from '../lib/timeframe'
 import type { BarTuple, Hours } from '../lib/types'
 import { withAlpha, type CandleColors } from './colors'
+import { AlertLines } from './alert-lines'
 import { joinCrosshair, shareCrosshair, type CrosshairPoint } from './crosshair'
 import { ZonedTimeScale } from './timescale'
 
@@ -70,6 +71,7 @@ export class ChartController {
   onSplit: (split: Record<string, number>) => void = () => {}
   readonly layer: IndicatorLayer
   readonly drawings: DrawingLayer
+  readonly alerts: AlertLines
 
   private readonly host: HTMLElement
   private readonly scale = new ZonedTimeScale()
@@ -79,6 +81,7 @@ export class ChartController {
   private readonly undo: (() => void)[] = []
   private look: Look
   private series: Series | null = null
+  private pointer: { x: number; y: number } | null = null
   private stopSeries: () => void = () => {}
   private tick: number | null = null
   private usedTick = 0
@@ -138,6 +141,8 @@ export class ChartController {
     })
     this.volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } })
     this.layer = new IndicatorLayer(this.chart, this.candles, host)
+    // Before the drawings: where both are under the mouse, the alert is on top.
+    this.alerts = new AlertLines(host, this.candles, () => drawing.tool.peek() !== null)
     this.drawings = new DrawingLayer({
       ...drawing,
       chart: this.chart,
@@ -178,7 +183,17 @@ export class ChartController {
       host.addEventListener(type, readScale, { passive: true })
       this.undo.push(() => host.removeEventListener(type, readScale))
     }
+    const track = (e: PointerEvent) => {
+      this.pointer = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null
+    }
+    const forget = () => {
+      this.pointer = null
+    }
+    host.addEventListener('pointermove', track, { passive: true })
+    host.addEventListener('pointerleave', forget)
     this.undo.push(
+      () => host.removeEventListener('pointermove', track),
+      () => host.removeEventListener('pointerleave', forget),
       () => watchSize.disconnect(),
       () => watchView.disconnect(),
       joinCrosshair(this),
@@ -281,6 +296,25 @@ export class ChartController {
     onFrame(this.drawPeer)
   }
 
+  /** The price under a point of the page, or null outside the candles. */
+  priceAt(x: number, y: number): number | null {
+    const row = this.candles.getPane().getHTMLElement()
+    const box = (row?.children[1] ?? this.host).getBoundingClientRect()
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null
+    const price = this.candles.coordinateToPrice(y - box.top)
+    const tick = this.usedTick || 0.01
+    return price === null ? null : Number((Math.round(price / tick) * tick).toPrecision(12))
+  }
+
+  priceText(price: number): string {
+    return formatPrice(price, this.usedTick || 0.01)
+  }
+
+  /** The price under the mouse, if it is over the candles. */
+  get aimed(): number | null {
+    return this.pointer && this.priceAt(this.pointer.x, this.pointer.y)
+  }
+
   readSoon(): void {
     onFrame(this.readFrame)
   }
@@ -294,6 +328,7 @@ export class ChartController {
     cancelFrame(this.readSplit)
     this.stopSeries()
     this.drawings.destroy()
+    this.alerts.destroy()
     this.layer.destroy()
     for (const fn of this.undo) fn()
     this.chart.remove()

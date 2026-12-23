@@ -82,6 +82,15 @@ export function formatStamp(t: number, zone: Zone, daily: boolean): string {
   return daily ? day : `${day}  ${hm(d)}`
 }
 
+/** As short as it can be: the time today, the date without the year this year. */
+export function formatWhen(t: number, zone: Zone, now = Date.now() / 1000): string {
+  const [d, today] = [wallClock(t, zone), wallClock(now, zone)]
+  const year = d.getUTCFullYear() === today.getUTCFullYear()
+  const date = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+  if (year && date === `${today.getUTCDate()} ${MONTHS[today.getUTCMonth()]}`) return hm(d)
+  return year ? `${date} ${hm(d)}` : `${date} ${d.getUTCFullYear()}`
+}
+
 /** `kind` follows Lightweight Charts' TickMarkType: 0 year, 1 month, 2 day, 3 and 4 time. */
 export function formatAxisMark(t: number, kind: number, zone: Zone, daily: boolean): string {
   const d = wallClock(t, daily ? 'utc' : zone)

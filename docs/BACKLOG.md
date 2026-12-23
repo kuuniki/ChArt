@@ -14,6 +14,8 @@
 | Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
 | Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
 | Drawings | Belong to the symbol, not to the chart or layout, and sync between devices. "Ext" and regular hours share them |
+| Alerts | Checked on the NAS with every trade, so they work with all devices off. Sent as encrypted Web Push, no app or account of a third party |
+| Public GitHub Pages version | Left out: crypto only, no alerts or sync, and the page would be public |
 | Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
 
 ## Data and licence limits
@@ -26,11 +28,15 @@
 
 * Stocks and forex need the owner's Alpaca paper key and OANDA practice key, entered in Settings.
 * Own indicators need the owner's TradingView links or code.
+* Alerts could get an end date and a pause between two notifications. The engine already knows both, the sheet does not show them.
+* Drawings and alert lines work on the price only, not on the panes of indicators.
 
 ## Not checked yet
 
 * A run on the real VM and NAS. The deploy script was tested against a stand-in: first install, update, broken update, taken port, taken address, removal.
 * Alpaca and OANDA with real keys. Both were built from their documentation and tested against stand-ins that answer the same way.
+* A notification on a real iPhone. Sending was tested against a stand-in and the examples in the standards. If Apple answers
+  `BadJwtToken`, it does not like the made-up contact address: set `WICKIT_PUSH_CONTACT` to `mailto:` and a real one.
 * Safari and the installed iPhone app. Only Chromium is available where this was built.
 * Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead,
   and indicator values with TA-Lib and two rewrites of the documented formulas on 3,000 live bars at 15m, 1h, 4h and 1D.

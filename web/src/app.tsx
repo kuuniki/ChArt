@@ -17,12 +17,13 @@ import {
   start,
   toggleDraw,
   toggleLink,
-  toggleRail,
+  toggleSide,
   trackQuotes,
 } from './state/app'
 import { IndicatorPicker } from './indicators/Picker'
 import { IndicatorSettings } from './indicators/SettingsSheet'
-import { activeLayer } from './state/drawings'
+import { startAlerts } from './state/alerts'
+import { activeLayer, aimedPrice } from './state/drawings'
 import { covered, gridAnchor, hideToast, isPhone, openSearch, openSettings, overlay, screen, toast, type Screen } from './state/ui'
 import { DrawBar } from './draw/ui/DrawBar'
 import { Ask } from './ui/Ask'
@@ -35,8 +36,12 @@ import { Modal } from './ui/Modal'
 import { Search } from './ui/Search'
 import { SettingsBody } from './ui/Settings'
 import { Watchlist } from './ui/Watchlist'
+import { AlertList } from './alerts/AlertList'
+import { AlertSheet } from './alerts/AlertSheet'
 
-const listVisible = computed(() => (isPhone.value ? screen.value === 'watchlist' : device.value.rail))
+const listVisible = computed(() =>
+  isPhone.value ? screen.value === 'watchlist' : device.value.rail && device.value.side === 'watchlist',
+)
 
 effect(() => {
   const c = CANDLES[prefs.value.colors]
@@ -47,6 +52,12 @@ effect(() => {
 function onKey(e: KeyboardEvent): void {
   if (covered.peek() || e.defaultPrevented) return
   if (activeLayer.peek()?.key(e)) return e.preventDefault()
+  if (e.altKey && e.code === 'KeyA' && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) {
+    e.preventDefault()
+    const price = aimedPrice()
+    overlay.value = { kind: 'alert', id: null, ...(price === null ? {} : { price }) }
+    return
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
   // The browser closes an open panel on Escape, and nothing behind it.
@@ -73,6 +84,10 @@ export function App() {
   }, [])
 
   const b = boot.value
+  const ready = b.phase === 'ready'
+  useEffect(() => {
+    if (ready) startAlerts()
+  }, [ready])
   if (b.phase === 'loading') {
     return (
       <div class="splash" aria-label="Loading Wickit">
@@ -112,6 +127,9 @@ function Overlays() {
       {o?.kind === 'ask' && <Ask ask={o} />}
       {o?.kind === 'indicators' && <IndicatorPicker />}
       {o?.kind === 'indicator' && <IndicatorSettings key={o.id} chart={o.chart} id={o.id} back={o.back} />}
+      {o?.kind === 'alert' && (
+        <AlertSheet key={o.id ?? 'new'} id={o.id} {...(o.id === null ? { price: o.price, line: o.line } : {})} />
+      )}
       {o?.kind === 'settings' && (
         <Modal class="sheet settings-sheet" label="Settings" close={close}>
           <header class="sheet-head">
@@ -179,12 +197,22 @@ function Desktop() {
         <button
           type="button"
           class="square"
-          aria-pressed={device.value.rail}
-          title={device.value.rail ? 'Hide the watchlist' : 'Show the watchlist'}
+          aria-pressed={device.value.rail && device.value.side === 'watchlist'}
+          title={device.value.rail && device.value.side === 'watchlist' ? 'Hide the watchlist' : 'Show the watchlist'}
           aria-label="Watchlist"
-          onClick={toggleRail}
+          onClick={() => toggleSide('watchlist')}
         >
-          <Glyph shape="rail" />
+          <Icon name="star" />
+        </button>
+        <button
+          type="button"
+          class="square"
+          aria-pressed={device.value.rail && device.value.side === 'alerts'}
+          title={device.value.rail && device.value.side === 'alerts' ? 'Hide the alerts' : 'Show the alerts'}
+          aria-label="Alerts"
+          onClick={() => toggleSide('alerts')}
+        >
+          <Icon name="bell" />
         </button>
         <span class="brand">
           <Mark size={22} />
@@ -256,8 +284,8 @@ function Desktop() {
         </button>
       </header>
       {device.value.rail && (
-        <aside class="rail" aria-label="Watchlist">
-          <Watchlist />
+        <aside class="rail" aria-label={device.value.side === 'alerts' ? 'Alerts' : 'Watchlist'}>
+          {device.value.side === 'alerts' ? <AlertList /> : <Watchlist />}
         </aside>
       )}
       {device.value.draw && activeLayer.value && <DrawBar layer={activeLayer.value} />}
@@ -269,6 +297,7 @@ function Desktop() {
 const NAV: { id: Screen; name: string; icon: IconName }[] = [
   { id: 'chart', name: 'Chart', icon: 'chart-increasing' },
   { id: 'watchlist', name: 'Watchlist', icon: 'star' },
+  { id: 'alerts', name: 'Alerts', icon: 'bell' },
   { id: 'layouts', name: 'Layouts', icon: 'bookmark-tabs' },
   { id: 'settings', name: 'Settings', icon: 'gear' },
 ]
@@ -285,6 +314,7 @@ function Phone() {
         <ChartPane key={`${layout.value.id}/${chart.id}`} config={chart} slot={0} hidden={false} />
       </div>
       {at === 'watchlist' && <Watchlist />}
+      {at === 'alerts' && <AlertList />}
       {at === 'layouts' && <LayoutsScreen />}
       {at === 'settings' && (
         <div class="page">

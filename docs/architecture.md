@@ -93,8 +93,10 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 * `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind}]`, best match first (exact base, then major quotes USD/USDT/EUR)
 * `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
-* `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`.
-  Keys: `workspace`, `watchlist`, `prefs`. Max 256 KB each.
+* `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.
+* `GET /api/alerts` → `{alerts, fired}`; `PUT|DELETE /api/alerts/{id}`, `POST /api/alerts/{id}/on|off`, `DELETE /api/alerts/log`. At most 200 alerts, and the last 200 times one went off
+* `GET /api/push` → `{publicKey, devices}`; `POST /api/push/devices` `{name?, subscription, old?}` signs this browser up (`old`: the address it had before),
+  `DELETE /api/push/devices/{id}`, `POST …/{id}/test` sends one notification and answers with what the push service said
 * Errors: `{error: "plain sentence"}` with a fitting status.
 * `GET /healthz` → `ok`, no auth.
 
@@ -102,7 +104,8 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 
 Client: `{op:"sub",symbol,tf}`, `{op:"unsub",symbol,tf}`, `{op:"quotes",symbols:[…]}` (replaces the set, ≤ 200), `{op:"ping"}`. ≤ 64 series per client.
 Server: `{type:"bar",symbol,tf,bar:[t,o,h,l,c,v],closed:boolean,partial?}`, `{type:"quote",symbol,last,open24h}`,
-`{type:"status",provider,state,message?}`, `{type:"notice",symbol,message?}` (a limit that touches one symbol), `{type:"resync",symbol,tf}` (client refetches the recent bars), `{type:"state",key,rev}` (another device saved), `{type:"error",message}`, `{type:"pong"}`.
+`{type:"status",provider,state,message?}`, `{type:"notice",symbol,message?}` (a limit that touches one symbol), `{type:"resync",symbol,tf}` (client refetches the recent bars), `{type:"state",key,rev}` (another device saved),
+`{type:"alerts"}` (the list changed, fetch it again), `{type:"fired",firing}` (one went off), `{type:"error",message}`, `{type:"pong"}`.
 After reconnecting the client resubscribes and refetches recent bars.
 
 ## Access
@@ -148,6 +151,28 @@ Charts of the same symbol share the store, so a line drawn on one appears on the
   version does not know is kept and saved back, never dropped. At most 500 drawings and 240 KB per symbol.
 * The picked tool and the magnet are shared by all charts: the next press on any chart draws there.
 * On a touch screen the aiming point sits above the finger; a second finger cancels the gesture so the chart can be pinched.
+
+## Alerts
+
+`crates/alerts` decides when an alert goes off and builds the notification. It knows nothing of the network, the clock or the
+database, so the tests feed it bars and read the answers. `crates/server/src/alerts` gives it bars, saves and sends.
+
+* An alert is a condition on one symbol and timeframe: a line crosses, or is above or below, another line. A line is the price,
+  a fixed level, an output of an indicator, or a drawing. It is checked on every trade or only at the close of a bar, and goes off once or once per bar.
+* Indicators run in the same Rust code as on the chart, with the same settings, over 1,500 bars or more of history.
+* An alert on a drawing follows it: `draw:<symbol id>` is read again on every save. If the drawing goes, the alert says so and waits.
+* The server follows the series of every active alert itself, with no browser open. After a restart or a gap in the feed it loads
+  the missed bars first and then checks them, so a crossing during a restart is late, not lost. Without data the alert shows why.
+* What an alert has seen is saved every minute and on shutdown, so a restart never repeats a notification.
+* A message can hold TradingView's placeholders (`{{ticker}}`, `{{interval}}`, `{{close}}`, `{{volume}}`, `{{time}}`, `{{plot_0}}` …) and
+  `{{price}}`, `{{value}}`, `{{level}}`, `{{condition}}`. The list is in `crates/alerts/src/template.rs`.
+* Notifications are Web Push: encrypted for one device (RFC 8291), signed with a key made on the first run and kept in the vault
+  (RFC 8292). Apple, Google or Mozilla carry them and can see that something was sent, not what. The body is Declarative Web Push JSON:
+  iOS shows it without running our code, other browsers show it from `web/public/sw.js`.
+* Only the push services of Apple, Google, Mozilla and Microsoft are accepted as an address, so nobody can make the server call something else.
+  A device whose address is gone is removed; any other failure is shown at the device in Settings and tried again for up to a day.
+* `WICKIT_PUSH_CONTACT` replaces the contact address that push services get. The default is a made-up one, because it is nobody's business.
+* On the chart (`web/src/chart/alert-lines.ts`) a price alert is a dashed line with a bell: drag it to move it, press it to open it.
 
 ## Interface
 

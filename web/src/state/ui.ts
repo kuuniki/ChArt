@@ -13,7 +13,7 @@ shortQuery.addEventListener('change', (e) => {
   shortScreen.value = e.matches
 })
 
-export type Screen = 'chart' | 'watchlist' | 'layouts' | 'settings'
+export type Screen = 'chart' | 'watchlist' | 'alerts' | 'layouts' | 'settings'
 export const screen = signal<Screen>('chart')
 
 export interface MenuItem {
@@ -33,17 +33,20 @@ export type Overlay =
   | { kind: 'indicators' }
   /** `back` returns to the list the person came from. */
   | { kind: 'indicator'; chart: string; id: string; back: boolean }
+  /** An alert to edit, or a new one that starts with these. */
+  | { kind: 'alert'; id: string } | { kind: 'alert'; id: null; price?: number; line?: string }
   | { kind: 'ask'; title: string; label: string; value: string; action: string; done: (text: string) => void }
 
 export const overlay = signal<Overlay | null>(null)
-export const menu = signal<{ anchor: HTMLElement; items: MenuItem[]; label: string } | null>(null)
+export const menu = signal<{ anchor: Anchor; items: MenuItem[]; label: string } | null>(null)
 export const gridAnchor = signal<HTMLElement | null>(null)
 export const covered = computed(() => overlay.value !== null || menu.value !== null || gridAnchor.value !== null)
 
 /** The part of Settings to scroll to when it opens. */
-export const settingsPart = signal<'sources' | null>(null)
+export type SettingsPart = 'sources' | 'notifications'
+export const settingsPart = signal<SettingsPart | null>(null)
 
-export function openSettings(part: 'sources' | null = null): void {
+export function openSettings(part: SettingsPart | null = null): void {
   settingsPart.value = part
   if (isPhone.peek()) {
     overlay.value = null
@@ -59,7 +62,11 @@ export function askName(title: string, action: string, value: string, done: (tex
   overlay.value = { kind: 'ask', title, label: 'Name', value, action, done }
 }
 
-export function openMenu(anchor: HTMLElement, label: string, items: MenuItem[]): void {
+/** The place that a menu opens at: an element or a point. */
+export type Anchor = Pick<Element, 'getBoundingClientRect'>
+export const pointAnchor = (x: number, y: number): Anchor => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) })
+
+export function openMenu(anchor: Anchor, label: string, items: MenuItem[]): void {
   menu.value = { anchor, items, label }
 }
 

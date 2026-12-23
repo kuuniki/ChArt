@@ -272,6 +272,15 @@ export class DrawingLayer {
     if (!d.hidden && this.selectedId.peek() === d.id) this.selectedId.value = null
   }
 
+  /** A horizontal line at a price, without the tool. */
+  addLevel(price: number): void {
+    const bars = this.o.bars()
+    const last = bars[bars.length - 1]
+    if (!last) return
+    const d = this.make('hline', [{ time: last[0], price }])
+    if (this.report(this.store.peek()?.add(d))) this.select(d.id)
+  }
+
   duplicate(): void {
     const d = this.selected.peek()
     const store = this.store.peek()
