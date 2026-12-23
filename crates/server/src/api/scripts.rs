@@ -68,12 +68,13 @@ async fn read(State(app): State<App>, Path(id): Path<String>) -> Result<Json<Val
     })))
 }
 
-/// One of `link`, `part` and `source`.
+/// One of `link`, `name`, `part` and `source`.
 #[derive(Deserialize)]
 #[serde(default)]
 #[derive(Default)]
 struct New {
     link: String,
+    name: String,
     part: String,
     author: String,
     source: String,
@@ -98,6 +99,8 @@ async fn add(
             author: new.author.chars().take(100).collect(),
             link: new.link.chars().take(300).collect(),
         }
+    } else if new.link.is_empty() && !new.name.trim().is_empty() {
+        Wanted::Name(new.name.trim().chars().take(100).collect())
     } else {
         Wanted::Link(new.link)
     };

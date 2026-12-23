@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCode, linksIn } from '../src/lib/links'
+import { isCode, linksIn, wantedIn } from '../src/lib/links'
 
 const A = 'https://www.tradingview.com/script/AbCd1234-Some-Name/'
 const B = 'https://de.tradingview.com/script/EfGh5678'
@@ -18,6 +18,14 @@ describe('links in a pasted text', () => {
     for (const text of ['', 'supertrend', 'https://example.com/script/AbCd1234', 'https://www.tradingview.com/chart/', 'https://nottradingview.com/script/AbCd1234'])
       expect(linksIn(text)).toEqual([])
   })
+})
+
+it('takes the other lines of a list as names', () => {
+  expect(wantedIn(`${A}\nBBTrend\n${B}\n\nAuto fib retracement\n`)).toEqual([{ link: A }, { link: B }, { name: 'BBTrend' }, { name: 'Auto fib retracement' }])
+  expect(wantedIn('BBTrend\r\nSupertrend')).toEqual([{ name: 'BBTrend' }, { name: 'Supertrend' }])
+  // One name is a search, and words around one link are only words.
+  expect(wantedIn('BBTrend')).toEqual([])
+  expect(wantedIn(`Look at this one:\n${A}`)).toEqual([{ link: A }])
 })
 
 it('knows code from a name', () => {

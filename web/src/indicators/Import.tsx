@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../data/api'
-import { isCode, linksIn } from '../lib/links'
+import { isCode, linksIn, wantedIn } from '../lib/links'
 import { activeChart } from '../state/app'
 import { bringIn, codeDrafts, fetching, forgetJobs, jobs, showScript, type Job } from '../state/scripts'
 import { isPhone, openSettings, overlay, showToast } from '../state/ui'
@@ -20,7 +20,7 @@ export function ImportSheet({ text }: { text: string }) {
   const [attempt, setAttempt] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const words = query.trim()
-  const linked = jobs.value.filter((j) => 'link' in j.wanted && !('part' in j.wanted))
+  const linked = jobs.value.filter((j) => !('part' in j.wanted))
   const on = fetching.value
   const close = () => {
     overlay.value = null
@@ -58,18 +58,18 @@ export function ImportSheet({ text }: { text: string }) {
 
   /** True when the text held links or code, which start at once. */
   const take = (given: string): boolean => {
-    const links = linksIn(given)
-    if (links.length) {
-      setQuery('')
-      void bringIn(
-        links.map((link) => ({ key: link, wanted: { link } })),
-        links.length === 1 ? 'close' : 'no',
-      )
+    if (isCode(given)) {
+      codeDrafts.set('', given)
+      writeCode()
       return true
     }
-    if (!isCode(given)) return false
-    codeDrafts.set('', given)
-    writeCode()
+    const list = wantedIn(given)
+    if (!list.length) return false
+    setQuery('')
+    void bringIn(
+      list.map((wanted) => ({ key: 'link' in wanted ? wanted.link : wanted.name, wanted })),
+      list.length === 1 ? 'close' : 'no',
+    )
     return true
   }
   const paste = async () => {
@@ -198,7 +198,7 @@ function Brought({ job }: { job: Job }) {
   return (
     <li class="add-row two still">
       <span>
-        <b>{short('link' in job.wanted ? job.wanted.link : job.key)}</b>
+        <b>{short(job.key)}</b>
         <small class={state === 'failed' ? 'bad' : ''}>{state === 'failed' ? why : state === 'busy' ? 'Getting it from TradingView' : 'Waiting'}</small>
       </span>
       {state === 'failed' && job.passing && (

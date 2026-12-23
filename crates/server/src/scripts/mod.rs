@@ -48,6 +48,8 @@ impl From<rusqlite::Error> for Refusal {
 /// What to bring in.
 pub enum Wanted {
     Link(String),
+    /// Exactly this name.
+    Name(String),
     /// From a list of search results.
     Part {
         part: String,
@@ -153,6 +155,18 @@ impl Scripts {
                 })?;
                 let found = self.site.by_link(code).await?;
                 (id_of(&found.part), found)
+            }
+            Wanted::Name(name) => {
+                self.may_fetch().await?;
+                let same = |f: &Found| f.open && f.name.to_lowercase() == name.to_lowercase();
+                let all = self.site.find(&name).await?;
+                let hit = all.into_iter().find(same).ok_or_else(|| {
+                    Refusal::Missing(format!(
+                        "TradingView has no open indicator with exactly this name: {name}."
+                    ))
+                })?;
+                let found = self.site.by_part(&hit.part, hit.author, hit.link).await?;
+                (id_of(&hit.part), found)
             }
             Wanted::Part { part, author, link } => {
                 self.may_fetch().await?;

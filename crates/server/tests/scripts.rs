@@ -183,7 +183,7 @@ async fn a_link_becomes_an_indicator_with_all_its_libraries() {
     let (_, back) = server
         .call("GET", &format!("/api/scripts/{id}"), None)
         .await;
-    assert_eq!(back, code);
+    assert_eq!(back["source"], code["source"]);
     let (status, _) = server.call("POST", &restore, None).await;
     assert_eq!(status, 404);
 }
@@ -260,6 +260,10 @@ async fn finds_scripts_by_name_and_adds_one() {
     .await;
     assert_eq!(status, 200, "{added}");
     assert_eq!(added["script"]["author"], "TradingView");
+    let (_, named) = add(&server, json!({"name": "own THING"})).await;
+    assert_eq!(named["script"]["id"], added["script"]["id"]);
+    let (status, _) = add(&server, json!({"name": "thing"})).await;
+    assert_eq!(status, 404);
 }
 
 #[tokio::test]

@@ -215,6 +215,6 @@ export interface FoundScript {
 }
 
 /** What to bring in: from an address, from a list of results, or as pasted code. */
-export type Wanted = { link: string } | { part: string; author: string; link: string } | { source: string; id?: string }
+export type Wanted = { link: string } | { name: string } | { part: string; author: string; link: string } | { source: string; id?: string }
 
 export type Learned = { meta: Meta; notes: string[] } | { line: number; problem: string }

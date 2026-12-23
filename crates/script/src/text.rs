@@ -67,7 +67,9 @@ fn pattern(x: f64, p: &str) -> String {
         .map_or((s.clone(), String::new()), |(a, b)| {
             (a.into(), format!(".{b}"))
         });
-    let digits = whole.chars().filter(|c| *c == '0').count();
+    // `#.##` writes 0.5 and `#.00` writes .50, as Java's formatter does.
+    let zeros = whole.chars().filter(|c| *c == '0').count();
+    let digits = zeros.max(usize::from(least == 0 && !whole.is_empty()));
     while a.len() < digits {
         a.insert(0, '0');
     }
@@ -327,7 +329,9 @@ mod tests {
     fn numbers_become_text() {
         for (x, p, want) in [
             (1234.567, "#.##", "1234.57"),
-            (0.5, "#.##", ".5"),
+            (0.5, "#.##", "0.5"),
+            (-0.05, "#.##", "-0.05"),
+            (0.5, "#.00", ".50"),
             (0.5, "0.00", "0.50"),
             (12.0, "#.##", "12"),
             (1_234_567.891, "#,###.0", "1,234,567.9"),
