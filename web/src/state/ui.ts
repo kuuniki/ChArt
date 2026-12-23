@@ -30,6 +30,8 @@ export interface MenuItem {
 export type Overlay =
   | { kind: 'search'; mode: 'chart' | 'list'; text: string }
   | { kind: 'settings' }
+  /** Passkeys, signed-in devices and people. `back` returns to Settings. */
+  | { kind: 'account'; back: boolean }
   | { kind: 'indicators' }
   /** `back` returns to the list the person came from. */
   | { kind: 'indicator'; chart: string; id: string; back: boolean }

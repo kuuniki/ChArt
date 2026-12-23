@@ -1,6 +1,6 @@
 # Wickit: rules for agents
 
-Private, self-hosted charting for one person: crypto, US stocks, forex. Rust server, Rust indicators (WASM in the browser,
+Private, self-hosted charting for one owner and the people they invite: crypto, US stocks, forex. Rust server, Rust indicators (WASM in the browser,
 native for alerts), an engine for Pine scripts, TypeScript app on Lightweight Charts. It runs on a Synology NAS behind Tailscale.
 
 Read [docs/architecture.md](docs/architecture.md) before changing how parts talk to each other, and [docs/BACKLOG.md](docs/BACKLOG.md)

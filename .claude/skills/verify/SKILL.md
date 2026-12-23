@@ -12,6 +12,8 @@ description: Check a visible change to Wickit in the real app at phone, laptop a
 4. Take the pictures: `node .claude/skills/verify/shots.cjs http://127.0.0.1:8096 <folder>`.
    It opens the main screens at 390x844, 402x874, 1280x800 and 2560x1440 in dark mode and prints console errors.
    Add the screen you changed to the script when it is not there yet.
+   Signing in, passkeys, invitations and signing out have their own walk: start the server with `WICKIT_AUTH=tailscale` and an empty data folder, then
+   `node .claude/skills/verify/accounts.cjs http://localhost:8096 <folder> phone` (or `desktop`). Use `localhost`: passkeys do not work on a bare IP address.
 5. Look at every picture. Text cut off? Icons level with their text? Equal gaps? The same thing the same everywhere?
    Measure edges with `getBoundingClientRect` instead of judging by eye.
 6. Try what should fail: stop the server, type a symbol that does not exist, use a phone-sized window sideways.

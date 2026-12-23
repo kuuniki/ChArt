@@ -145,6 +145,7 @@ export function followLink(url: URL): void {
   const symbol = url.searchParams.get('symbol')
   if (symbol) showChart({ symbol, tf: url.searchParams.get('tf') ?? '' })
   else if (url.searchParams.has('alerts')) showAlerts()
+  else if (url.searchParams.get('settings') === 'account') overlay.value = { kind: 'account', back: false }
 }
 
 export function tickerOf(symbol: string): string {

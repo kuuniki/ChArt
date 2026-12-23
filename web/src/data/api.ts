@@ -1,6 +1,8 @@
+import type { Account, Me, OneTimeCode, PasskeyInfo } from '../account/types'
 import type { Alert, AlertView, Firing, PushDevice } from '../alerts/types'
 import type { Code, FoundScript, ScriptInfo, Wanted } from '../indicators/types'
 import type { Timeframe } from '../lib/timeframe'
+import type { NewPasskeyAnswer, NewPasskeyQuestion, SignInAnswer, SignInQuestion } from './passkey'
 import type { CandlesResponse, Hours, KeyForm, KeyReport, MarketHours, ProviderInfo, Stored, SymbolInfo } from '../lib/types'
 
 export class ApiError extends Error {
@@ -11,6 +13,12 @@ export class ApiError extends Error {
     this.status = status
     this.body = body
   }
+}
+
+let signedOut = (): void => {}
+/** Runs when the server no longer knows this browser. */
+export function whenSignedOut(fn: () => void): void {
+  signedOut = fn
 }
 
 const UNREACHABLE = 'Wickit did not answer. Check that Tailscale is connected on this device.'
@@ -31,6 +39,8 @@ async function call<T>(path: string, init: RequestInit = {}, patience = 20000): 
     if (body === null) throw new ApiError(res.status, 'Wickit sent an answer this app cannot read. Reload the page.')
     return body as T
   }
+  // The page asks `me` itself, to find out.
+  if (res.status === 401 && path !== '/api/me') signedOut()
   const said = (body as { error?: unknown } | null)?.error
   throw new ApiError(res.status, typeof said === 'string' ? said : `The server answered with error ${res.status}.`, body)
 }
@@ -42,7 +52,29 @@ const json = (method: string, body: unknown): RequestInit => ({
 })
 
 export const api = {
-  me: () => call<{ login: string; name: string }>('/api/me'),
+  me: () => call<Me>('/api/me'),
+  askPasskey: () => call<SignInQuestion>('/api/signin/passkey/start', { method: 'POST' }),
+  enterWithPasskey: (answer: SignInAnswer) => call<Me>('/api/signin/passkey', json('POST', answer)),
+  enterWithTailscale: () => call<Me>('/api/signin/tailscale', { method: 'POST' }),
+  /** An invitation needs a name. Without one, the answer says for whom it was made. */
+  enterWithCode: (code: string, name?: string) =>
+    call<Me | { invited: string }>('/api/signin/code', json('POST', { code, name })),
+  signOut: () => call<void>('/api/signout', { method: 'POST' }),
+  account: () => call<Account>('/api/account'),
+  changeAccount: (change: { name?: string; direct?: boolean }) => call<void>('/api/account', json('PUT', change)),
+  deleteAccount: () => call<void>('/api/account', { method: 'DELETE' }),
+  askNewPasskey: () => call<NewPasskeyQuestion>('/api/account/passkeys/start', { method: 'POST' }),
+  addPasskey: (answer: NewPasskeyAnswer) => call<PasskeyInfo>('/api/account/passkeys', json('POST', answer)),
+  renamePasskey: (id: string, name: string) => call<void>(`/api/account/passkeys/${encodeURIComponent(id)}`, json('PUT', { name })),
+  removePasskey: (id: string) => call<void>(`/api/account/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  endSession: (id: string) => call<void>(`/api/account/sessions/${id}`, { method: 'DELETE' }),
+  endOtherSessions: () => call<void>('/api/account/sessions', { method: 'DELETE' }),
+  deviceCode: () => call<OneTimeCode>('/api/account/device', { method: 'POST' }),
+  recoveryCode: () => call<OneTimeCode>('/api/account/recovery', { method: 'POST' }),
+  invite: (name: string) => call<OneTimeCode>('/api/people', json('POST', { name })),
+  takeBack: (invite: string) => call<void>(`/api/people/invites/${invite}`, { method: 'DELETE' }),
+  removePerson: (id: number) => call<void>(`/api/people/${id}`, { method: 'DELETE' }),
+  codeFor: (id: number) => call<OneTimeCode>(`/api/people/${id}/code`, { method: 'POST' }),
   providers: () => call<ProviderInfo[]>('/api/providers'),
   hours: () => call<MarketHours>('/api/hours'),
   symbols: (q: string, limit = 50, market?: Hours | null, signal?: AbortSignal) => {

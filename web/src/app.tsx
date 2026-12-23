@@ -40,6 +40,8 @@ import { Modal } from './ui/Modal'
 import { Search } from './ui/Search'
 import { SettingsBody } from './ui/Settings'
 import { Watchlist } from './ui/Watchlist'
+import { AccountSheet } from './account/AccountSheet'
+import { SignIn } from './account/SignIn'
 import { AlertList } from './alerts/AlertList'
 import { AlertSheet } from './alerts/AlertSheet'
 
@@ -101,6 +103,7 @@ export function App() {
       </div>
     )
   }
+  if (b.phase === 'signin') return <SignIn stranger={b.stranger} problem={b.problem} />
   if (b.phase === 'blocked') {
     return (
       <div class="splash" role="alert">
@@ -148,6 +151,7 @@ function Overlays() {
           <SettingsBody />
         </Modal>
       )}
+      {o?.kind === 'account' && <AccountSheet back={o.back} />}
       <MenuHost />
       {modals.value.length === 0 && <Toasts />}
     </>

@@ -11,7 +11,7 @@ git clone https://github.com/kuuniki/ChArt.git ~/wickit   # first time only
 cd ~/wickit && git pull && bash scripts/deploy.sh
 ```
 
-It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The first Tailscale login to open it becomes the owner, and everyone else is refused.
+It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The first Tailscale login to open it becomes the owner.
 
 | | |
 |---|---|
@@ -24,6 +24,22 @@ It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The fir
 * Keys for stock and forex data are stored encrypted in there. What opens them is in `/volume1/docker/wickit/keys`: leave that folder out of the backup.
   After a restore without it, enter the keys again in Settings.
 * Building needs about 600 MB of free memory on the VM. If GitHub has already built the same version and the VM may read it, the script downloads that instead.
+
+### Signing in
+
+Your Tailscale login lets you in. Settings, then your name, has the rest:
+
+* **Passkeys.** Bitwarden, iCloud Keychain, Windows Hello and security keys all work. On an iPhone, Bitwarden needs iOS 17 and its switch in Settings, General, AutoFill & Passwords.
+  With one saved, "Always ask for a passkey" stops Tailscale alone from letting anyone in.
+* **Another device.** "Sign in another device" shows a QR code and a short code to type. An app on the iPhone's Home Screen needs the typed one.
+* **People.** Invite someone by link. They have their own layouts, drawings, alerts and indicators, and see crypto only. Their device has to reach your address, so share the NAS with them in Tailscale.
+* **Recovery code.** Lets you in once without a passkey. Keep it in your password manager.
+
+Locked out? Run this on the NAS, then choose "Use a code":
+
+```sh
+sudo docker exec wickit wickit-server code
+```
 
 ### On the iPhone
 
@@ -57,6 +73,6 @@ Stocks and forex with made-up prices, at a fixed moment of the trading week (key
 WICKIT_NOW=2026-03-11T14:30:05Z WICKIT_AUTH=open cargo run -p wickit-server --example markets
 ```
 
-Other settings: `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_KEY_FILE`, `WICKIT_WEB`, `WICKIT_LOG`, `WICKIT_PUSH_CONTACT`.
+Other settings: `WICKIT_AUTH` (`tailscale`, `accounts` for an https address of any other kind, `open`), `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_KEY_FILE`, `WICKIT_WEB`, `WICKIT_LOG`, `WICKIT_PUSH_CONTACT`.
 
 Licences of bundled work: [LICENSES.md](LICENSES.md).

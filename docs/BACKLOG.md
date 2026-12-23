@@ -15,6 +15,7 @@
 | Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
 | Own indicators | Wickit reads and runs the Pine code itself. It fetches the code from a pasted TradingView link; a switch in Settings turns that off |
 | Drawings | Belong to the symbol, not to the chart or layout, and sync between devices. "Ext" and regular hours share them |
+| Accounts | One owner who invites others. Passkey, Tailscale login or one-time code; no passwords and no e-mail. Invited people see crypto only |
 | Alerts | Checked on the NAS with every trade, so they work with all devices off. Sent as encrypted Web Push, no app or account of a third party |
 | Public GitHub Pages version | Left out: crypto only, no alerts or sync, and the page would be public |
 | Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
@@ -29,6 +30,7 @@
 
 ## Open
 
+* Invited people could bring their own Alpaca and OANDA keys. The keys would have to belong to a person, and so would the series made with them.
 * Stocks and forex need the owner's Alpaca paper key and OANDA practice key, entered in Settings.
 * Scripts: other symbols and shorter timeframes in `request.security`, a results table for strategies, and a button that gets a newer version from TradingView.
 * Alerts could get an end date and a pause between two notifications. The engine already knows both, the sheet does not show them.
@@ -37,6 +39,7 @@
 ## Not checked yet
 
 * A run on the real VM and NAS. The deploy script was tested against a stand-in: first install, update, broken update, taken port, taken address, removal.
+* Passkeys with the real Bitwarden, on the PC and on an iPhone. The checks use the made-up passkeys of Chromium. Firefox for iOS may not offer passkeys at all: use a code there.
 * Alpaca and OANDA with real keys. Both were built from their documentation and tested against stand-ins that answer the same way.
 * The owner's 14 favourite scripts side by side with TradingView. Their lines and signals were compared with separate calculations in Python instead.
 * A notification on a real iPhone. Sending was tested against a stand-in and the examples in the standards. If Apple answers

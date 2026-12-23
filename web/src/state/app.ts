@@ -1,5 +1,6 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals'
-import { api, ApiError } from '../data/api'
+import type { Me, Stranger } from '../account/types'
+import { api, ApiError, whenSignedOut } from '../data/api'
 import { SyncedDoc, type DocBackend } from '../data/doc'
 import { infoOf, keepSymbols, loadProviders, startMarket } from '../data/market'
 import { socket } from '../data/socket'
@@ -31,14 +32,34 @@ const backend: DocBackend = {
   put: (key, rev, value, keepalive) => api.putState(key, rev, value, keepalive),
 }
 const cache = {
-  read: (key: string) => {
-    try {
-      return localStorage.getItem(`wickit.doc.${key}`)
-    } catch {
-      return null
-    }
+  read: (key: string) => remembered(`wickit.doc.${key}`),
+  write: (key: string, text: string) => {
+    if (!leaving) localStorage.setItem(`wickit.doc.${key}`, text)
   },
-  write: (key: string, text: string) => localStorage.setItem(`wickit.doc.${key}`, text),
+}
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    // Private browsing.
+    return null
+  }
+}
+
+/** Whose work this browser holds. Before there were accounts, it was always the owner's. */
+const HOLDER = 'wickit.user'
+/** Set when someone signed out here, so that Tailscale does not let them straight back in. */
+const LEFT = 'wickit.left'
+let leaving = false
+
+/** Forgets everything this browser knows about the person who used it. */
+function forget(): void {
+  leaving = true
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('wickit.')) localStorage.removeItem(key)
+  } catch {
+    // Then nothing was kept either.
+  }
 }
 
 // Every document has its own shape; here they are only saved and fetched.
@@ -91,8 +112,10 @@ function readDevice(): Device {
 
 export const device = signal<Device>(readDevice())
 effect(() => {
+  const text = JSON.stringify(device.value)
+  if (leaving) return
   try {
-    localStorage.setItem('wickit.device', JSON.stringify(device.value))
+    localStorage.setItem('wickit.device', text)
   } catch {
     // Private browsing: the choice lasts for this visit.
   }
@@ -343,9 +366,14 @@ export function deleteList(id: string): void {
 
 export const setPrefs = (patch: Partial<Prefs>): void => prefsDoc.update((p) => ({ ...p, ...patch }))
 
-export type Boot = { phase: 'loading' } | { phase: 'ready' } | { phase: 'blocked'; message: string }
+export type Boot =
+  | { phase: 'loading' }
+  | { phase: 'ready' }
+  | { phase: 'signin'; stranger: Stranger; problem: string }
+  | { phase: 'blocked'; message: string }
 export const boot = signal<Boot>({ phase: 'loading' })
-export const account = signal('')
+/** Null until the server has said who this is. */
+export const me = signal<Me | null>(null)
 
 /** The first visit picks major pairs from whichever sources this server really has. */
 async function seedFirstVisit(): Promise<void> {
@@ -368,11 +396,44 @@ async function syncDocs(): Promise<void> {
   await Promise.all([workDoc.pull(), prefsDoc.pull()])
 }
 
-export async function start(): Promise<void> {
+const FORGETFUL = 'You got in, but this browser did not keep it. Allow cookies for Wickit and use the address that starts with https.'
+
+/** Who this is. Null when they have to sign in first. `after` is true when they just did. */
+async function whoIsHere(after: boolean): Promise<Me | null> {
+  try {
+    return await api.me()
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error
+    const stranger = error.body as Stranger
+    // Someone whom Tailscale vouches for has nothing to do. The first one is asked, as they become the owner.
+    if (!after && stranger.vouched && !stranger.fresh && !remembered(LEFT)) {
+      if (await api.enterWithTailscale().catch(() => null)) return whoIsHere(true)
+    }
+    boot.value = { phase: 'signin', stranger, problem: after ? FORGETFUL : '' }
+    return null
+  }
+}
+
+/** False when this browser held the work of someone else. It is gone then, and the page has to start again. */
+function takeOver(id: number): boolean {
+  const clean = Number(remembered(HOLDER) ?? 1) === id || (workDoc.rev === 0 && watchDoc.rev === 0)
+  if (!clean) forget()
+  try {
+    localStorage.setItem(HOLDER, String(id))
+    localStorage.removeItem(LEFT)
+  } catch {
+    // Private browsing.
+  }
+  return clean
+}
+
+export async function start(after = false): Promise<void> {
   boot.value = { phase: 'loading' }
   try {
-    const me = await api.me()
-    account.value = me.name || me.login
+    const person = await whoIsHere(after)
+    if (!person) return
+    if (!takeOver(person.id)) return location.reload()
+    me.value = person
     await syncDocs()
     if (watchDoc.rev === 0 && workDoc.rev === 0) await seedFirstVisit().catch(() => {})
   } catch (error) {
@@ -394,10 +455,62 @@ export async function start(): Promise<void> {
     )
     // Pages that iOS closes never run timers again, so unsaved work goes out as they hide.
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) for (const d of docs.peek().values()) void d.flush(true)
+      if (document.hidden && boot.peek().phase === 'ready') for (const d of docs.peek().values()) void d.flush(true)
+    })
+    whenSignedOut(() => void lookAgain())
+    socket.onRefused((told) => {
+      if (told) signedOutHere()
+      else void lookAgain()
     })
     void loadProviders()
   }
+}
+
+/** After someone got in on the page to sign in. */
+export function entered(): void {
+  try {
+    localStorage.removeItem(LEFT)
+  } catch {
+    // Private browsing.
+  }
+  if (started) location.reload()
+  else void start(true)
+}
+
+let looking = false
+/** The server refused something. Finds out whether this browser is still signed in. */
+async function lookAgain(): Promise<void> {
+  if (looking || leaving) return
+  looking = true
+  try {
+    await api.me()
+  } catch (error) {
+    // Unsaved work stays for when the same person comes back. Tailscale may let them in without a word.
+    if (error instanceof ApiError && error.status === 401) location.reload()
+  } finally {
+    looking = false
+  }
+}
+
+/** Someone ended the session of this browser from another device, so nothing of theirs may stay. */
+function signedOutHere(): void {
+  if (leaving) return
+  forget()
+  try {
+    localStorage.setItem(LEFT, '1')
+  } catch {
+    // Private browsing.
+  }
+  location.reload()
+}
+
+/** `how` tells the server. */
+export async function signOut(how: () => Promise<void> = api.signOut): Promise<void> {
+  const unsaved = [...docs.peek().values()].filter((d) => d.dirty).map((d) => d.flush())
+  await Promise.race([Promise.allSettled(unsaved), new Promise((done) => setTimeout(done, 3000))])
+  await how()
+  socket.stop()
+  signedOutHere()
 }
 let started = false
 

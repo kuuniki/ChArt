@@ -4,10 +4,11 @@ import { loadProviders, providers, providersError } from '../data/market'
 import { socket } from '../data/socket'
 import type { ProviderInfo } from '../lib/types'
 import { COLOR_SETS } from '../lib/workspace'
-import { account, prefs, saveState, setPrefs } from '../state/app'
+import { me, prefs, saveState, setPrefs } from '../state/app'
 import { Notifications } from '../alerts/Notifications'
 import { fetching, setFetching } from '../state/scripts'
-import { settingsPart } from '../state/ui'
+import { isPhone, overlay, settingsPart } from '../state/ui'
+import { Glyph, Icon } from './Icon'
 import { Keys, useKeyForms } from './Keys'
 
 const FEED: Record<ProviderInfo['status'], string> = {
@@ -55,6 +56,24 @@ export function SettingsBody() {
   const hours = `UTC${offset < 0 ? '\u2212' : '+'}${Math.floor(Math.abs(offset) / 60)}${offset % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`
   return (
     <div class="settings">
+      {me.value && (
+        <section class="group">
+          <button
+            type="button"
+            class="account-row"
+            onClick={() => {
+              overlay.value = { kind: 'account', back: !isPhone.peek() }
+            }}
+          >
+            <Icon name="bust-in-silhouette" size={32} />
+            <span>
+              <b>{me.value.name}</b>
+              <small>{me.value.owner ? 'Passkeys, signed-in devices and people' : 'Passkeys and signed-in devices'}</small>
+            </span>
+            <Glyph shape="chevron" />
+          </button>
+        </section>
+      )}
       <section class="group">
         <h2>Candle colours</h2>
         <div class="color-sets" role="radiogroup" aria-label="Candle colours">
@@ -90,7 +109,7 @@ export function SettingsBody() {
         <button type="button" class="switch-row" role="switch" aria-checked={fetching.value} onClick={() => void setFetching(!fetching.value)}>
           <span>
             Get scripts by link or name
-            <small>Wickit asks tradingview.com only when you paste a link or search. Switch this off before other people use your Wickit.</small>
+            <small>Wickit asks tradingview.com only when you paste a link or search.</small>
           </span>
           <i class="switch" />
         </button>
@@ -137,7 +156,6 @@ export function SettingsBody() {
       <section class="group about">
         <h2>About</h2>
         <p>
-          {account.value && <>Signed in as {account.value}. </>}
           {saveState.value === 'failed'
             ? 'Your last changes are kept on this device and will be saved when the server answers.'
             : saveState.value === 'saving'

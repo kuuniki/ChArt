@@ -1630,6 +1630,10 @@ a.button {
 .button.danger {
   background: var(--rose);
 }
+.button.quiet.danger {
+  background: var(--seam);
+  color: var(--rose);
+}
 
 /* Toast and start screens */
 .toast-area {

@@ -20,6 +20,8 @@ type Handler = (msg: ServerMessage) => void
 const PING_MS = 20000
 const SILENCE_MS = 45000
 const HIDDEN_GRACE_MS = 60000
+/** The server closes with this when the browser was signed out. */
+const SIGNED_OUT = 4401
 
 class Socket {
   /** Shown only once a connection has been missing long enough to matter. */
@@ -29,6 +31,7 @@ class Socket {
   private quotes: string[] = []
   private readonly handlers = new Set<Handler>()
   private readonly openHandlers = new Set<() => void>()
+  private refused: (told: boolean) => void = () => {}
   private attempt = 0
   private retry = 0
   private ping = 0
@@ -36,6 +39,7 @@ class Socket {
   private offlineTimer = 0
   private heard = 0
   private paused = false
+  private stopped = false
 
   start(): void {
     this.connect()
@@ -51,6 +55,14 @@ class Socket {
 
   onMessage(fn: Handler): void {
     this.handlers.add(fn)
+  }
+
+  /**
+   * Runs when the server may no longer know this browser: `told` when it said so, otherwise it is only
+   * a guess, because browsers do not say why a connection was refused.
+   */
+  onRefused(fn: (told: boolean) => void): void {
+    this.refused = fn
   }
 
   /** Runs on every successful connection, the first one included. */
@@ -72,7 +84,17 @@ class Socket {
     this.send({ op: 'quotes', symbols: this.quotes })
   }
 
+  /** For good: whoever signs in next starts with a new page. */
+  stop(): void {
+    this.stopped = true
+    window.clearTimeout(this.hide)
+    window.clearTimeout(this.offlineTimer)
+    this.offline.value = false
+    this.pause()
+  }
+
   private wake(): void {
+    if (this.stopped) return
     this.paused = false
     // A phone can freeze the page for hours with the socket still claiming to be open.
     if (this.ws && Date.now() - this.heard > SILENCE_MS) this.drop()
@@ -137,7 +159,10 @@ class Socket {
       }
       for (const fn of this.handlers) fn(msg)
     }
-    ws.onclose = () => this.lost()
+    ws.onclose = (event) => {
+      if (event.code === SIGNED_OUT) this.refused(true)
+      else this.lost()
+    }
   }
 
   private lost(): void {
@@ -148,6 +173,7 @@ class Socket {
         this.offline.value = true
       }, 3000)
     }
+    if (this.attempt === 1) this.refused(false)
     const wait = Math.min(15000, 500 * 2 ** this.attempt++)
     this.retry = window.setTimeout(() => this.connect(), wait * (0.6 + Math.random() * 0.8))
   }

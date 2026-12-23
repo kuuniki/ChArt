@@ -84,11 +84,16 @@ Out-of-order trades that belong to a closed bar never alter the forming bar.
 
 SQLite (WAL) at `WICKIT_DATA/wickit.db`. `bars(series_id, t, o,h,l,c,v)` WITHOUT ROWID; closed base bars only,
 upsert, written in batches. The store must know which ranges are complete: a gap is never served as if it were complete.
-`state(key, rev, json)` holds user state. A small page cache (≤ 8 MB). All SQLite work happens off the async threads.
+`state(user, key, rev, json)`, alerts, scripts and devices belong to a person; bars, symbols and keys do not. The number in `PRAGMA user_version` says which form
+the tables have; `Store::set_up` brings an older file up to date in one transaction. A small page cache (≤ 8 MB). All SQLite work happens off the async threads.
 
 ## HTTP API
 
-* `GET /api/me` → `{login, name}`
+* `GET /api/me` → `{id, name, owner, session}`, or 401 with `{vouched, fresh}`: whom Tailscale vouches for, and whether nobody owns this Wickit yet
+* `POST /api/signin/passkey/start`, `POST /api/signin/passkey`, `/signin/tailscale` and `/signin/code` `{code, name?}` start a session;
+  `{invited}` instead means that a name is missing. `POST /api/signout`
+* `GET|PUT|DELETE /api/account`, with `/passkeys`, `/sessions`, `/device` (a code for one more device) and `/recovery` below it.
+  `/api/people` is for the owner: invite, new code, remove. The shapes are in `web/src/account/types.ts`
 * `GET /api/providers` → `[{id,name,notes,status,message?,hours,volume,keys}]`; status `live|connecting|down|idle`, hours `always|us_stocks|forex`,
   volume `exchange|delayed|ticks`, keys `null` (none needed) or whether they are saved
 * `GET /api/hours` → `{us_stocks,us_extended,forex}`, each `[[date,open,close],…]` from a week ago until two weeks ahead, for countdowns
@@ -116,11 +121,21 @@ After reconnecting the client resubscribes and refetches recent bars.
 
 ## Access
 
-Auth is a trait. `tailscale` mode (default) trusts `Tailscale-User-Login`, set by Tailscale Serve, which strips spoofed copies.
-That is only safe because the port is published on 127.0.0.1. The first login claims ownership; others get 403.
-`open` mode is for development and refuses to start unless bound to loopback or `WICKIT_ALLOW_OPEN=1`.
-Same-origin checks on `/ws` and every write (`Origin` host must match `Host` / `X-Forwarded-Host`).
-Security headers incl. a strict CSP (`wasm-unsafe-eval` for the indicators). No third-party requests from the browser.
+`crates/server/src/accounts`. One owner (user 1), who invites others. Everyone has a `Space` of their own (`spaces.rs`): alerts with their own thread, and scripts.
+
+* Three ways in: a passkey, a login that Tailscale vouches for, or a one-time code. Each ends in a session: 32 random bytes in the cookie `__Host-wickit`
+  (`Secure`, `HttpOnly`, `SameSite=Strict`), of which only the SHA-256 is saved. It ends after 90 days without use. A new sign-in notifies the person's other devices.
+* Passkeys are WebAuthn without a library (`webauthn.rs`, `cbor.rs`, signatures with ring): ES256, EdDSA and RS256, no attestation. User verification is asked for, not
+  demanded, and a signature counter is only logged: Bitwarden and other synced keepers may skip the first and never count. The site is the host of the request.
+* Codes: 8 letters for one more device (10 minutes), 20 for an invitation (7 days), recovery (until used, one at a time) and the owner (an hour, printed by
+  `wickit-server code`). Only hashes are saved, each works once, and ten wrong ones close the door for ten minutes. In a link the code stands after `#`, which no server sees.
+* `WICKIT_AUTH=tailscale` (default) trusts `Tailscale-User-Login`, set by Tailscale Serve, which strips spoofed copies. That is only safe because the port is
+  published on 127.0.0.1. The first login becomes the owner. "Always ask for a passkey" makes the login count for nothing; it needs a passkey first, and the last way in cannot be removed.
+* `accounts` ignores those headers, for any other https address. `open` is for development, makes everyone the owner, and refuses to start unless bound to loopback or `WICKIT_ALLOW_OPEN=1`.
+* Sources that need keys (Alpaca, OANDA) are the owner's: `Engine::resolve` finds them for nobody else, because their free data is licensed to the holder of the key alone.
+* The browser holds the work of one person at a time (`takeOver` in `web/src/state/app.ts`): another person or a sign-out empties it. Close code 4401 on `/ws` means signed out.
+* Same-origin checks on `/ws` and every write (`Origin` host must match `Host` / `X-Forwarded-Host`).
+* Security headers incl. a strict CSP (`wasm-unsafe-eval` for the indicators). No third-party requests from the browser.
 
 ## Indicators
 
@@ -160,7 +175,7 @@ A person pastes a TradingView link, a name or code, and gets an indicator. No st
 * What a script cannot have here is listed under "Not the same as on TradingView" in its settings (`Script::notes`, `Instance::notes`).
 * A script comes from strangers. It has no way to the network or to files; steps per bar and in all, memory, nesting and the length of an
   expression are limited; and a failure stops that script alone. In the browser each one has its own WebAssembly instance.
-* Scripts are the owner's data in the database, not part of this repository. Author, link and licence stand in the settings sheet.
+* Scripts are the data of the person who brought them in, in the database, not part of this repository. Author, link and licence stand in the settings sheet.
 * `tests/scripts/*.pine` check themselves with `runtime.error`. They were written for that and contain nobody else's code.
 
 ## Drawings
