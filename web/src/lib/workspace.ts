@@ -1,3 +1,4 @@
+import { migrateIndicators, type IndicatorConfig } from '../indicators/config'
 import { isTimeframe, type Timeframe } from './timeframe'
 
 export const GRIDS = ['1', '2h', '2v', '3', '4', '6', '8', '9', '12', '16'] as const
@@ -18,6 +19,11 @@ export interface ChartConfig {
   symbol: string
   tf: Timeframe
   log: boolean
+  indicators: IndicatorConfig[]
+  /** Heights of the indicator panes as a share of the candle pane, by indicator id. */
+  split: Record<string, number>
+  /** Volume bars under the candles. */
+  volume: boolean
 }
 
 export interface Links {
@@ -106,6 +112,11 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
           symbol: c['symbol'] as string,
           tf: isTimeframe(c['tf']) ? c['tf'] : '1h',
           log: c['log'] === true,
+          indicators: migrateIndicators(c['indicators'], newId),
+          split: Object.fromEntries(
+            Object.entries(obj(c['split'])).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0),
+          ),
+          volume: c['volume'] !== false,
         }),
       )
     const link = obj(l['link'])
@@ -145,7 +156,16 @@ export function fillCharts(layout: Layout, symbols: readonly string[]): Layout {
     // Ids derive from the slot so that two devices seeding the same layout agree.
     let id = `${layout.id}-${charts.length}`
     if (charts.some((c) => c.id === id)) id = newId()
-    charts.push({ id, symbol: symbol ?? pool[charts.length % pool.length]!, tf, log: false })
+    const indicators = structuredClone(charts[0]?.indicators ?? [])
+    charts.push({
+      id,
+      symbol: symbol ?? pool[charts.length % pool.length]!,
+      tf,
+      log: false,
+      indicators,
+      split: { ...charts[0]?.split },
+      volume: charts[0]?.volume ?? true,
+    })
   }
   return { ...layout, charts }
 }

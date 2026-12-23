@@ -41,7 +41,7 @@ function precompress(): Plugin {
     },
     closeBundle() {
       for (const file of readdirSync(out, { recursive: true, encoding: 'utf8' })) {
-        if (!/\.(js|css|html|svg|webmanifest)$/.test(file)) continue
+        if (!/\.(js|css|html|svg|webmanifest|wasm)$/.test(file)) continue
         const body = readFileSync(join(out, file))
         if (body.length < 1024) continue
         writeFileSync(join(out, `${file}.br`), brotliCompressSync(body))

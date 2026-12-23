@@ -1,20 +1,31 @@
 # syntax=docker/dockerfile:1
 
+FROM rust:1-trixie AS source
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+
+# The indicators for the browser. The server gets the same ones for alerts.
+FROM source AS wasm
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target,id=wickit-wasm \
+    cargo build --release --locked --target wasm32-unknown-unknown -p wickit-indicators-wasm \
+    && install -D -m 0644 target/wasm32-unknown-unknown/release/wickit_indicators_wasm.wasm /out/indicators.wasm
+
 FROM node:22-trixie-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
+COPY --from=wasm /out/indicators.wasm src/indicators/indicators.wasm
 RUN npm run build
 
-FROM rust:1-trixie AS server
-WORKDIR /src
+FROM source AS server
 # The NAS has no AVX, so never build for the CPU of the build machine.
 ENV RUSTFLAGS="-C target-cpu=x86-64"
 # Fewer jobs need less memory. scripts/deploy.sh picks the number.
 ARG JOBS=2
-COPY Cargo.toml Cargo.lock ./
-COPY crates/ crates/
 # The caches keep finished libraries between builds, so an update only compiles what changed.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \

@@ -20,6 +20,8 @@ import {
   type Prefs,
   type WatchList,
 } from '../lib/workspace'
+import { freshIndicator, MAX_INDICATORS, type IndicatorConfig } from '../indicators/config'
+import type { Meta } from '../indicators/types'
 import { showToast } from './ui'
 
 const DEFAULT_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE'].map((b) => `coinbase:${b}-USD`)
@@ -129,6 +131,67 @@ function editLayout(id: string, change: (l: Layout) => Layout): void {
 
 export function updateChart(chartId: string, patch: Partial<Omit<ChartConfig, 'id'>>): void {
   editLayout(layout.peek().id, (l) => patchChart(l, chartId, patch))
+}
+
+function editIndicators(chartId: string, change: (list: IndicatorConfig[]) => IndicatorConfig[]): void {
+  editLayout(layout.peek().id, (l) => ({
+    ...l,
+    charts: l.charts.map((c) => (c.id === chartId ? { ...c, indicators: change(c.indicators) } : c)),
+  }))
+}
+
+export function addIndicator(chartId: string, meta: Meta): void {
+  const chart = layout.peek().charts.find((c) => c.id === chartId)
+  if (!chart) return
+  if (chart.indicators.length >= MAX_INDICATORS) {
+    showToast(`One chart holds ${MAX_INDICATORS} indicators. Remove one first.`)
+    return
+  }
+  editIndicators(chartId, (list) => [...list, freshIndicator(meta, list, newId())])
+}
+
+export function changeIndicator(chartId: string, id: string, patch: Partial<Omit<IndicatorConfig, 'id' | 'kind'>>): void {
+  editIndicators(chartId, (list) => list.map((i) => (i.id === id ? { ...i, ...patch } : i)))
+}
+
+export function removeIndicator(chartId: string, id: string, label: string): void {
+  const list = layout.peek().charts.find((c) => c.id === chartId)?.indicators ?? []
+  const at = list.findIndex((i) => i.id === id)
+  const gone = list[at]
+  if (!gone) return
+  editIndicators(chartId, (now) => now.filter((i) => i.id !== id))
+  showToast(`Removed ${label}`, {
+    label: 'Undo',
+    run: () => editIndicators(chartId, (now) => (now.some((i) => i.id === id) ? now : now.toSpliced(at, 0, gone))),
+  })
+}
+
+/** Gives every chart on screen the same indicators as this one. */
+export function copyIndicators(chartId: string): void {
+  const l = layout.peek()
+  const from = l.charts.find((c) => c.id === chartId)
+  if (!from) return
+  const before = l.charts
+  const shown = gridCount(l.grid)
+  editLayout(l.id, (now) => ({
+    ...now,
+    charts: now.charts.map((c, i) =>
+      c.id === chartId || i >= shown
+        ? c
+        : { ...c, indicators: structuredClone(from.indicators), split: { ...from.split }, volume: from.volume },
+    ),
+  }))
+  showToast(`All ${shown} charts now have these indicators`, {
+    label: 'Undo',
+    run: () =>
+      editLayout(l.id, (now) => ({
+        ...now,
+        charts: now.charts.map((c) => {
+          const old = before.find((b) => b.id === c.id)
+          return old ? { ...c, indicators: old.indicators, split: old.split, volume: old.volume } : c
+        }),
+      })),
+  })
 }
 
 export function setGrid(grid: GridId): void {

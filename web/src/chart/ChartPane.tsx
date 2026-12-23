@@ -17,7 +17,9 @@ import {
   stepChart,
   updateChart,
 } from '../state/app'
-import { isPhone, openMenu, openSearch } from '../state/ui'
+import { indicators, loadIndicators } from '../indicators/engine'
+import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
+import { isPhone, openMenu, openSearch, overlay } from '../state/ui'
 import { GridThumb } from '../ui/GridPicker'
 import { Glyph, Icon } from '../ui/Icon'
 import { CANDLES } from './colors'
@@ -28,7 +30,7 @@ const put = (el: HTMLElement | null, text: string): void => {
 }
 
 export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidden: boolean; slot: number }) {
-  const { id, symbol, tf, log } = config
+  const { id, symbol, tf, log, volume } = config
   const phone = isPhone.value
   const active = activeChart.value.id === id
   const full = maximised.value === id
@@ -44,17 +46,23 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const count = useRef<HTMLSpanElement>(null)
   const wick = useRef<HTMLElement>(null)
   const legend = useRef<HTMLDivElement>(null)
+  const rows = useRef<HTMLDivElement>(null)
+  const lib = indicators.value
   const [ctl, setCtl] = useState<ChartController | null>(null)
   const [series, setSeries] = useState<Series | null>(null)
 
   const info = infoOf(symbol).value
   const { base, quote } = symbolParts(symbol, info ?? undefined)
   const label = quote ? `${base}/${quote}` : base
-  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair }
+  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair, volume }
 
   useLayoutEffect(() => {
     const c = new ChartController(host.current!, look)
-    c.onReading = (r) => showReading(r, legend.current, price.current)
+    c.onReading = (r) => {
+      showReading(r, legend.current, price.current)
+      showIndicatorValues(rows.current, c, r)
+    }
+    c.onSplit = (split) => updateChart(id, { split })
     setCtl(c)
     return () => c.destroy()
   }, [])
@@ -69,7 +77,15 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   }, [ctl, symbol, tf])
 
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, symbol, tf, info?.tick])
-  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair])
+  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume])
+
+  const some = config.indicators.length > 0
+  useEffect(() => {
+    if (some) void loadIndicators()
+  }, [some])
+  useEffect(() => {
+    if (ctl && lib) ctl.setIndicators(lib, config.indicators, config.split)
+  }, [ctl, lib, config.indicators, config.split])
 
   useEffect(
     () =>
@@ -129,6 +145,21 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             </button>
           </>
         )}
+        {!phone && (
+          <button
+            type="button"
+            class="pane-button"
+            title="Indicators ( / )"
+            aria-label="Indicators"
+            onClick={() => {
+              selectChart(id)
+              overlay.value = { kind: 'indicators' }
+            }}
+          >
+            <Icon name="bar-chart" size={18} />
+            <span>Indicators</span>
+          </button>
+        )}
         <span ref={count} class="countdown" title="Time until this bar closes" />
         {phone ? (
           <Pager />
@@ -173,8 +204,25 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             Vol <b />
           </span>
         </div>
-        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} />}
+        {ctl && lib && some && <IndicatorRows config={config} ctl={ctl} lib={lib} root={rows} dense={!phone && !full && gridCount(grid) >= 9} />}
+        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} />}
       </div>
+      {phone && ctl && (
+        <div class="tool-row">
+          <button
+            type="button"
+            class="tool"
+            onClick={() => {
+              overlay.value = { kind: 'indicators' }
+            }}
+          >
+            <Icon name="bar-chart" />
+            Indicators
+          </button>
+          <span class="spacer" />
+          <ScaleButtons ctl={ctl} config={config} />
+        </div>
+      )}
     </section>
   )
 }
@@ -308,16 +356,43 @@ function showReading(r: Reading, legend: HTMLElement | null, price: HTMLElement 
   if (legend.dataset['tone'] !== tone) legend.dataset['tone'] = tone
 }
 
+function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConfig }) {
+  return (
+    <>
+      <button
+        type="button"
+        class="tool"
+        aria-pressed={config.log}
+        title="Logarithmic price scale"
+        onClick={() => updateChart(config.id, { log: !config.log })}
+      >
+        Log
+      </button>
+      <button
+        type="button"
+        class="tool"
+        aria-pressed={ctl.autoScale.value}
+        title="Fit prices to the screen automatically"
+        onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
+      >
+        Auto
+      </button>
+    </>
+  )
+}
+
 function Overlays({
   series,
   ctl,
   config,
   label,
+  phone,
 }: {
   series: Series
   ctl: ChartController
   config: ChartConfig
   label: string
+  phone: boolean
 }) {
   const [slow, setSlow] = useState(false)
   const state = series.state.value
@@ -391,24 +466,7 @@ function Overlays({
             Latest
           </button>
         )}
-        <button
-          type="button"
-          class="tool"
-          aria-pressed={config.log}
-          title="Logarithmic price scale"
-          onClick={() => updateChart(config.id, { log: !config.log })}
-        >
-          Log
-        </button>
-        <button
-          type="button"
-          class="tool"
-          aria-pressed={ctl.autoScale.value}
-          title="Fit prices to the screen automatically"
-          onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
-        >
-          Auto
-        </button>
+        {!phone && <ScaleButtons ctl={ctl} config={config} />}
       </div>
     </>
   )

@@ -20,6 +20,8 @@ import {
   trackQuotes,
   updateChart,
 } from './state/app'
+import { IndicatorPicker } from './indicators/Picker'
+import { IndicatorSettings } from './indicators/SettingsSheet'
 import { covered, gridAnchor, hideToast, isPhone, openSearch, overlay, screen, toast, type Screen } from './state/ui'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
@@ -46,7 +48,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === 'Escape' && maximised.peek()) maximised.value = null
   else if (e.key === '/') {
     e.preventDefault()
-    openSearch('chart')
+    overlay.value = { kind: 'indicators' }
   } else if (/^[a-z]$/i.test(e.key)) {
     e.preventDefault()
     openSearch('chart', e.key.toUpperCase())
@@ -102,6 +104,8 @@ function Overlays() {
     <>
       {o?.kind === 'search' && <Search mode={o.mode} text={o.text} />}
       {o?.kind === 'ask' && <Ask ask={o} />}
+      {o?.kind === 'indicators' && <IndicatorPicker />}
+      {o?.kind === 'indicator' && <IndicatorSettings key={o.id} chart={o.chart} id={o.id} back={o.back} />}
       {o?.kind === 'settings' && (
         <Modal class="sheet settings-sheet" label="Settings" close={close}>
           <header class="sheet-head">

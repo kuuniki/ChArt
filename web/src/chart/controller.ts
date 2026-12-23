@@ -17,11 +17,14 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts'
 import { signal } from '@preact/signals'
+import { barsNeeded, type IndicatorConfig } from '../indicators/config'
+import type { Indicators } from '../indicators/engine'
+import { IndicatorLayer } from '../indicators/layer'
 import type { Series } from '../data/series'
 import { lowerBound } from '../lib/bars'
 import { formatAxisMark, formatPrice, formatStamp, guessTick, type Zone } from '../lib/format'
 import { cancelFrame, onFrame } from '../lib/frame'
-import { isDaily } from '../lib/timeframe'
+import { isDaily, tfSeconds } from '../lib/timeframe'
 import type { BarTuple } from '../lib/types'
 import { withAlpha, type CandleColors } from './colors'
 import { joinCrosshair, shareCrosshair, type CrosshairPoint } from './crosshair'
@@ -38,6 +41,7 @@ export interface Look {
   logo: boolean
   fontSize: number
   linkCrosshair: boolean
+  volume: boolean
 }
 
 export interface Reading {
@@ -46,6 +50,8 @@ export interface Reading {
   last: BarTuple | null
   hovering: boolean
   tick: number
+  /** Index of `bar` in the series; -1 without bars. */
+  index: number
 }
 
 /** Owns one Lightweight Charts instance. Live data goes from the series to the canvas without the UI framework. */
@@ -54,6 +60,8 @@ export class ChartController {
   readonly atStart = signal(false)
   readonly autoScale = signal(true)
   onReading: (r: Reading) => void = () => {}
+  onSplit: (split: Record<string, number>) => void = () => {}
+  readonly layer: IndicatorLayer
 
   private readonly host: HTMLElement
   private readonly scale = new ZonedTimeScale()
@@ -80,6 +88,7 @@ export class ChartController {
   private size: { w: number; h: number } | null = null
   private volumeUp = ''
   private volumeDown = ''
+  private wanted: { lib: Indicators; configs: readonly IndicatorConfig[]; split: Record<string, number> } | null = null
 
   constructor(host: HTMLElement, look: Look) {
     this.host = host
@@ -93,6 +102,7 @@ export class ChartController {
         fontFamily: FONT,
         fontSize: look.fontSize,
         attributionLogo: look.logo,
+        panes: { separatorColor: '#383241', separatorHoverColor: '#4a4256' },
       },
       grid: { vertLines: { color: '#29242f' }, horzLines: { color: '#29242f' } },
       crosshair: {
@@ -117,6 +127,7 @@ export class ChartController {
       priceLineVisible: false,
     })
     this.volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } })
+    this.layer = new IndicatorLayer(this.chart, this.candles, host)
     this.applyLook(look)
 
     this.chart.timeScale().subscribeVisibleLogicalRangeChange(this.onRange)
@@ -139,6 +150,10 @@ export class ChartController {
 
     // The library switches auto scale off by itself when the price axis is dragged, without an event.
     const readScale = () => onFrame(this.readScale)
+    // The same goes for dragging the line between two panes.
+    const readSplit = () => onFrame(this.readSplit)
+    window.addEventListener('pointerup', readSplit)
+    this.undo.push(() => window.removeEventListener('pointerup', readSplit))
     for (const type of ['pointerup', 'dblclick', 'wheel', 'touchend'] as const) {
       host.addEventListener(type, readScale, { passive: true })
       this.undo.push(() => host.removeEventListener(type, readScale))
@@ -171,7 +186,15 @@ export class ChartController {
     this.rebuild = true
     this.fresh = true
     this.tick = null
+    this.syncLayer()
     onFrame(this.draw)
+  }
+
+  setIndicators(lib: Indicators, configs: readonly IndicatorConfig[], split: Record<string, number>): void {
+    this.wanted = { lib, configs, split }
+    this.syncLayer()
+    if (!this.rebuild && this.series) this.layer.rebuild(this.series.bars, true)
+    this.read()
   }
 
   setTick(tick: number | null): void {
@@ -189,7 +212,11 @@ export class ChartController {
     this.volumeUp = withAlpha(up, 0.32)
     this.volumeDown = withAlpha(down, 0.32)
     this.candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down })
-    this.candles.priceScale().applyOptions({ mode: look.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal })
+    this.candles.priceScale().applyOptions({
+      mode: look.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+      scaleMargins: { top: 0.12, bottom: look.volume ? 0.2 : 0.08 },
+    })
+    this.volume.applyOptions({ visible: look.volume })
     const marks: DeepPartial<TimeScaleOptions> = {
       tickMarkFormatter: (t: Time, kind: number) => formatAxisMark(Number(t), kind, this.look.zone, this.scale.daily),
     }
@@ -205,6 +232,7 @@ export class ChartController {
       this.rebuild = true
       onFrame(this.draw)
     }
+    if (before.colors !== look.colors) this.syncLayer()
     if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
   }
 
@@ -231,13 +259,19 @@ export class ChartController {
     onFrame(this.drawPeer)
   }
 
+  readSoon(): void {
+    onFrame(this.readFrame)
+  }
+
   destroy(): void {
     if (this.sharing) shareCrosshair(this, null)
     cancelFrame(this.draw)
     cancelFrame(this.drawPeer)
     cancelFrame(this.readFrame)
     cancelFrame(this.readScale)
+    cancelFrame(this.readSplit)
     this.stopSeries()
+    this.layer.destroy()
     for (const fn of this.undo) fn()
     this.chart.remove()
   }
@@ -255,7 +289,10 @@ export class ChartController {
     else if (this.dirtyFrom !== Infinity) {
       const from = lowerBound(bars, this.dirtyFrom)
       if (bars.length - from > MAX_STEPS) this.drawAll(bars)
-      else for (let i = from; i < bars.length; i++) this.drawOne(bars[i]!)
+      else {
+        for (let i = from; i < bars.length; i++) this.drawOne(bars[i]!)
+        this.layer.update(bars, from)
+      }
     }
     this.dirtyFrom = Infinity
     this.drawPrice(bars[bars.length - 1])
@@ -292,6 +329,7 @@ export class ChartController {
     )
     this.drawnLast = bars[bars.length - 1]?.[0] ?? -Infinity
     this.rebuild = false
+    this.layer.rebuild(bars)
     if (this.fresh && bars.length > 0) {
       this.fresh = false
       this.resetView(bars.length)
@@ -340,6 +378,7 @@ export class ChartController {
     if (tick === this.usedTick) return
     this.usedTick = tick
     this.candles.applyOptions({ priceFormat: { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } })
+    this.syncLayer()
   }
 
   private read(): void {
@@ -359,7 +398,7 @@ export class ChartController {
       this.axis = axis
       this.host.parentElement?.style.setProperty('--axis', `${axis}px`)
     }
-    this.onReading({ bar: bars[i] ?? null, previous: bars[i - 1] ?? null, last, hovering, tick: this.usedTick || 0.01 })
+    this.onReading({ bar: bars[i] ?? null, previous: bars[i - 1] ?? null, last, hovering, tick: this.usedTick || 0.01, index: i })
   }
 
   private readonly readFrame = (): void => this.read()
@@ -383,8 +422,9 @@ export class ChartController {
     // Moves caused by a linked chart carry no source event; passing them on would echo forever.
     if (!this.look.linkCrosshair || !this.series) return
     if (event.sourceEvent && event.point && time !== null) {
-      const price = this.candles.coordinateToPrice(event.point.y)
-      if (price === null) return
+      // Inside an indicator pane the height means something else, so only the time is shared.
+      const price = event.paneIndex ? null : this.candles.coordinateToPrice(event.point.y)
+      if (price === null && !event.paneIndex) return
       this.sharing = true
       shareCrosshair(this, { time, price, symbol: this.series.symbol })
     } else if (this.sharing && !event.point) {
@@ -406,8 +446,24 @@ export class ChartController {
       this.read()
       return
     }
-    const price = point.symbol === this.series.symbol ? point.price : bar[4]
+    const price = point.symbol === this.series.symbol && point.price !== null ? point.price : bar[4]
     this.chart.setCrosshairPosition(price, bar[0] as UTCTimestamp, this.candles)
+  }
+
+  private readonly readSplit = (): void => {
+    const split = this.layer.dragged()
+    if (split) this.onSplit(split)
+  }
+
+  private syncLayer(): void {
+    if (!this.wanted || !this.series) return
+    const { lib, configs, split } = this.wanted
+    const tf = tfSeconds(this.series.tf)
+    const tick = this.usedTick || 0.01
+    const priceFormat = { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } as const
+    this.layer.configure(lib, configs, tf, { ...this.look.colors, priceFormat }, split)
+    const need = Math.max(0, ...configs.map((c) => (lib.find(c.kind) ? barsNeeded(lib.find(c.kind)!, c, tf) : 0)))
+    this.series.ensure(need)
   }
 
   private readonly readScale = (): void => {

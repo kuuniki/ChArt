@@ -23,6 +23,9 @@ export interface MenuItem {
 export type Overlay =
   | { kind: 'search'; mode: 'chart' | 'list'; text: string }
   | { kind: 'settings' }
+  | { kind: 'indicators' }
+  /** `back` returns to the list the person came from. */
+  | { kind: 'indicator'; chart: string; id: string; back: boolean }
   | { kind: 'ask'; title: string; label: string; value: string; action: string; done: (text: string) => void }
 
 export const overlay = signal<Overlay | null>(null)

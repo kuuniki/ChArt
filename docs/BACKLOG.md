@@ -11,6 +11,7 @@
 | Stocks | Alpaca free plan: live from the IEX exchange only, whole-market history that is 15 minutes old |
 | Forex, gold, oil | OANDA practice account, for UK/US. In the US it has no gold or oil: Kraken PAXG and Alpaca USO stand in |
 | Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
+| Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
 | Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
 
 ## Data and licence limits
@@ -28,4 +29,5 @@
 
 * A run on the real VM and NAS. The deploy script was tested against a stand-in: first install, update, broken update, taken port, taken address, removal.
 * Safari and the installed iPhone app. Only Chromium is available where this was built.
-* Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead.
+* Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead,
+  and indicator values with TA-Lib and two rewrites of the documented formulas on 3,000 live bars at 15m, 1h, 4h and 1D.

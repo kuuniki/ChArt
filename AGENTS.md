@@ -17,6 +17,8 @@ WICKIT_AUTH=open cargo run -p wickit-server                 # live prices
 
 Every visible change goes through the `verify` skill in `.claude/skills/verify` before the commit.
 
+A new indicator goes into `crates/indicators` with a case in `tools/check.py` or `tools/verify.py`; the menu and settings follow from its description.
+
 ## Never
 
 - Force-push, rewrite history, or merge to the default branch without the owner's yes.

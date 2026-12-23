@@ -39,6 +39,7 @@ export class Series {
   private fetching: Promise<void> | null = null
   private again = false
   private lastHoleFetch = 0
+  private want = 0
   private generation = 0
 
   constructor(symbol: string, tf: Timeframe, feed: SeriesFeed) {
@@ -85,6 +86,7 @@ export class Series {
       this.state.value = 'ready'
       if (first || merged.replaced) this.emitRebuild('replace')
       else if (recent[0]) this.emitChange(recent[0][0])
+      void this.fill()
     } catch (error) {
       this.error = error instanceof Error ? error.message : 'Something went wrong.'
       // Bars already on screen stay; the feed notice covers the rest.
@@ -112,6 +114,22 @@ export class Series {
     } catch {
       if (generation === this.generation) this.older.value = 'error'
     }
+  }
+
+  /** Loads older bars until there are at least `count`, for indicators that need a run-up. */
+  ensure(count: number): void {
+    this.want = Math.max(this.want, count)
+    void this.fill()
+  }
+
+  private async fill(): Promise<void> {
+    while (
+      this.users > 0 &&
+      this.state.peek() === 'ready' &&
+      this.bars.length < this.want &&
+      this.older.peek() === 'idle'
+    )
+      await this.loadOlder()
   }
 
   live(raw: unknown): void {

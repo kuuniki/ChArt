@@ -9,7 +9,9 @@ Build for baseline x86-64 (no AVX/AVX2 flags). `scripts/deploy.sh` builds on the
 | Path | What |
 |---|---|
 | `Cargo.toml` | workspace |
-| `crates/core` | `wickit-core`: pure types, timeframe maths, bar aggregation. No I/O. Must compile to wasm32 (indicators join in stage 2) |
+| `crates/core` | `wickit-core`: pure types, timeframe maths, bar aggregation. No I/O. Must compile to wasm32 |
+| `crates/indicators` | `wickit-indicators`: every indicator, its settings, plots and colours. Pure maths, one bar at a time. Used natively for alerts |
+| `crates/indicators-wasm` | the same crate behind plain C calls for the browser. No bindgen |
 | `crates/server` | `wickit-server`: axum API, SQLite store, providers, live engine, auth |
 | `web/` | Vite + TypeScript + Preact + @preact/signals + lightweight-charts |
 | `Dockerfile`, `compose.yaml`, `scripts/`, `.github/workflows/` | build, deploy, checks |
@@ -91,7 +93,27 @@ Auth is a trait. `tailscale` mode (default) trusts `Tailscale-User-Login`, set b
 That is only safe because the port is published on 127.0.0.1. The first login claims ownership; others get 403.
 `open` mode is for development and refuses to start unless bound to loopback or `WICKIT_ALLOW_OPEN=1`.
 Same-origin checks on `/ws` and every write (`Origin` host must match `Host` / `X-Forwarded-Host`).
-Security headers incl. a strict CSP (`wasm-unsafe-eval` allowed for stage 2). No third-party requests from the browser.
+Security headers incl. a strict CSP (`wasm-unsafe-eval` for the indicators). No third-party requests from the browser.
+
+## Indicators
+
+One library, two builds, so a chart and an alert can never disagree. `registry()` describes each indicator (settings, outputs,
+levels, fills, own pane or over the price); the menu, the settings sheet and the drawing are all made from that description,
+so a new indicator needs no web code.
+
+* An `Instance` keeps rolling state only: `compute(bars)` once, then `update(bar)` per trade. The newest bar can be revised any number of times.
+* Bars with a missing price have no value and do not disturb later ones. NaN means "no value" everywhere.
+* Comparisons of computed prices go through `ta::above`, because Pine rounds both sides of a comparison and plain doubles do not.
+* Values are checked by `tools/check.py` (against TA-Lib and one rewrite) and `tools/verify.py` (a second rewrite from the Pine manual).
+  `tests/golden.json` and `tests/reference.json` hold their answers on made-up bars; the Rust and the web tests both read them.
+* WASM calls: `input(n)` returns a buffer for `n` bars of 6 doubles, `text(n)`/`text_ptr()` one for JSON; `create`, `compute`, `update`,
+  `extras`, `release` work on a handle. Growing the memory detaches old views, so `web/src/indicators/wasm.ts` makes a new view after each call.
+* They run on the main thread. All 40 together cost a few milliseconds for 5,000 bars and about a microsecond each per trade,
+  which is less than handing the bars to a worker and back.
+* `web/src/indicators/layer.ts` holds one drawing primitive per indicator and paints on the canvas itself. An own pane holds an
+  invisible one-point series, because the chart library needs a series to have a scale.
+* A chart saves `indicators` (`{id, kind, settings, styles, off}`, only what differs from the defaults), `split` (pane heights) and `volume`.
+  A kind this version does not know is kept and skipped.
 
 ## Interface
 
@@ -107,7 +129,7 @@ It is the only decorative element.
   watchlist rail left, 264 px, collapsible; chart grid fills the rest. Active chart has a beeswax outline.
   Chart header: symbol button, last price and change, timeframe chips (collapse to one button when narrow), countdown, maximise.
 * **Phone**: one chart at a time full width, swipe on the header (never on the chart) or dots to change chart;
-  timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
+  a tool row (indicators, log scale, auto scale) and timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
 * **Grids**: 1, 2 side by side, 2 stacked, 3, 4, 6, 8, 9, 12, 16. Shrinking a grid keeps the hidden charts' settings.
 * **States**: loading, empty, error with retry, feed offline, end of history. Text says what to do.
 * Lightweight Charts' TradingView attribution logo stays on (licence); in grids of 4+ show it on one chart and link in Settings.

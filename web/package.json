@@ -9,7 +9,11 @@
     "icons": "node scripts/app-icons.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "wasm": "node scripts/wasm.mjs",
+    "pretest": "node scripts/wasm.mjs",
+    "prebuild": "node scripts/wasm.mjs",
+    "predev": "node scripts/wasm.mjs"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",

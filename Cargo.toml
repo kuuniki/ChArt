@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/server"]
+members = ["crates/core", "crates/indicators", "crates/indicators-wasm", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 wickit-core = { path = "crates/core" }
+wickit-indicators = { path = "crates/indicators" }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]
@@ -20,6 +21,9 @@ codegen-units = 1
 strip = true
 
 [profile.release.package.wickit-core]
+opt-level = 3
+
+[profile.release.package.wickit-indicators]
 opt-level = 3
 
 [profile.dev]
