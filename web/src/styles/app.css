@@ -1277,6 +1277,73 @@ dialog.anchored::backdrop {
     background: var(--seam);
   }
 }
+.type-glyph {
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: var(--linen);
+  stroke-width: 1.5;
+}
+.type-glyph .up {
+  fill: var(--up);
+  stroke: var(--up);
+}
+.type-glyph .down {
+  fill: var(--down);
+  stroke: var(--down);
+}
+.type-glyph .open,
+.type-glyph .line {
+  fill: none;
+}
+.type-glyph .line {
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.type-glyph .shade {
+  fill: color-mix(in srgb, var(--linen) 25%, transparent);
+  stroke: none;
+}
+.chart-menu {
+  width: 320px;
+  padding: 10px;
+}
+.types {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.type {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 2px 8px;
+  border-radius: 6px;
+  color: var(--ash);
+  font-size: var(--small);
+}
+.type.on {
+  background: var(--seam);
+  color: var(--beeswax);
+  font-weight: 600;
+}
+.chart-switches {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--seam);
+}
+.chart-switches .switch-row {
+  min-height: 44px;
+  padding: 0 6px;
+}
+@media (hover: hover) {
+  .type:not(.on):hover {
+    background: var(--lifted);
+    color: var(--linen);
+  }
+}
 .sheet-head,
 .page-head {
   display: flex;

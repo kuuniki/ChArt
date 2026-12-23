@@ -1,6 +1,7 @@
 import { computed, effect } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import { CANDLES } from './chart/colors'
+import { ChartMenuHost } from './chart/ChartMenu'
 import { ChartPane } from './chart/ChartPane'
 import { socket } from './data/socket'
 import {
@@ -153,6 +154,7 @@ function Overlays() {
       )}
       {o?.kind === 'account' && <AccountSheet back={o.back} />}
       <MenuHost />
+      <ChartMenuHost />
       {modals.value.length === 0 && <Toasts />}
     </>
   )

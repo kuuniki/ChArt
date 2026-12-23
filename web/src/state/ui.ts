@@ -46,7 +46,11 @@ export type Overlay =
 export const overlay = signal<Overlay | null>(null)
 export const menu = signal<{ anchor: Anchor; items: MenuItem[]; label: string } | null>(null)
 export const gridAnchor = signal<HTMLElement | null>(null)
-export const covered = computed(() => overlay.value !== null || menu.value !== null || gridAnchor.value !== null)
+/** The menu of one chart: how it is drawn and what can be done with it. */
+export const chartAnchor = signal<{ chart: string; anchor: Element } | null>(null)
+export const covered = computed(
+  () => overlay.value !== null || menu.value !== null || gridAnchor.value !== null || chartAnchor.value !== null,
+)
 
 /** The part of Settings to scroll to when it opens. */
 export type SettingsPart = 'sources' | 'notifications' | 'scripts'

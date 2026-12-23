@@ -21,7 +21,7 @@ import {
 import { indicators, loadIndicators } from '../indicators/engine'
 import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
 import { activeLayer, addAim, addLayer, drawingsOf, magnet, tool } from '../state/drawings'
-import { isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, showToast } from '../state/ui'
+import { chartAnchor, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, showToast } from '../state/ui'
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
 import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
 import { alerts, moveAlert } from '../state/alerts'
@@ -30,15 +30,17 @@ import { GridThumb } from '../ui/GridPicker'
 import { Glyph, Icon } from '../ui/Icon'
 import { canAlert } from '../alerts/draft'
 import type { Drawing, DrawingLayer } from '../draw/index'
+import { TypeGlyph } from './ChartMenu'
 import { CANDLES } from './colors'
 import { ChartController, type Look, type Reading } from './controller'
+import { TYPE_NAMES } from './types'
 
 const put = (el: HTMLElement | null, text: string): void => {
   if (el && el.textContent !== text) el.textContent = text
 }
 
 export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidden: boolean; slot: number }) {
-  const { id, symbol, tf, log, volume } = config
+  const { id, symbol, tf, type, log, volume } = config
   const feed = feedId(symbol, config.ext)
   const market = hoursOf(symbol)
   const sessions = sessionsOf(symbol, config.ext)
@@ -75,7 +77,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     currency: info?.quote ?? quote,
     base: info?.base ?? base,
   }
-  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair, volume, market, symbol: about }
+  const look: Look = { colors, type, zone, log, logo, fontSize, linkCrosshair, volume, market, symbol: about }
 
   useLayoutEffect(() => {
     const c = new ChartController(host.current!, look, {
@@ -110,7 +112,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
 
   useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
-  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
+  useEffect(() => ctl?.applyLook(look), [ctl, colors, type, zone, log, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
 
   const waiting = useComputed(() =>
     alerts.value.flatMap(({ id, symbol: of, status, condition: { left, right } }) =>
@@ -202,6 +204,20 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
               <Glyph shape="chevron" />
             </button>
           </>
+        )}
+        {!phone && (
+          <button
+            type="button"
+            class="pane-button"
+            title={`Chart type and more (${TYPE_NAMES[type]})`}
+            aria-label="Chart type and more"
+            onClick={(e) => {
+              selectChart(id)
+              chartAnchor.value = { chart: id, anchor: e.currentTarget }
+            }}
+          >
+            <TypeGlyph type={type} />
+          </button>
         )}
         {!phone && (
           <button
@@ -370,7 +386,17 @@ function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }
         <span>Alert</span>
       </button>
       <span class="spacer" />
-      <ScaleButtons ctl={ctl} config={config} />
+      <button
+        type="button"
+        class="tool more"
+        aria-label="Chart type and more"
+        onClick={(e) => {
+          chartAnchor.value = { chart: config.id, anchor: e.currentTarget }
+        }}
+      >
+        <TypeGlyph type={config.type} />
+        <Glyph shape="chevron" />
+      </button>
     </>
   )
 }
@@ -537,17 +563,15 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       >
         Log
       </button>
-      {!isPhone.value && (
-        <button
-          type="button"
-          class="tool"
-          aria-pressed={ctl.autoScale.value}
-          title="Fit prices to the screen automatically"
-          onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
-        >
-          Auto
-        </button>
-      )}
+      <button
+        type="button"
+        class="tool"
+        aria-pressed={ctl.autoScale.value}
+        title="Fit prices to the screen automatically"
+        onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
+      >
+        Auto
+      </button>
     </>
   )
 }

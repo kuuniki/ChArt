@@ -1,16 +1,21 @@
 import {
+  AreaSeries,
+  BarSeries,
   CandlestickSeries,
   ColorType,
   createChartEx,
   CrosshairMode,
   HistogramSeries,
+  LineSeries,
   LineStyle,
   PriceScaleMode,
+  type AutoscaleInfo,
   type CandlestickData,
   type DeepPartial,
   type IChartApiBase,
   type IPriceLine,
   type ISeriesApi,
+  type LineData,
   type LogicalRange,
   type MouseEventParams,
   type Time,
@@ -35,13 +40,17 @@ import { withAlpha, type CandleColors } from './colors'
 import { AlertLines } from './alert-lines'
 import { joinCrosshair, shareCrosshair, type CrosshairPoint } from './crosshair'
 import { ZonedTimeScale } from './timescale'
+import { heikin, type Averaged, type ChartType } from './types'
 
 const FONT = "'Atkinson Hyperlegible Next Variable', sans-serif"
 const OLDER_MARGIN = 120
 const MAX_STEPS = 60
+const CLEAR = 'rgba(0,0,0,0)'
+const LINE = '#ece6ee'
 
 export interface Look {
   colors: CandleColors
+  type: ChartType
   zone: Zone
   log: boolean
   logo: boolean
@@ -81,6 +90,9 @@ export class ChartController {
   private readonly scale = new ZonedTimeScale()
   private readonly chart: IChartApiBase<Time>
   private readonly candles: ISeriesApi<'Candlestick', Time>
+  /** Draws the prices when they are not candles. The candles stay, unseen: everything else is measured on them. */
+  private face: ISeriesApi<'Bar' | 'Line' | 'Area', Time> | null = null
+  private readonly averages: Averaged[] = []
   private readonly volume: ISeriesApi<'Histogram', Time>
   private readonly undo: (() => void)[] = []
   private look: Look
@@ -137,6 +149,7 @@ export class ChartController {
       // The built-in label shows the last bar on screen, which is wrong as soon as you scroll back.
       lastValueVisible: false,
       priceLineVisible: false,
+      autoscaleInfoProvider: (own: () => AutoscaleInfo | null) => (this.closesOnly ? null : own()),
     })
     this.volume = this.chart.addSeries(HistogramSeries, {
       priceScaleId: '',
@@ -257,7 +270,18 @@ export class ChartController {
     this.volumeDown = withAlpha(down, 0.32)
     this.partialUp = withAlpha(up, 0.14)
     this.partialDown = withAlpha(down, 0.14)
-    this.candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down })
+    const [rise, fall] = look.type === 'candles' || look.type === 'heikin' || look.type === 'hollow' ? [up, down] : [CLEAR, CLEAR]
+    this.candles.applyOptions({
+      upColor: rise,
+      downColor: fall,
+      wickUpColor: rise,
+      wickDownColor: fall,
+      borderUpColor: rise,
+      borderDownColor: fall,
+      borderVisible: look.type === 'hollow',
+    })
+    if (before.type !== look.type) this.changeFace()
+    if (look.type === 'bars') this.face?.applyOptions({ upColor: up, downColor: down })
     this.candles.priceScale().applyOptions({
       mode: look.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
       scaleMargins: { top: 0.12, bottom: look.volume ? 0.2 : 0.08 },
@@ -272,7 +296,7 @@ export class ChartController {
       timeScale: marks,
     })
     if (look.logo) this.tidyLogo()
-    if (before.zone !== look.zone || before.colors !== look.colors || before.market !== look.market) {
+    if (before.zone !== look.zone || before.colors !== look.colors || before.market !== look.market || before.type !== look.type) {
       // Mark weights and volume colours are stored per point, so the points must be handed over again.
       if (before.zone !== look.zone) this.reweigh()
       this.rebuild = true
@@ -281,6 +305,24 @@ export class ChartController {
     const same = JSON.stringify(before.symbol) === JSON.stringify(look.symbol)
     if (before.colors !== look.colors || before.market !== look.market || !same) this.syncLayer()
     if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
+  }
+
+  private get closesOnly(): boolean {
+    return this.look.type === 'line' || this.look.type === 'area'
+  }
+
+  private changeFace(): void {
+    if (this.face) this.chart.removeSeries(this.face)
+    this.face = null
+    const quiet = { lastValueVisible: false, priceLineVisible: false } as const
+    const { type } = this.look
+    if (type === 'bars') this.face = this.chart.addSeries(BarSeries, { ...quiet, thinBars: false })
+    else if (type === 'line') this.face = this.chart.addSeries(LineSeries, { ...quiet, color: LINE, lineWidth: 2 })
+    else if (type === 'area')
+      this.face = this.chart.addSeries(AreaSeries, { ...quiet, lineColor: LINE, lineWidth: 2, topColor: withAlpha(LINE, 0.22), bottomColor: withAlpha(LINE, 0.02) })
+    // Before the candles, because the indicators and drawings are painted with those.
+    this.face?.setSeriesOrder(this.candles.seriesOrder())
+    this.applyFormat()
   }
 
   setAutoScale(on: boolean): void {
@@ -361,6 +403,7 @@ export class ChartController {
         this.layer.update(bars, from)
         // The end of a bar can still change the colour that an indicator gave it.
         const first = this.layer.paintsCandles ? Math.max(0, from - 1) : from
+        if (this.look.type === 'heikin') heikin(bars, this.averages, from)
         for (let i = first; i < bars.length; i++) this.drawOne(bars[i]!, i)
       }
     }
@@ -415,19 +458,40 @@ export class ChartController {
 
   private paintCandles(bars: readonly BarTuple[]): void {
     this.recolor = false
-    this.candles.setData(bars.map((b, i) => this.candle(b, i)))
+    if (this.look.type === 'heikin') heikin(bars, this.averages)
+    const candles = bars.map((b, i) => this.candle(b, i))
+    this.candles.setData(this.face ? bars.map((b) => this.plain(b)) : candles)
+    this.face?.setData(this.closesOnly ? bars.map((b) => this.close(b)) : candles)
+  }
+
+  private plain(b: BarTuple): CandlestickData<Time> {
+    return { time: b[0] as UTCTimestamp, open: b[1], high: b[2], low: b[3], close: b[4] }
+  }
+
+  private close(b: BarTuple): LineData<Time> {
+    return { time: b[0] as UTCTimestamp, value: b[4] }
   }
 
   private candle(b: BarTuple, i: number): CandlestickData<Time> {
     const color = this.layer.paintsCandles ? this.layer.candleColor(i) : undefined
-    const made = { time: b[0] as UTCTimestamp, open: b[1], high: b[2], low: b[3], close: b[4] }
+    const made = this.plain(b)
+    const { type, colors } = this.look
+    if (type === 'hollow') {
+      // Filled when it closed under its open, colored by the close before.
+      const edge = color ?? (b[4] >= (this.series?.bars[i - 1]?.[4] ?? b[1]) ? colors.up : colors.down)
+      return { ...made, color: b[4] >= b[1] ? CLEAR : edge, borderColor: edge, wickColor: edge }
+    }
+    const a = type === 'heikin' ? this.averages[i] : undefined
+    if (a) [made.open, made.high, made.low, made.close] = a
     return color ? { ...made, color, wickColor: color } : made
   }
 
   private drawOne(b: BarTuple, i: number): void {
     const time = b[0] as UTCTimestamp
     const past = b[0] < this.drawnLast
-    this.candles.update(this.candle(b, i), past)
+    const candle = this.candle(b, i)
+    this.candles.update(this.face ? this.plain(b) : candle, past)
+    this.face?.update(this.closesOnly ? this.close(b) : candle, past)
     this.volume.update({ time, value: b[5], color: this.volumeColor(b) }, past)
     if (!past) this.drawnLast = b[0]
   }
@@ -450,6 +514,7 @@ export class ChartController {
   private reweigh(): void {
     this.keepRange = this.chart.timeScale().getVisibleLogicalRange()
     this.candles.setData([])
+    this.face?.setData([])
     this.volume.setData([])
   }
 
@@ -459,8 +524,15 @@ export class ChartController {
     const tick = this.tick ?? (last ? guessTick(last[4]) : 0.01)
     if (tick === this.usedTick) return
     this.usedTick = tick
-    this.candles.applyOptions({ priceFormat: { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } })
+    this.applyFormat()
     this.syncLayer()
+  }
+
+  private applyFormat(): void {
+    const tick = this.usedTick || 0.01
+    const priceFormat = { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } as const
+    this.candles.applyOptions({ priceFormat })
+    this.face?.applyOptions({ priceFormat })
   }
 
   private read(): void {

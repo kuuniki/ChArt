@@ -1,0 +1,95 @@
+import { hoursOf } from '../data/market'
+import type { ChartConfig } from '../lib/workspace'
+import { layout, updateChart } from '../state/app'
+import { chartAnchor } from '../state/ui'
+import { Modal } from '../ui/Modal'
+import { CHART_TYPES, TYPE_NAMES, type ChartType } from './types'
+
+/** Small pictures of the ways to draw prices. The stroke is the text color; `up` and `down` follow the candles. */
+export function TypeGlyph({ type }: { type: ChartType }) {
+  return (
+    <svg class="type-glyph" viewBox="0 0 24 20" width="24" height="20" aria-hidden="true">
+      {type === 'candles' && (
+        <>
+          <path class="up" d="M6 2v16M3.5 6h5v8h-5z" />
+          <path class="down" d="M17 3v14M14.5 5h5v7h-5z" />
+        </>
+      )}
+      {type === 'hollow' && (
+        <>
+          <path class="up open" d="M6 2v4M6 14v4M3.5 6h5v8h-5z" />
+          <path class="down" d="M17 3v14M14.5 5h5v7h-5z" />
+        </>
+      )}
+      {type === 'heikin' && (
+        <>
+          <path class="up" d="M4 10v8M2 11h4v5H2z" />
+          <path class="up" d="M10 5v9M8 7h4v6H8z" />
+          <path class="up" d="M16 2v8M14 3h4v6h-4z" />
+          <path class="down" d="M22 3v7M20.5 4h3v4h-3z" />
+        </>
+      )}
+      {type === 'bars' && (
+        <>
+          <path class="up line" d="M6 2v16M2.5 14H6M6 5h3.5" />
+          <path class="down line" d="M17 3v14M13.5 6H17M17 13h3.5" />
+        </>
+      )}
+      {type === 'line' && <path class="line" d="M2 15l5-6 5 3 5-8 5 3" />}
+      {type === 'area' && (
+        <>
+          <path class="shade" d="M2 15l5-6 5 3 5-8 5 3v11H2z" />
+          <path class="line" d="M2 15l5-6 5 3 5-8 5 3" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+export function ChartMenuHost() {
+  const open = chartAnchor.value
+  const config = open && layout.value.charts.find((c) => c.id === open.chart)
+  if (!config) return null
+  return <ChartMenu config={config} anchor={open.anchor} />
+}
+
+function ChartMenu({ config, anchor }: { config: ChartConfig; anchor: Element }) {
+  const close = () => {
+    chartAnchor.value = null
+  }
+  return (
+    <Modal class="menu chart-menu" label="Chart" anchor={anchor} close={close}>
+      <div class="types" role="radiogroup" aria-label="Chart type">
+        {CHART_TYPES.map((type) => (
+          <button
+            type="button"
+            role="radio"
+            key={type}
+            aria-checked={type === config.type}
+            class={type === config.type ? 'type on' : 'type'}
+            onClick={() => updateChart(config.id, { type })}
+          >
+            <TypeGlyph type={type} />
+            {TYPE_NAMES[type]}
+          </button>
+        ))}
+      </div>
+      <div class="chart-switches">
+        <Switch label="Log scale" on={config.log} flip={() => updateChart(config.id, { log: !config.log })} />
+        <Switch label="Volume" on={config.volume} flip={() => updateChart(config.id, { volume: !config.volume })} />
+        {hoursOf(config.symbol) === 'us_stocks' && (
+          <Switch label="Extended hours" on={config.ext} flip={() => updateChart(config.id, { ext: !config.ext })} />
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function Switch({ label, on, flip }: { label: string; on: boolean; flip: () => void }) {
+  return (
+    <button type="button" class="switch-row" role="switch" aria-checked={on} onClick={flip}>
+      <span>{label}</span>
+      <i class="switch" />
+    </button>
+  )
+}

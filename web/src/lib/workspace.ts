@@ -1,4 +1,5 @@
 import { migrateIndicators, type IndicatorConfig } from '../indicators/config'
+import { CHART_TYPES, type ChartType } from '../chart/types'
 import { isTimeframe, type Timeframe } from './timeframe'
 
 export const GRIDS = ['1', '2h', '2v', '3', '4', '6', '8', '9', '12', '16'] as const
@@ -18,6 +19,8 @@ export interface ChartConfig {
   id: string
   symbol: string
   tf: Timeframe
+  /** How the prices are drawn. */
+  type: ChartType
   log: boolean
   indicators: IndicatorConfig[]
   /** Heights of the indicator panes as a share of the candle pane, by indicator id. */
@@ -115,6 +118,7 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
           id: uniqueId(c['id'], chartIds),
           symbol: c['symbol'] as string,
           tf: isTimeframe(c['tf']) ? c['tf'] : '1h',
+          type: CHART_TYPES.includes(c['type'] as ChartType) ? (c['type'] as ChartType) : 'candles',
           log: c['log'] === true,
           indicators: migrateIndicators(c['indicators'], newId),
           split: Object.fromEntries(
@@ -167,6 +171,7 @@ export function fillCharts(layout: Layout, symbols: readonly string[]): Layout {
       id,
       symbol: symbol ?? pool[charts.length % pool.length]!,
       tf,
+      type: charts[0]?.type ?? 'candles',
       log: false,
       indicators,
       split: { ...charts[0]?.split },
