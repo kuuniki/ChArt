@@ -518,7 +518,7 @@ impl Alerts {
     }
 
     /// Makes an alert or changes one. A changed rule starts watching from now.
-    pub async fn put(&self, alert: Alert) -> Result<(), String> {
+    pub async fn put(&self, mut alert: Alert) -> Result<(), String> {
         alert.validate().map_err(|why| why.to_string())?;
         let tf: Timeframe = alert
             .series
@@ -529,6 +529,7 @@ impl Alerts {
         if tf.base(hub.info().native).is_none() {
             return Err(format!("{} has no {tf} bars.", hub.info().name));
         }
+        alert.tick = self.engine.tick(&alert.series.symbol);
         let (left, right) = alert.condition.operands();
         for operand in [left, right] {
             if let Operand::Indicator(r) = operand {

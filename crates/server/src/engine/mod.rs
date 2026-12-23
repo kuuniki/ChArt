@@ -91,6 +91,11 @@ impl Engine {
         Err(format!("There is no symbol called {}.", printable(id)))
     }
 
+    pub fn tick(&self, id: &str) -> Option<f64> {
+        let (source, native) = self.locate(id)?;
+        source.catalog.tick(native)
+    }
+
     pub fn unwatch(&self, id: &str, tf: Timeframe, client: &Outbox) {
         if let Some((source, native)) = self.locate(id) {
             source.hub.unwatch(native, tf, client);

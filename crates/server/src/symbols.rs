@@ -102,6 +102,15 @@ impl Catalog {
         REFRESH
     }
 
+    /// The smallest price step of a listed symbol.
+    pub fn tick(&self, native: &str) -> Option<f64> {
+        let listed = self.provider.listed(native);
+        self.list()
+            .iter()
+            .find(|s| s.native() == listed)
+            .map(|s| s.tick)
+    }
+
     /// Whether `native` is listed. Without any list, every plausible name gets a chance.
     pub async fn knows(&self, native: &str) -> bool {
         if !plausible_native(native) {

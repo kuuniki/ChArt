@@ -94,7 +94,7 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 * `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
 * `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.
-* `GET /api/alerts` → `{alerts, fired}`; `PUT|DELETE /api/alerts/{id}`, `POST /api/alerts/{id}/on|off`, `DELETE /api/alerts/log`. At most 200 alerts, and the last 200 times one went off
+* `GET /api/alerts` → `{alerts, log}`; `PUT|DELETE /api/alerts/{id}`, `POST /api/alerts/{id}/on|off`, `DELETE /api/alerts/log`. At most 200 alerts, and the last 200 times one went off
 * `GET /api/push` → `{publicKey, devices}`; `POST /api/push/devices` `{name?, subscription, old?}` signs this browser up (`old`: the address it had before),
   `DELETE /api/push/devices/{id}`, `POST …/{id}/test` sends one notification and answers with what the push service said
 * Errors: `{error: "plain sentence"}` with a fitting status.

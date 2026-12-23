@@ -123,7 +123,10 @@ async fn a_price_alert_reaches_the_page_and_the_phone() {
     trade(&fake, 2, HIGH);
     let firing = fired(&mut browser).await;
     assert_eq!(firing["title"], "BTC/USD 1h");
-    assert_eq!(firing["body"], "Price crossed above 50,000, now 60,000");
+    assert_eq!(
+        firing["body"],
+        "Price crossed above 50,000.00, now 60,000.00"
+    );
     until_sent(&push, 1).await;
     assert_eq!(
         push.sent.lock().unwrap()[0],
@@ -269,7 +272,7 @@ async fn an_alert_follows_its_line() {
     trade(&fake, 5, HIGH);
     assert_eq!(
         fired(&mut browser).await["body"],
-        "Price crossed above Resistance, now 60,000"
+        "Price crossed above Resistance, now 60,000.00"
     );
 
     server.call("POST", "/api/alerts/a/on", None).await;

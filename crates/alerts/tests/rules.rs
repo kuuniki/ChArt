@@ -103,6 +103,7 @@ fn alert(condition: Condition, check: Check, repeat: Repeat) -> Alert {
         id: "a".into(),
         name: String::new(),
         ticker: String::new(),
+        tick: None,
         series: key(),
         condition,
         check,

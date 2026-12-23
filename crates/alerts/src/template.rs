@@ -40,9 +40,33 @@ pub fn format_number(x: f64) -> String {
     }
 }
 
-/// The same with a comma between thousands, for sentences.
-fn grouped(x: f64) -> String {
-    let text = format_number(x);
+/// Decimal places that write a price step exactly: 0.01 is 2, 0.25 is 2, 5 is 0.
+fn digits(tick: Option<f64>) -> Option<usize> {
+    let tick = tick.filter(|t| t.is_finite() && *t > 0.0)?;
+    (0..=10).find(|d| {
+        let scaled = tick * 10_f64.powi(*d as i32);
+        (scaled - scaled.round()).abs() < 1e-6 * scaled.max(1.0) && scaled.round() >= 1.0
+    })
+}
+
+/// A number for a placeholder: no more places than the symbol's prices have, but at least `least`.
+/// A price between two steps comes from averaging bid and ask.
+fn plain(x: f64, tick: Option<f64>, least: usize) -> String {
+    match digits(tick) {
+        Some(d) if x.is_finite() => {
+            let places = d.max(least);
+            format_number(format!("{x:.places$}").parse().unwrap_or(x))
+        }
+        _ => format_number(x),
+    }
+}
+
+/// A price as the chart writes it, with a comma between thousands, for sentences.
+fn grouped(x: f64, tick: Option<f64>) -> String {
+    let text = match digits(tick) {
+        Some(places) if x.is_finite() => format!("{x:.places$}"),
+        _ => format_number(x),
+    };
     let whole = text.find('.').unwrap_or(text.len());
     let first = usize::from(text.starts_with('-'));
     if !text[first..whole].bytes().all(|b| b.is_ascii_digit()) {
@@ -106,10 +130,14 @@ pub(crate) fn describe(alert: &Alert) -> String {
             right,
         } => ("is below", left, right),
     };
-    format!("{} {verb} {}", operand(left), operand(right))
+    format!(
+        "{} {verb} {}",
+        operand(left, alert.tick),
+        operand(right, alert.tick)
+    )
 }
 
-fn operand(operand: &Operand) -> String {
+fn operand(operand: &Operand, tick: Option<f64>) -> String {
     let named = |label: &str, other: &str| {
         let label = label.trim();
         if label.is_empty() { other } else { label }.to_owned()
@@ -123,7 +151,7 @@ fn operand(operand: &Operand) -> String {
             PriceField::Volume => "Volume",
         }
         .into(),
-        Operand::Level { value } => grouped(*value),
+        Operand::Level { value } => grouped(*value, tick),
         Operand::Indicator(r) => named(&r.label, &r.id),
         Operand::Drawing(d) => named(&d.label, "your line"),
     }
@@ -141,8 +169,22 @@ pub(crate) fn render(alert: &Alert, firing: &Firing) -> String {
         } else {
             "price"
         };
-        return format!("{}, {word} {}", describe(alert), grouped(firing.price));
+        return format!(
+            "{}, {word} {}",
+            describe(alert),
+            grouped(firing.price, alert.tick)
+        );
     }
+    let price = |x| plain(x, alert.tick, 0);
+    let (left, right) = alert.condition.operands();
+    // An RSI needs its own places, however coarse the prices are.
+    let value = |x, of: &Operand| match of {
+        Operand::Indicator(_) => plain(x, alert.tick, 2),
+        Operand::Price {
+            field: PriceField::Volume,
+        } => format_number(x),
+        _ => price(x),
+    };
     expand(&alert.message, |name| {
         let exchange = alert.series.symbol.split_once(':').map_or("", |(e, _)| e);
         Some(match name {
@@ -152,14 +194,14 @@ pub(crate) fn render(alert: &Alert, firing: &Firing) -> String {
             "interval" => alert.series.tf.clone(),
             "name" => alert.name.clone(),
             "condition" => describe(alert),
-            "open" => format_number(firing.candle.o),
-            "high" => format_number(firing.candle.h),
-            "low" => format_number(firing.candle.l),
-            "close" => format_number(firing.candle.c),
+            "open" => price(firing.candle.o),
+            "high" => price(firing.candle.h),
+            "low" => price(firing.candle.l),
+            "close" => price(firing.candle.c),
             "volume" => format_number(firing.candle.v),
-            "price" => format_number(firing.price),
-            "value" | "plot_0" => format_number(firing.left),
-            "level" => format_number(firing.right),
+            "price" => price(firing.price),
+            "value" | "plot_0" => value(firing.left, left),
+            "level" => value(firing.right, right),
             "time" => iso_utc(firing.candle.t),
             "timenow" => iso_utc(firing.fired_at),
             _ => return None,
@@ -197,9 +239,16 @@ mod tests {
         assert_eq!(format_number(0.1 + 0.2), "0.3");
         assert_eq!(format_number(0.000_012_34), "0.00001234");
         assert_eq!(format_number(-0.0), "0");
+        assert_eq!(grouped(3_358.736_25, Some(0.001)), "3,358.736");
+        assert_eq!(grouped(-1_250_000.0, Some(0.25)), "-1,250,000.00");
+        assert_eq!(grouped(1_250_000.5, None), "1,250,000.5");
+        assert_eq!(grouped(0.000_012_34, Some(1e-8)), "0.00001234");
+        assert_eq!(plain(1.221_835, Some(0.00001), 0), "1.22184");
+        assert_eq!(plain(70.123_456, Some(5.0), 2), "70.12");
+        assert_eq!(plain(60_000.0, Some(0.01), 0), "60000");
         assert_eq!(format_number(f64::NAN), "n/a");
         assert_eq!(
-            [999.0, 1000.0, -1_234_567.891, 0.5, f64::NAN].map(grouped),
+            [999.0, 1000.0, -1_234_567.891, 0.5, f64::NAN].map(|x| grouped(x, None)),
             ["999", "1,000", "-1,234,567.891", "0.5", "n/a"]
         );
     }

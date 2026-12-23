@@ -188,6 +188,9 @@ pub struct Alert {
     /// The symbol as people write it, such as `BTC/USD`, for texts.
     #[serde(default)]
     pub ticker: String,
+    /// The smallest price step of the symbol, for texts. The server fills it in.
+    #[serde(default)]
+    pub tick: Option<f64>,
     #[serde(flatten)]
     pub series: SeriesKey,
     pub condition: Condition,
