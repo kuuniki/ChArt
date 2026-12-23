@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../src/data/api'
 import { SeriesPool, type SeriesFeed } from '../src/data/series'
 import type { BarTuple, CandlesResponse } from '../src/lib/types'
 
@@ -84,5 +85,30 @@ describe('series', () => {
     vi.advanceTimersByTime(31000)
     expect(feed.unsubscribe).toHaveBeenCalledTimes(1)
     expect(pool.get('x:Y', '1m')).toBeUndefined()
+  })
+
+  it('knows from which bar on the volume is partial', async () => {
+    const { pool, replies } = setup()
+    const s = pool.acquire('x:Y', '1m')
+    replies[0]!.ok({ ...page([bar(60), bar(120), bar(180)]), partial_from: 120 })
+    await settle()
+    expect([s.partialFrom, s.partial.value]).toEqual([120, true])
+    s.live(bar(240), true)
+    s.live(bar(120), false) // the full volume of this bar has arrived
+    expect(s.partialFrom).toBe(180)
+    void s.refresh()
+    s.live(bar(300), true)
+    replies[1]!.ok(page([bar(120), bar(180), bar(240)]))
+    await settle()
+    expect(s.partialFrom).toBe(300)
+    s.live(bar(300), false)
+    expect(s.partial.value).toBe(false)
+  })
+  it('says when the source needs keys', async () => {
+    const { pool, replies } = setup()
+    const s = pool.acquire('x:Y', '1m')
+    replies[0]!.fail(new ApiError(424, 'Add keys'))
+    await settle()
+    expect(s.needsKeys).toBe(true)
   })
 })

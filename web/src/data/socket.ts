@@ -2,9 +2,10 @@ import { signal } from '@preact/signals'
 import type { Timeframe } from '../lib/timeframe'
 
 export type ServerMessage =
-  | { type: 'bar'; symbol: string; tf: string; bar: unknown; closed: boolean }
+  | { type: 'bar'; symbol: string; tf: string; bar: unknown; closed: boolean; partial?: boolean }
   | { type: 'quote'; symbol: string; last: number; open24h: number | null }
-  | { type: 'status'; provider: string; state: string }
+  | { type: 'status'; provider: string; state: string; message?: string }
+  | { type: 'notice'; symbol: string; message?: string }
   | { type: 'resync'; symbol: string; tf: string }
   | { type: 'state'; key: string; rev: number }
   | { type: 'error'; message: string }

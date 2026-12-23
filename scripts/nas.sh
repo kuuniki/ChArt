@@ -75,10 +75,10 @@ say 'Loading the new version'
 before="$(docker inspect -f '{{.Image}}' wickit 2>/dev/null || true)"
 gunzip -c "$here/image.tar.gz" | docker load -q
 
-mkdir -p "$dir/data"
+mkdir -p "$dir/data" "$dir/keys"
 # The app runs as user 1000 without any rights outside this folder.
-chown -R 1000:1000 "$dir/data"
-chmod 700 "$dir/data"
+chown -R 1000:1000 "$dir/data" "$dir/keys"
+chmod 700 "$dir/data" "$dir/keys"
 if [ -f "$dir/compose.yaml" ]; then cp "$dir/compose.yaml" "$dir/compose.previous.yaml"; fi
 cp "$here/compose.yaml" "$dir/compose.yaml"
 if [ -n "$before" ]; then docker tag "$before" wickit:previous; fi

@@ -1,11 +1,12 @@
-import { useComputed } from '@preact/signals'
+import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { infoOf, pool, providerName, providerOf, providers, quoteOf } from '../data/market'
+import { countsTicks, feedId, hoursOf, infoOf, noticeOf, pool, providerName, providerOf, providers, quoteOf, refreshHours, sessionsOf } from '../data/market'
 import type { Series } from '../data/series'
-import { formatCountdown, formatPercent, formatPrice, formatVolume, symbolParts } from '../lib/format'
+import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, symbolParts } from '../lib/format'
 import { everySecond } from '../lib/frame'
-import { bucketStart, tfName, tfSeconds, TIMEFRAMES } from '../lib/timeframe'
+import { barClock } from '../lib/sessions'
+import { tfName, TIMEFRAMES } from '../lib/timeframe'
 import { gridCount, type ChartConfig } from '../lib/workspace'
 import {
   activeChart,
@@ -19,7 +20,7 @@ import {
 } from '../state/app'
 import { indicators, loadIndicators } from '../indicators/engine'
 import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
-import { isPhone, openMenu, openSearch, overlay } from '../state/ui'
+import { isPhone, openMenu, openSearch, openSettings, overlay } from '../state/ui'
 import { GridThumb } from '../ui/GridPicker'
 import { Glyph, Icon } from '../ui/Icon'
 import { CANDLES } from './colors'
@@ -31,6 +32,9 @@ const put = (el: HTMLElement | null, text: string): void => {
 
 export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidden: boolean; slot: number }) {
   const { id, symbol, tf, log, volume } = config
+  const feed = feedId(symbol, config.ext)
+  const market = hoursOf(symbol)
+  const sessions = sessionsOf(symbol, config.ext)
   const phone = isPhone.value
   const active = activeChart.value.id === id
   const full = maximised.value === id
@@ -48,18 +52,21 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const legend = useRef<HTMLDivElement>(null)
   const rows = useRef<HTMLDivElement>(null)
   const lib = indicators.value
+  // Quotes follow regular hours; a chart with extended hours compares its own newest price.
+  const newest = useSignal<number | null>(null)
   const [ctl, setCtl] = useState<ChartController | null>(null)
   const [series, setSeries] = useState<Series | null>(null)
 
   const info = infoOf(symbol).value
   const { base, quote } = symbolParts(symbol, info ?? undefined)
   const label = quote ? `${base}/${quote}` : base
-  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair, volume }
+  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair, volume, market }
 
   useLayoutEffect(() => {
     const c = new ChartController(host.current!, look)
     c.onReading = (r) => {
       showReading(r, legend.current, price.current)
+      newest.value = r.last?.[4] ?? null
       showIndicatorValues(rows.current, c, r)
     }
     c.onSplit = (split) => updateChart(id, { split })
@@ -70,14 +77,14 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   useEffect(() => {
     if (!ctl) return
     put(price.current, '')
-    const s = pool.acquire(symbol, tf)
+    const s = pool.acquire(feed, tf)
     ctl.setSeries(s)
     setSeries(s)
     return () => pool.release(s)
-  }, [ctl, symbol, tf])
+  }, [ctl, feed, tf])
 
-  useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, symbol, tf, info?.tick])
-  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume])
+  useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
+  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume, market])
 
   const some = config.indicators.length > 0
   useEffect(() => {
@@ -90,13 +97,23 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   useEffect(
     () =>
       everySecond((nowMs) => {
+        const el = count.current
+        if (!el) return
+        refreshHours()
         const now = nowMs / 1000
-        const size = tfSeconds(tf)
-        const left = bucketStart(now, tf) + size - now
-        put(count.current, formatCountdown(Math.ceil(left)))
-        if (wick.current) wick.current.style.transform = `scaleX(${(left / size).toFixed(4)})`
+        const clock = sessions === undefined ? null : barClock(now, tf, sessions)
+        let left = 0
+        if (!clock) put(el, '')
+        else if ('end' in clock) {
+          left = (clock.end - now) / clock.size
+          put(el, formatCountdown(Math.ceil(clock.end - now)))
+        } else put(el, 'Closed')
+        const opens = clock && 'opens' in clock ? clock.opens : null
+        const title = opens ? `The market opens ${formatStamp(opens, zone, false)}` : 'Time until this bar closes'
+        if (el.title !== title) el.title = title
+        if (wick.current) wick.current.style.transform = `scaleX(${left.toFixed(4)})`
       }),
-    [tf],
+    [tf, sessions, zone],
   )
 
   return (
@@ -116,7 +133,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         </button>
         <div class="now">
           <span ref={price} class="price" />
-          <Change key={symbol} symbol={symbol} />
+          <Change key={feed} symbol={symbol} {...(feed === symbol ? {} : { last: newest })} />
         </div>
         {!phone && (
           <>
@@ -160,7 +177,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <span>Indicators</span>
           </button>
         )}
-        <span ref={count} class="countdown" title="Time until this bar closes" />
+        <span ref={count} class="countdown" />
         {phone ? (
           <Pager />
         ) : (
@@ -201,10 +218,11 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <b />
           </span>
           <span class="legend-volume">
-            Vol <b />
+            {countsTicks(symbol) ? 'Ticks' : 'Vol'} <b />
+            <i> partial</i>
           </span>
         </div>
-        {ctl && lib && some && <IndicatorRows config={config} ctl={ctl} lib={lib} root={rows} dense={!phone && !full && gridCount(grid) >= 9} />}
+        {ctl && lib && some && <IndicatorRows config={config} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
         {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} />}
       </div>
       {phone && ctl && (
@@ -323,11 +341,11 @@ function Pager() {
   )
 }
 
-export function Change({ symbol }: { symbol: string }) {
+export function Change({ symbol, last }: { symbol: string; last?: ReadonlySignal<number | null> }) {
   const q = quoteOf(symbol)
   const ratio = useComputed(() => {
     const v = q.value
-    return v?.open24h ? v.last / v.open24h - 1 : NaN
+    return v?.open24h ? (last?.value ?? v.last) / v.open24h - 1 : NaN
   })
   const text = useComputed(() => (Number.isNaN(ratio.value) ? '' : formatPercent(ratio.value)))
   const tone = useComputed(() => {
@@ -335,7 +353,7 @@ export function Change({ symbol }: { symbol: string }) {
     return `change ${Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
   })
   return (
-    <span class={tone} title="Change over 24 hours">
+    <span class={tone} title={hoursOf(symbol) === 'always' ? 'Change over 24 hours' : 'Change since the previous close'}>
       {text}
     </span>
   )
@@ -357,11 +375,23 @@ function showReading(r: Reading, legend: HTMLElement | null, price: HTMLElement 
   put(cells[5]!, formatVolume(v))
   const tone = Math.abs(change) < 0.00005 ? 'flat' : change > 0 ? 'up' : 'down'
   if (legend.dataset['tone'] !== tone) legend.dataset['tone'] = tone
+  legend.classList.toggle('partial', r.partial)
 }
 
 function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConfig }) {
   return (
     <>
+      {hoursOf(config.symbol) === 'us_stocks' && (
+        <button
+          type="button"
+          class="tool"
+          aria-pressed={config.ext}
+          title="Trading before and after regular hours"
+          onClick={() => updateChart(config.id, { ext: !config.ext })}
+        >
+          Ext
+        </button>
+      )}
       <button
         type="button"
         class="tool"
@@ -401,7 +431,8 @@ function Overlays({
   const state = series.state.value
   const older = series.older.value
   const away = ctl.away.value
-  const feed = providers.value.find((p) => p.id === providerOf(config.symbol))?.status
+  const source = providers.value.find((p) => p.id === providerOf(config.symbol))
+  const notice = noticeOf(series.symbol).value
 
   useEffect(() => {
     setSlow(false)
@@ -422,9 +453,15 @@ function Overlays({
           {series.error}
         </p>
         <div class="cover-actions">
-          <button type="button" class="button" onClick={() => void series.refresh()}>
-            Try again
-          </button>
+          {series.needsKeys ? (
+            <button type="button" class="button" onClick={() => openSettings('sources')}>
+              Open Settings
+            </button>
+          ) : (
+            <button type="button" class="button" onClick={() => void series.refresh()}>
+              Try again
+            </button>
+          )}
           <button type="button" class="button quiet" onClick={() => openSearch('chart')}>
             Pick another symbol
           </button>
@@ -448,12 +485,13 @@ function Overlays({
   return (
     <>
       <div class="notes">
-        {feed === 'down' && (
+        {source?.status === 'down' && (
           <span class="note bad">
             <Icon name="warning" size={16} />
-            {providerName(providerOf(config.symbol))} is offline. Reconnecting.
+            {source.message ?? `${source.name} is offline. Reconnecting.`}
           </span>
         )}
+        {notice && <span class="note">{notice}</span>}
         {older === 'loading' && <span class="note">Loading older bars</span>}
         {older === 'error' && (
           <button type="button" class="note press" onClick={() => ctl.retryOlder()}>

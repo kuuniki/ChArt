@@ -22,6 +22,8 @@ export interface ChartConfig {
   indicators: IndicatorConfig[]
   /** Heights of the indicator panes as a share of the candle pane, by indicator id. */
   split: Record<string, number>
+  /** Stocks only: with trading before and after regular hours. */
+  ext: boolean
   /** Volume bars under the candles. */
   volume: boolean
   /** The names of the indicators over the candles are folded away. */
@@ -118,6 +120,7 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
           split: Object.fromEntries(
             Object.entries(obj(c['split'])).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0),
           ),
+          ext: c['ext'] === true,
           volume: c['volume'] !== false,
           folded: c['folded'] === true,
         }),
@@ -167,6 +170,7 @@ export function fillCharts(layout: Layout, symbols: readonly string[]): Layout {
       log: false,
       indicators,
       split: { ...charts[0]?.split },
+      ext: charts[0]?.ext ?? false,
       volume: charts[0]?.volume ?? true,
       folded: charts[0]?.folded ?? false,
     })

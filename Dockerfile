@@ -33,17 +33,18 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && install -D target/release/wickit-server /out/wickit-server
 
 FROM debian:trixie-slim
-RUN install -d -o 1000 -g 1000 -m 0700 /data
+RUN install -d -o 1000 -g 1000 -m 0700 /data /keys
 COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=server /out/wickit-server /usr/local/bin/wickit-server
 COPY --from=web /src/web/dist/ /app/web/
 COPY LICENSES.md /app/LICENSES.md
 ENV WICKIT_DATA=/data \
+    WICKIT_KEY_FILE=/keys/vault.key \
     WICKIT_WEB=/app/web \
     WICKIT_BIND=0.0.0.0:8095
 USER 1000:1000
 LABEL app=wickit
-VOLUME ["/data"]
+VOLUME ["/data", "/keys"]
 EXPOSE 8095
 # The slim image has no curl; bash can open the socket itself.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

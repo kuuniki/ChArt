@@ -13,7 +13,7 @@ import {
 } from 'lightweight-charts'
 import { signal } from '@preact/signals'
 import { onFrame, cancelFrame } from '../lib/frame'
-import type { BarTuple } from '../lib/types'
+import type { BarTuple, Hours } from '../lib/types'
 import { settingsOf, type IndicatorConfig } from './config'
 import type { Indicators } from './engine'
 import { paintFills, paintLines, visibleRange, type Drawn, type OutputStyle, type View } from './paint'
@@ -168,6 +168,7 @@ export class IndicatorLayer {
     lib: Indicators,
     configs: readonly IndicatorConfig[],
     tfSeconds: number,
+    market: Hours,
     look: LayerLook,
     split: Record<string, number>,
   ): void {
@@ -180,12 +181,12 @@ export class IndicatorLayer {
       const meta = lib.find(config.kind)
       if (!meta || config.off) continue
       const settings = settingsOf(meta, config)
-      const key = JSON.stringify([config.kind, tfSeconds, settings])
+      const key = JSON.stringify([config.kind, tfSeconds, market, settings])
       let item = old.get(config.id)
       if (item && item.key === key) {
         old.delete(config.id)
         item.config = config
-      } else item = new Item(this.chart, meta, config, key, lib.engine.create(meta.id, settings, tfSeconds))
+      } else item = new Item(this.chart, meta, config, key, lib.engine.create(meta.id, settings, tfSeconds, market))
       item.styles = stylesOf(meta, config, look)
       next.push(item)
     }

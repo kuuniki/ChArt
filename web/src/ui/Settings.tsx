@@ -1,11 +1,14 @@
+import { useLayoutEffect, useRef } from 'preact/hooks'
 import { CANDLES } from '../chart/colors'
 import { loadProviders, providers, providersError } from '../data/market'
 import { socket } from '../data/socket'
-import type { FeedState } from '../lib/types'
+import type { ProviderInfo } from '../lib/types'
 import { COLOR_SETS } from '../lib/workspace'
 import { account, prefs, saveState, setPrefs } from '../state/app'
+import { settingsPart } from '../state/ui'
+import { Keys, useKeyForms } from './Keys'
 
-const FEED: Record<FeedState, string> = {
+const FEED: Record<ProviderInfo['status'], string> = {
   live: 'Live',
   connecting: 'Connecting',
   down: 'Offline',
@@ -34,6 +37,14 @@ function CandleSample({ up, down }: { up: string; down: string }) {
 
 export function SettingsBody() {
   const p = prefs.value
+  const { forms, error: keysError, reload } = useKeyForms()
+  const sources = useRef<HTMLElement>(null)
+  const ready = forms !== null
+  useLayoutEffect(() => {
+    if (!ready || settingsPart.peek() !== 'sources') return
+    settingsPart.value = null
+    sources.current?.scrollIntoView()
+  }, [ready])
   const offset = -new Date().getTimezoneOffset()
   const hours = `UTC${offset < 0 ? '\u2212' : '+'}${Math.floor(Math.abs(offset) / 60)}${offset % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`
   return (
@@ -62,9 +73,9 @@ export function SettingsBody() {
             UTC
           </button>
         </div>
-        <p class="fine">Daily and weekly bars always use UTC dates.</p>
+        <p class="fine">Daily and weekly bars show the date of their market.</p>
       </section>
-      <section class="group">
+      <section class="group" ref={sources}>
         <h2>Data sources</h2>
         {socket.offline.value && <p class="alert">No live connection to Wickit. Reconnecting.</p>}
         {providersError.value && providers.value.length === 0 && (
@@ -76,18 +87,32 @@ export function SettingsBody() {
           </p>
         )}
         <ul class="sources">
-          {providers.value.map((s) => (
-            <li key={s.id}>
-              <span class="source-name">
-                <b>{s.name}</b>
-                <span class="feed" data-state={s.status}>
-                  {FEED[s.status] ?? s.status}
+          {providers.value.map((s) => {
+            const form = forms?.find((f) => f.provider === s.id)
+            const missing = s.keys === false
+            return (
+              <li key={s.id}>
+                <span class="source-name">
+                  <b>{s.name}</b>
+                  <span class="feed" data-state={missing ? 'idle' : s.status}>
+                    {missing ? 'Needs keys' : (FEED[s.status] ?? s.status)}
+                  </span>
                 </span>
-              </span>
-              {s.notes.length > 0 && <small>{Array.isArray(s.notes) ? s.notes.join(' ') : s.notes}</small>}
-            </li>
-          ))}
+                {!missing && s.message && <p class="source-message">{s.message}</p>}
+                {s.notes && <small>{s.notes}</small>}
+                {form && <Keys form={form} reload={reload} />}
+              </li>
+            )
+          })}
         </ul>
+        {keysError && (
+          <p class="alert">
+            {keysError}{' '}
+            <button type="button" class="text-button" onClick={reload}>
+              Try again
+            </button>
+          </p>
+        )}
       </section>
       <section class="group about">
         <h2>About</h2>

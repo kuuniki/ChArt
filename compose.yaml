@@ -10,6 +10,8 @@ services:
       - "127.0.0.1:8095:8095"
     volumes:
       - ./data:/data
+      # Opens the saved keys in ./data. Apart from it, so that a backup of ./data alone gives nothing away.
+      - ./keys:/keys
     tmpfs:
       - /tmp:size=16m
     mem_limit: 256m

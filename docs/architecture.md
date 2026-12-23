@@ -20,7 +20,16 @@ Build for baseline x86-64 (no AVX/AVX2 flags). `scripts/deploy.sh` builds on the
 
 `Bar { t: i64 (unix seconds, bar open, UTC), o,h,l,c,v: f64 }`.
 `Timeframe`: `1m 5m 15m 30m 1h 2h 4h 1D 1W` (these exact strings on the wire).
-Bucket start = floor(t / size) * size, except `1W`, which starts Monday 00:00 UTC.
+A `Calendar` turns times into bars and back:
+
+| Market | Intraday bars count from | `1D` runs | Closed |
+|---|---|---|---|
+| crypto (`always`) | 00:00 UTC | 00:00 to 24:00 UTC | never |
+| US stocks (`us_stocks`) | 09:30 New York, or 04:00 with extended hours | 09:30 to 16:00, or 04:00 to 20:00 | nights, weekends, holidays (from Alpaca's calendar, rules until it is known) |
+| forex, gold, oil (`forex`) | 17:00 New York | 17:00 to 17:00 New York | Friday 17:00 to Sunday 17:00 New York |
+
+A bar's `t` is the moment it opens for intraday bars, 00:00 UTC of the trading date for `1D`, and that week's Monday for `1W`.
+A US stock with extended hours is its own series: `alpaca:AAPL_EXT`. The chart saves only a switch (`ext`), so lists, drawings and alerts share one symbol.
 A timeframe that a provider lacks is aggregated from a base timeframe that divides it.
 Weekly is ALWAYS aggregated from 1D, because exchange weekly bars can start on Thursday.
 
@@ -51,6 +60,12 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
   Deep paged history. Emit `Trade`; the engine builds the forming bar, and re-fetches it from REST on
   subscribe, on reconnect and shortly after each close, so missed trades cannot leave a wrong bar.
 * A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`) exists for tests.
+* **Alpaca** (keys): history from the full market feed older than 15 minutes, live trades from IEX, 30 symbols, one connection for the whole account.
+  `Coverage` says for each bar whether its volume is the whole market's; the chart draws and labels the rest as partial. Prices are split-adjusted;
+  a daily check drops the saved bars of a symbol that split.
+* **OANDA** (token): mid prices, volume is a count of price changes ("Ticks" on the chart), one price stream.
+* Keys: `Provider::key_form` describes the form in Settings. `FileVault` keeps them in `WICKIT_DATA/vault.json`, encrypted (XChaCha20-Poly1305) with
+  `WICKIT_KEY_FILE`, which the NAS keeps in another folder. The API says whether keys exist, never what they are.
 * `demo` provider, only when `WICKIT_DEMO=1`: deterministic synthetic bars with live ticks, used for UI tests.
   Its name in the UI says "Demo data".
 
@@ -71,10 +86,13 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 ## HTTP API
 
 * `GET /api/me` → `{login, name}`
-* `GET /api/providers` → `[{id,name,notes,status}]`; status `live|connecting|down|idle`
-* `GET /api/symbols?q=btc&limit=50` → `[{id,provider,base,quote,name,tick,kind}]`, best match first (exact base, then major quotes USD/USDT/EUR)
-* `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean}`; limit ≤ 1500, default 500.
-  `more=false` only when older data truly cannot be had.
+* `GET /api/providers` → `[{id,name,notes,status,message?,hours,volume,keys}]`; status `live|connecting|down|idle`, hours `always|us_stocks|forex`,
+  volume `exchange|delayed|ticks`, keys `null` (none needed) or whether they are saved
+* `GET /api/hours` → `{us_stocks,us_extended,forex}`, each `[[date,open,close],…]` from a week ago until two weeks ahead, for countdowns
+* `GET /api/keys` → the forms and whether they are filled in; `PUT /api/keys/{provider}` `{fields}` tests and then saves; `POST …/test`; `DELETE`
+* `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind}]`, best match first (exact base, then major quotes USD/USDT/EUR)
+* `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
+  `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
 * `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset); `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`.
   Keys: `workspace`, `watchlist`, `prefs`. Max 256 KB each.
 * Errors: `{error: "plain sentence"}` with a fitting status.
@@ -83,8 +101,8 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 ## WebSocket `/ws` (JSON text)
 
 Client: `{op:"sub",symbol,tf}`, `{op:"unsub",symbol,tf}`, `{op:"quotes",symbols:[…]}` (replaces the set, ≤ 200), `{op:"ping"}`. ≤ 64 series per client.
-Server: `{type:"bar",symbol,tf,bar:[t,o,h,l,c,v],closed:boolean}`, `{type:"quote",symbol,last,open24h}`,
-`{type:"status",provider,state}`, `{type:"resync",symbol,tf}` (client refetches the recent bars), `{type:"state",key,rev}` (another device saved), `{type:"error",message}`, `{type:"pong"}`.
+Server: `{type:"bar",symbol,tf,bar:[t,o,h,l,c,v],closed:boolean,partial?}`, `{type:"quote",symbol,last,open24h}`,
+`{type:"status",provider,state,message?}`, `{type:"notice",symbol,message?}` (a limit that touches one symbol), `{type:"resync",symbol,tf}` (client refetches the recent bars), `{type:"state",key,rev}` (another device saved), `{type:"error",message}`, `{type:"pong"}`.
 After reconnecting the client resubscribes and refetches recent bars.
 
 ## Access
@@ -106,6 +124,7 @@ so a new indicator needs no web code.
 * Comparisons of computed prices go through `ta::above`, because Pine rounds both sides of a comparison and plain doubles do not.
 * Values are checked by `tools/check.py` (against TA-Lib and one rewrite) and `tools/verify.py` (a second rewrite from the Pine manual).
   `tests/golden.json` and `tests/reference.json` hold their answers on made-up bars; the Rust and the web tests both read them.
+* VWAP and pivots start with the trading day of the market (`Market`), so they need no setting for stocks and forex.
 * WASM calls: `input(n)` returns a buffer for `n` bars of 6 doubles, `text(n)`/`text_ptr()` one for JSON; `create`, `compute`, `update`,
   `extras`, `release` work on a handle. Growing the memory detaches old views, so `web/src/indicators/wasm.ts` makes a new view after each call.
 * They run on the main thread. All 40 together cost a few milliseconds for 5,000 bars and about a microsecond each per trade,

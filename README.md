@@ -21,6 +21,8 @@ It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The fir
 * If the new version does not answer, the script starts the old one again and says so.
 * It stops before changing anything when port 8095 or address 8446 belongs to another app.
 * Everything worth keeping is in `/volume1/docker/wickit/data` on the NAS. Include that folder in your NAS backup.
+* Keys for stock and forex data are stored encrypted in there. What opens them is in `/volume1/docker/wickit/keys`: leave that folder out of the backup.
+  After a restore without it, enter the keys again in Settings.
 * Building needs about 600 MB of free memory on the VM. If GitHub has already built the same version and the VM may read it, the script downloads that instead.
 
 ### On the iPhone
@@ -44,6 +46,12 @@ WICKIT_AUTH=open WICKIT_DEMO=1 cargo run -p wickit-server
 
 For live reload, keep that server running and start `WICKIT_BACKEND=http://127.0.0.1:8095 npm run dev` in `web/`.
 
-Other settings: `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_WEB`, `WICKIT_LOG`.
+Stocks and forex with made-up prices, at a fixed moment of the trading week (keys `PKDEMO` / `demo-secret` and `demo-token`):
+
+```sh
+WICKIT_NOW=2026-03-11T14:30:05Z WICKIT_AUTH=open cargo run -p wickit-server --example markets
+```
+
+Other settings: `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_KEY_FILE`, `WICKIT_WEB`, `WICKIT_LOG`.
 
 Licences of bundled work: [LICENSES.md](LICENSES.md).

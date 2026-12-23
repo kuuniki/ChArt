@@ -21,7 +21,7 @@ import {
 } from './state/app'
 import { IndicatorPicker } from './indicators/Picker'
 import { IndicatorSettings } from './indicators/SettingsSheet'
-import { covered, gridAnchor, hideToast, isPhone, openSearch, overlay, screen, toast, type Screen } from './state/ui'
+import { covered, gridAnchor, hideToast, isPhone, openSearch, openSettings, overlay, screen, toast, type Screen } from './state/ui'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
 import type { IconName } from './ui/icon-names'
@@ -233,9 +233,7 @@ function Desktop() {
           class="square"
           title="Settings"
           aria-label="Settings"
-          onClick={() => {
-            overlay.value = { kind: 'settings' }
-          }}
+          onClick={() => openSettings()}
         >
           <Icon name="gear" />
         </button>

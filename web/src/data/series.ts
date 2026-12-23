@@ -2,6 +2,7 @@ import { signal } from '@preact/signals'
 import { applyLive, cleanBars, isBar, mergeOlder, mergeRecent } from '../lib/bars'
 import { tfSeconds, type Timeframe } from '../lib/timeframe'
 import type { BarTuple, CandlesResponse } from '../lib/types'
+import { ApiError } from './api'
 
 const FIRST_PAGE = 500
 const OLDER_PAGE = 1000
@@ -32,10 +33,15 @@ export class Series {
   readonly state = signal<LoadState>('loading')
   readonly older = signal<OlderState>('idle')
   error = ''
+  /** The source needs keys before it can answer. */
+  needsKeys = false
+  /** Volume from this bar on is not all of the market's. */
+  partialFrom = Infinity
+  readonly partial = signal(false)
   users = 0
   private readonly feed: SeriesFeed
   private readonly listeners = new Set<SeriesListener>()
-  private readonly duringFetch = new Map<number, BarTuple>()
+  private readonly duringFetch = new Map<number, [bar: BarTuple, partial: boolean]>()
   private fetching: Promise<void> | null = null
   private again = false
   private lastHoleFetch = 0
@@ -78,7 +84,10 @@ export class Series {
       const first = this.bars.length === 0
       this.bars = merged.bars
       // A live bar that arrived while the request was under way is newer than the reply.
-      for (const bar of this.duringFetch.values()) applyLive(this.bars, bar)
+      const from = page.partial_from ?? Infinity
+      // A page that is partial from its first bar says nothing about the bars before it.
+      this.setPartial(recent[0] && from <= recent[0][0] ? Math.min(from, this.partialFrom) : from)
+      for (const [bar, partial] of this.duringFetch.values()) this.take(bar, partial)
       if (merged.replaced) {
         this.generation++
         this.older.value = page.more ? 'idle' : 'end'
@@ -89,6 +98,7 @@ export class Series {
       void this.fill()
     } catch (error) {
       this.error = error instanceof Error ? error.message : 'Something went wrong.'
+      this.needsKeys = error instanceof ApiError && error.status === 424
       // Bars already on screen stay; the feed notice covers the rest.
       if (this.bars.length === 0) this.state.value = 'error'
     } finally {
@@ -108,6 +118,7 @@ export class Series {
       const before = this.bars.length
       this.bars = mergeOlder(this.bars, older)
       const added = this.bars.length - before
+      if (page.partial_from !== undefined) this.setPartial(Math.min(page.partial_from, this.partialFrom))
       // Nothing new, yet more promised: stop asking until the person retries, or this would spin.
       this.older.value = !page.more ? 'end' : added === 0 ? 'error' : 'idle'
       if (added > 0) this.emitRebuild('prepend')
@@ -132,19 +143,32 @@ export class Series {
       await this.loadOlder()
   }
 
-  live(raw: unknown): void {
+  live(raw: unknown, partial = false): void {
     if (!isBar(raw)) return
-    if (this.fetching) this.duringFetch.set(raw[0], raw)
+    if (this.fetching) this.duringFetch.set(raw[0], [raw, partial])
     if (this.state.value !== 'ready') return
     const last = this.bars[this.bars.length - 1]
-    const index = applyLive(this.bars, raw)
-    if (index < 0) return
+    if (!this.take(raw, partial)) return
     this.emitChange(raw[0])
     // Quiet markets skip bars for real, so a jump is only a hint that something was missed.
     if (last && raw[0] - last[0] > tfSeconds(this.tf) && Date.now() - this.lastHoleFetch > HOLE_REFETCH_MS) {
       this.lastHoleFetch = Date.now()
       void this.refresh()
     }
+  }
+
+  private take(bar: BarTuple, partial: boolean): boolean {
+    const index = applyLive(this.bars, bar)
+    if (index < 0) return false
+    if (partial) this.setPartial(Math.min(bar[0], this.partialFrom))
+    // Later the full volume arrives, oldest bar first.
+    else if (bar[0] >= this.partialFrom) this.setPartial(this.bars[index + 1]?.[0] ?? Infinity)
+    return true
+  }
+
+  private setPartial(from: number): void {
+    this.partialFrom = from
+    this.partial.value = from !== Infinity
   }
 
   private emitChange(from: number): void {

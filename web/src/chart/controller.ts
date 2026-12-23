@@ -20,12 +20,13 @@ import { signal } from '@preact/signals'
 import { barsNeeded, type IndicatorConfig } from '../indicators/config'
 import type { Indicators } from '../indicators/engine'
 import { IndicatorLayer } from '../indicators/layer'
+import { plainId } from '../data/market'
 import type { Series } from '../data/series'
 import { lowerBound } from '../lib/bars'
 import { formatAxisMark, formatPrice, formatStamp, guessTick, type Zone } from '../lib/format'
 import { cancelFrame, onFrame } from '../lib/frame'
 import { isDaily, tfSeconds } from '../lib/timeframe'
-import type { BarTuple } from '../lib/types'
+import type { BarTuple, Hours } from '../lib/types'
 import { withAlpha, type CandleColors } from './colors'
 import { joinCrosshair, shareCrosshair, type CrosshairPoint } from './crosshair'
 import { ZonedTimeScale } from './timescale'
@@ -42,6 +43,8 @@ export interface Look {
   fontSize: number
   linkCrosshair: boolean
   volume: boolean
+  /** Decides where a trading day begins for VWAP and pivots. */
+  market: Hours
 }
 
 export interface Reading {
@@ -50,6 +53,8 @@ export interface Reading {
   last: BarTuple | null
   hovering: boolean
   tick: number
+  /** The bar's volume is not all of the market's. */
+  partial: boolean
   /** Index of `bar` in the series; -1 without bars. */
   index: number
 }
@@ -88,6 +93,8 @@ export class ChartController {
   private size: { w: number; h: number } | null = null
   private volumeUp = ''
   private volumeDown = ''
+  private partialUp = ''
+  private partialDown = ''
   private wanted: { lib: Indicators; configs: readonly IndicatorConfig[]; split: Record<string, number> } | null = null
 
   constructor(host: HTMLElement, look: Look) {
@@ -211,6 +218,8 @@ export class ChartController {
     const { up, down } = look.colors
     this.volumeUp = withAlpha(up, 0.32)
     this.volumeDown = withAlpha(down, 0.32)
+    this.partialUp = withAlpha(up, 0.14)
+    this.partialDown = withAlpha(down, 0.14)
     this.candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down })
     this.candles.priceScale().applyOptions({
       mode: look.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
@@ -226,13 +235,13 @@ export class ChartController {
       timeScale: marks,
     })
     if (look.logo) this.tidyLogo()
-    if (before.zone !== look.zone || before.colors !== look.colors) {
+    if (before.zone !== look.zone || before.colors !== look.colors || before.market !== look.market) {
       // Mark weights and volume colours are stored per point, so the points must be handed over again.
       if (before.zone !== look.zone) this.reweigh()
       this.rebuild = true
       onFrame(this.draw)
     }
-    if (before.colors !== look.colors) this.syncLayer()
+    if (before.colors !== look.colors || before.market !== look.market) this.syncLayer()
     if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
   }
 
@@ -353,7 +362,9 @@ export class ChartController {
   }
 
   private volumeColor(b: BarTuple): string {
-    return b[4] >= b[1] ? this.volumeUp : this.volumeDown
+    const up = b[4] >= b[1]
+    if (b[0] >= (this.series?.partialFrom ?? Infinity)) return up ? this.partialUp : this.partialDown
+    return up ? this.volumeUp : this.volumeDown
   }
 
   private resetView(count: number): void {
@@ -398,7 +409,9 @@ export class ChartController {
       this.axis = axis
       this.host.parentElement?.style.setProperty('--axis', `${axis}px`)
     }
-    this.onReading({ bar: bars[i] ?? null, previous: bars[i - 1] ?? null, last, hovering, tick: this.usedTick || 0.01, index: i })
+    const bar = bars[i] ?? null
+    const partial = bar !== null && bar[0] >= this.series!.partialFrom
+    this.onReading({ bar, previous: bars[i - 1] ?? null, last, hovering, tick: this.usedTick || 0.01, partial, index: i })
   }
 
   private readonly readFrame = (): void => this.read()
@@ -426,7 +439,7 @@ export class ChartController {
       const price = event.paneIndex ? null : this.candles.coordinateToPrice(event.point.y)
       if (price === null && !event.paneIndex) return
       this.sharing = true
-      shareCrosshair(this, { time, price, symbol: this.series.symbol })
+      shareCrosshair(this, { time, price, symbol: plainId(this.series.symbol) })
     } else if (this.sharing && !event.point) {
       this.sharing = false
       shareCrosshair(this, null)
@@ -446,7 +459,7 @@ export class ChartController {
       this.read()
       return
     }
-    const price = point.symbol === this.series.symbol && point.price !== null ? point.price : bar[4]
+    const price = point.symbol === plainId(this.series.symbol) && point.price !== null ? point.price : bar[4]
     this.chart.setCrosshairPosition(price, bar[0] as UTCTimestamp, this.candles)
   }
 
@@ -461,7 +474,7 @@ export class ChartController {
     const tf = tfSeconds(this.series.tf)
     const tick = this.usedTick || 0.01
     const priceFormat = { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } as const
-    this.layer.configure(lib, configs, tf, { ...this.look.colors, priceFormat }, split)
+    this.layer.configure(lib, configs, tf, this.look.market, { ...this.look.colors, priceFormat }, split)
     const need = Math.max(0, ...configs.map((c) => (lib.find(c.kind) ? barsNeeded(lib.find(c.kind)!, c, tf) : 0)))
     this.series.ensure(need)
   }

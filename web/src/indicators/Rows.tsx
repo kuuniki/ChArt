@@ -2,6 +2,8 @@ import type { RefObject } from 'preact'
 import { useLayoutEffect } from 'preact/hooks'
 import type { ChartController, Reading } from '../chart/controller'
 import { formatPrice, formatVolume } from '../lib/format'
+import { countsTicks } from '../data/market'
+import type { Series } from '../data/series'
 import type { ChartConfig } from '../lib/workspace'
 import { changeIndicator, removeIndicator, selectChart, updateChart } from '../state/app'
 import { isPhone, overlay, shortScreen } from '../state/ui'
@@ -23,6 +25,7 @@ export function IndicatorRows({
   lib,
   root,
   dense,
+  series,
 }: {
   config: ChartConfig
   ctl: ChartController
@@ -30,8 +33,10 @@ export function IndicatorRows({
   root: RefObject<HTMLDivElement | null>
   /** Many small charts: names only, side by side. */
   dense: boolean
+  series: Series | null
 }) {
   const boxes = ctl.layer.panes.value
+  const volume = countsTicks(config.symbol) ? 'ticks' : series?.partial.value ? 'partial' : ''
   const known = config.indicators.flatMap((c) => {
     const meta = lib.find(c.kind)
     return meta ? [{ c, meta, box: boxes.find((b) => b.id === c.id) }] : []
@@ -53,7 +58,7 @@ export function IndicatorRows({
       {main.length > 0 && (
         <div class="rows-main" style={{ top: `${top}px` }}>
           {(dense ? main : shown).map((k) => (
-            <Row key={k.c.id} chart={config.id} c={k.c} meta={k.meta} />
+            <Row key={k.c.id} chart={config.id} c={k.c} meta={k.meta} volume={volume} />
           ))}
           {foldable && (
             <div class="fold">
@@ -88,7 +93,7 @@ export function IndicatorRows({
           k.box.height > 24 && (
             // The chart library's logo stands at the bottom left of the last pane; a low one has no room for both.
             <div key={k.c.id} class="rows-pane" data-logo={k.box === last && k.box.height < 60} style={{ top: `${k.box.top}px` }}>
-              <Row chart={config.id} c={k.c} meta={k.meta} />
+              <Row chart={config.id} c={k.c} meta={k.meta} volume={volume} />
             </div>
           ),
       )}
@@ -96,7 +101,12 @@ export function IndicatorRows({
   )
 }
 
-function Row({ chart, c, meta }: { chart: string; c: IndicatorConfig; meta: Meta }) {
+const VOLUME = {
+  ticks: 'This market has no traded volume. The indicator uses the number of price changes instead.',
+  partial: 'The newest bars count only part of the volume. The rest follows after about 15 minutes.',
+}
+
+function Row({ chart, c, meta, volume }: { chart: string; c: IndicatorConfig; meta: Meta; volume: '' | keyof typeof VOLUME }) {
   const label = labelOf(meta, c)
   const settings = () => {
     // A finger is too wide for one line of small text, so on a phone every row opens the full list.
@@ -108,6 +118,11 @@ function Row({ chart, c, meta }: { chart: string; c: IndicatorConfig; meta: Meta
         {label}
       </button>
       <span class="indicator-values" />
+      {volume && meta.uses_volume && (
+        <small class="indicator-volume" title={VOLUME[volume]}>
+          {volume}
+        </small>
+      )}
       {!isPhone.value && (
         <span class="indicator-buttons">
           <button

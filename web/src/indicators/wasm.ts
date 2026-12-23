@@ -1,5 +1,5 @@
 /** The other half of `crates/indicators-wasm`: plain calls over shared buffers. */
-import type { BarTuple } from '../lib/types'
+import type { BarTuple, Hours } from '../lib/types'
 import type { Extras, Registry } from './types'
 
 interface Exports {
@@ -29,8 +29,8 @@ export class IndicatorEngine {
   }
 
   /** Throws a sentence that can be shown as it is when a setting is not valid. */
-  create(id: string, settings: Record<string, unknown>, tfSeconds: number): number {
-    const bytes = new TextEncoder().encode(JSON.stringify({ id, settings, tf: tfSeconds }))
+  create(id: string, settings: Record<string, unknown>, tfSeconds: number, market: Hours = 'always'): number {
+    const bytes = new TextEncoder().encode(JSON.stringify({ id, settings, tf: tfSeconds, market }))
     const at = this.x.text(bytes.length)
     new Uint8Array(this.x.memory.buffer, at, bytes.length).set(bytes)
     const handle = this.x.create()

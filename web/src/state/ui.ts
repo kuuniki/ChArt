@@ -40,6 +40,17 @@ export const menu = signal<{ anchor: HTMLElement; items: MenuItem[]; label: stri
 export const gridAnchor = signal<HTMLElement | null>(null)
 export const covered = computed(() => overlay.value !== null || menu.value !== null || gridAnchor.value !== null)
 
+/** The part of Settings to scroll to when it opens. */
+export const settingsPart = signal<'sources' | null>(null)
+
+export function openSettings(part: 'sources' | null = null): void {
+  settingsPart.value = part
+  if (isPhone.peek()) {
+    overlay.value = null
+    screen.value = 'settings'
+  } else overlay.value = { kind: 'settings' }
+}
+
 export function openSearch(mode: 'chart' | 'list', text = ''): void {
   overlay.value = { kind: 'search', mode, text }
 }
