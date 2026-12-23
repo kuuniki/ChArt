@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals'
+import { signal, type ReadonlySignal } from '@preact/signals'
 import { applyLive, cleanBars, isBar, mergeOlder, mergeRecent } from '../lib/bars'
 import { tfSeconds, type Timeframe } from '../lib/timeframe'
 import type { BarTuple, CandlesResponse } from '../lib/types'
@@ -6,6 +6,10 @@ import { ApiError } from './api'
 
 const FIRST_PAGE = 500
 const OLDER_PAGE = 1000
+/** As many as the server gives at once. */
+const LARGE_PAGE = 1500
+/** More would make every indicator slow on a phone. */
+export const MOST_BARS = 20000
 const LINGER_MS = 30000
 const HOLE_REFETCH_MS = 30000
 
@@ -25,8 +29,29 @@ export interface SeriesListener {
 export type LoadState = 'loading' | 'ready' | 'error'
 export type OlderState = 'idle' | 'loading' | 'error' | 'end'
 
+/** What a chart needs to know about its bars. The bars of a replay stop at the moment that is replayed. */
+export interface BarSource {
+  readonly symbol: string
+  readonly tf: Timeframe
+  readonly bars: readonly BarTuple[]
+  readonly state: ReadonlySignal<LoadState>
+  readonly older: ReadonlySignal<OlderState>
+  readonly error: string
+  readonly needsKeys: boolean
+  readonly partialFrom: number
+  readonly partial: ReadonlySignal<boolean>
+  listen(l: SeriesListener): () => void
+  refresh(): Promise<void>
+  loadOlder(): Promise<void>
+  ensure(count: number): void
+  reach(time: number): Promise<Reach>
+}
+
+/** `far`: more bars than a chart can hold. `start`: the history does not go back that far. */
+export type Reach = 'there' | 'start' | 'far' | 'failed'
+
 /** Bars of one symbol and timeframe, shared by every chart that shows them. */
-export class Series {
+export class Series implements BarSource {
   readonly symbol: string
   readonly tf: Timeframe
   bars: BarTuple[] = []
@@ -47,6 +72,7 @@ export class Series {
   private lastHoleFetch = 0
   private want = 0
   private generation = 0
+  private pending: Promise<void> | null = null
 
   constructor(symbol: string, tf: Timeframe, feed: SeriesFeed) {
     this.symbol = symbol
@@ -106,13 +132,35 @@ export class Series {
     }
   }
 
-  async loadOlder(): Promise<void> {
+  /** One page further back. Asking again while it is under way waits for the same page. */
+  loadOlder(count = OLDER_PAGE): Promise<void> {
+    this.pending ??= this.fetchOlder(count).finally(() => {
+      this.pending = null
+    })
+    return this.pending
+  }
+
+  /** Loads older bars until the one at `time` is here. */
+  async reach(time: number): Promise<Reach> {
+    if (this.state.peek() !== 'ready') await this.refresh()
+    for (;;) {
+      const first = this.bars[0]
+      if (!first) return 'failed'
+      if (first[0] <= time) return 'there'
+      if (this.older.peek() === 'end') return 'start'
+      if (this.bars.length + (first[0] - time) / tfSeconds(this.tf) > MOST_BARS) return 'far'
+      await this.loadOlder(LARGE_PAGE)
+      if (this.older.peek() === 'error') return 'failed'
+    }
+  }
+
+  private async fetchOlder(count: number): Promise<void> {
     const first = this.bars[0]
-    if (!first || this.older.value === 'loading' || this.older.value === 'end') return
+    if (!first || this.older.value === 'end') return
     this.older.value = 'loading'
     const generation = this.generation
     try {
-      const page = await this.feed.candles(this.symbol, this.tf, first[0], OLDER_PAGE)
+      const page = await this.feed.candles(this.symbol, this.tf, first[0], count)
       if (generation !== this.generation) return
       const older = cleanBars(page.bars)
       const before = this.bars.length

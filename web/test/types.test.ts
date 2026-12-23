@@ -29,6 +29,6 @@ describe('Heikin Ashi', () => {
 
 it('keeps a known chart type and falls back to candles', () => {
   const layout = (type: unknown) => ({ layouts: [{ id: 'a', charts: [{ id: 'c', symbol: 'kraken:BTC/USD', tf: '1h', type }] }] })
-  expect(migrateWorkspace(layout('area')).layouts[0]!.charts[0]!.type).toBe('area')
-  expect(migrateWorkspace(layout('renko')).layouts[0]!.charts[0]!.type).toBe('candles')
+  expect(migrateWorkspace(layout('area'), []).layouts[0]!.charts[0]!.type).toBe('area')
+  expect(migrateWorkspace(layout('renko'), []).layouts[0]!.charts[0]!.type).toBe('candles')
 })

@@ -3,6 +3,9 @@ import { useEffect } from 'preact/hooks'
 import { CANDLES } from './chart/colors'
 import { ChartMenuHost } from './chart/ChartMenu'
 import { ChartPane } from './chart/ChartPane'
+import { GoTo } from './chart/GoTo'
+import { PictureSheet } from './chart/PictureSheet'
+import { ReplayBar } from './chart/ReplayBar'
 import { socket } from './data/socket'
 import {
   activeChart,
@@ -26,9 +29,9 @@ import { ImportSheet } from './indicators/Import'
 import { IndicatorPicker } from './indicators/Picker'
 import { IndicatorSettings } from './indicators/SettingsSheet'
 import { startAlerts } from './state/alerts'
-import { activeLayer, aimedPrice } from './state/drawings'
+import { activeLayer } from './state/drawings'
 import { startScripts } from './state/scripts'
-import { covered, gridAnchor, isPhone, openSearch, openSettings, modals, overlay, screen, type Screen } from './state/ui'
+import { gridAnchor, isPhone, openSettings, modals, overlay, screen, type Screen } from './state/ui'
 import { DrawBar } from './draw/ui/DrawBar'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
@@ -40,6 +43,7 @@ import { MenuHost } from './ui/Menu'
 import { Modal } from './ui/Modal'
 import { Search } from './ui/Search'
 import { SettingsBody } from './ui/Settings'
+import { onKey, ShortcutSheet, TypedTimeframe } from './ui/shortcuts'
 import { Watchlist } from './ui/Watchlist'
 import { AccountSheet } from './account/AccountSheet'
 import { SignIn } from './account/SignIn'
@@ -55,29 +59,6 @@ effect(() => {
   document.documentElement.style.setProperty('--up', c.up)
   document.documentElement.style.setProperty('--down', c.down)
 })
-
-function onKey(e: KeyboardEvent): void {
-  if (covered.peek() || e.defaultPrevented) return
-  if (activeLayer.peek()?.key(e)) return e.preventDefault()
-  if (e.altKey && e.code === 'KeyA' && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) {
-    e.preventDefault()
-    const price = aimedPrice()
-    overlay.value = { kind: 'alert', id: null, ...(price === null ? {} : { price }) }
-    return
-  }
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-  // The browser closes an open panel on Escape, and nothing behind it.
-  if (document.querySelector(':popover-open')) return
-  if (e.key === 'Escape' && maximised.peek()) maximised.value = null
-  else if (e.key === '/') {
-    e.preventDefault()
-    overlay.value = { kind: 'indicators' }
-  } else if (/^[a-z]$/i.test(e.key)) {
-    e.preventDefault()
-    openSearch('chart', e.key.toUpperCase())
-  }
-}
 
 export function App() {
   useEffect(() => {
@@ -152,7 +133,11 @@ function Overlays() {
           <SettingsBody />
         </Modal>
       )}
+      {o?.kind === 'goto' && <GoTo />}
+      {o?.kind === 'picture' && <PictureSheet blob={o.blob} name={o.name} />}
+      {o?.kind === 'shortcuts' && <ShortcutSheet />}
       {o?.kind === 'account' && <AccountSheet back={o.back} />}
+      <TypedTimeframe />
       <MenuHost />
       <ChartMenuHost />
       {modals.value.length === 0 && <Toasts />}
@@ -286,6 +271,7 @@ function Desktop() {
       )}
       {device.value.draw && activeLayer.value && <DrawBar layer={activeLayer.value} />}
       <Grid />
+      <ReplayBar />
     </div>
   )
 }

@@ -38,3 +38,15 @@ const NAMES: Record<Timeframe, string> = {
   '1W': '1 week',
 }
 export const tfName = (tf: Timeframe): string => NAMES[tf]
+
+/** What was typed as a timeframe: 15, 60 and 240 are minutes; 4h, 1d and 1w say so themselves. Null when Wickit has no such bars. */
+export function typedTimeframe(text: string): Timeframe | null {
+  const m = /^(\d{1,4})([mhdw]?)$/i.exec(text)
+  if (!m) return null
+  const n = Number(m[1])
+  const units = { m: 60, h: 3600, d: 86400, w: 604800 }
+  const find = (seconds: number) => TIMEFRAMES.find((tf) => SECONDS[tf] === seconds) ?? null
+  const unit = m[2]!.toLowerCase() as keyof typeof units | ''
+  // Nobody means two or four minutes here.
+  return unit ? find(n * units[unit]) : find(n === 2 || n === 4 ? n * 3600 : n * 60)
+}

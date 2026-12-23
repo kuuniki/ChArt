@@ -55,6 +55,7 @@ const backend = process.env['WICKIT_BACKEND'] ?? 'http://127.0.0.1:8095'
 
 export default defineConfig({
   plugins: [preact(), fluentIcons(), precompress()],
+  define: { __BUILT__: Math.floor(Date.now() / 1000) },
   build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
   server: {
     host: '127.0.0.1',

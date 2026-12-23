@@ -41,6 +41,10 @@ export type Overlay =
   | { kind: 'code'; id: string | null }
   /** An alert to edit, or a new one that starts with these. */
   | { kind: 'alert'; id: string } | { kind: 'alert'; id: null; price?: number; line?: string; indicator?: string }
+  /** Moves the active chart, or its replay, to a day. */
+  | { kind: 'goto' }
+  | { kind: 'picture'; blob: Blob; name: string }
+  | { kind: 'shortcuts' }
   | { kind: 'ask'; title: string; label: string; value: string; action: string; done: (text: string) => void }
 
 export const overlay = signal<Overlay | null>(null)

@@ -29,7 +29,7 @@ import type { About } from '../indicators/types'
 import { IndicatorLayer } from '../indicators/layer'
 import { DrawingLayer, type DrawingLayerOptions } from '../draw/index'
 import { plainId } from '../data/market'
-import type { Series } from '../data/series'
+import type { BarSource, Reach } from '../data/series'
 import { lowerBound } from '../lib/bars'
 import { forexDay } from '../lib/newyork'
 import { formatAxisMark, formatPrice, formatStamp, guessTick, type Zone } from '../lib/format'
@@ -38,6 +38,7 @@ import { isDaily, tfSeconds } from '../lib/timeframe'
 import type { BarTuple, Hours } from '../lib/types'
 import { withAlpha, type CandleColors } from './colors'
 import { AlertLines } from './alert-lines'
+import { drawPicture } from './picture'
 import { joinCrosshair, shareCrosshair, type CrosshairPoint } from './crosshair'
 import { ZonedTimeScale } from './timescale'
 import { heikin, type Averaged, type ChartType } from './types'
@@ -82,6 +83,8 @@ export class ChartController {
   readonly autoScale = signal(true)
   onReading: (r: Reading) => void = () => {}
   onSplit: (split: Record<string, number>) => void = () => {}
+  /** A bar was pressed. */
+  onPress: (time: number) => void = () => {}
   readonly layer: IndicatorLayer
   readonly drawings: DrawingLayer
   readonly alerts: AlertLines
@@ -96,7 +99,7 @@ export class ChartController {
   private readonly volume: ISeriesApi<'Histogram', Time>
   private readonly undo: (() => void)[] = []
   private look: Look
-  private series: Series | null = null
+  private series: BarSource | null = null
   private pointer: { x: number; y: number } | null = null
   private stopSeries: () => void = () => {}
   private tick: number | null = null
@@ -181,6 +184,9 @@ export class ChartController {
     // The plot changes width when longer prices widen the axis; the overlay buttons sit against it.
     this.chart.timeScale().subscribeSizeChange(() => onFrame(this.readFrame))
     this.chart.subscribeCrosshairMove(this.onCrosshair)
+    this.chart.subscribeClick((e) => {
+      if (e.time !== undefined) this.onPress(Number(e.time))
+    })
 
     const watchSize = new ResizeObserver(([entry]) => {
       const box = entry!.contentRect
@@ -222,7 +228,7 @@ export class ChartController {
     )
   }
 
-  setSeries(series: Series): void {
+  setSeries(series: BarSource): void {
     if (this.series === series) return
     this.stopSeries()
     this.series = series
@@ -333,6 +339,47 @@ export class ChartController {
   toLatest(): void {
     this.chart.timeScale().scrollToRealTime()
     this.setAutoScale(true)
+  }
+
+  /** The time of the newest bar, or null before there is one. */
+  get newest(): number | null {
+    return this.series?.bars.at(-1)?.[0] ?? null
+  }
+
+  reach(time: number): Promise<Reach> {
+    return this.series?.reach(time) ?? Promise.resolve('failed')
+  }
+
+  /** Puts the bar at `time` in the middle and points at it. */
+  goTo(time: number): void {
+    if (!this.series) return
+    // Bars that have just arrived are drawn first, or the view would land somewhere else.
+    this.draw()
+    const { bars } = this.series
+    const i = Math.max(0, Math.min(bars.length - 1, lowerBound(bars, time + 1) - 1))
+    const bar = bars[i]
+    const range = this.chart.timeScale().getVisibleLogicalRange()
+    if (!bar || !range) return
+    const half = (range.to - range.from) / 2
+    this.chart.timeScale().setVisibleLogicalRange({ from: i - half, to: i + half })
+    this.setAutoScale(true)
+    // The library moves the view in its next frame, and the crosshair would stay behind.
+    requestAnimationFrame(() => requestAnimationFrame(() => this.series?.bars[0] && this.chart.setCrosshairPosition(bar[4], bar[0] as UTCTimestamp, this.candles)))
+  }
+
+  scroll(by: number): void {
+    const range = this.chart.timeScale().getVisibleLogicalRange()
+    if (range) this.chart.timeScale().setVisibleLogicalRange({ from: range.from + by, to: range.to + by })
+  }
+
+  /** The newest bar on the screen stays where it is. */
+  zoom(factor: number): void {
+    const scale = this.chart.timeScale()
+    scale.applyOptions({ barSpacing: Math.max(0.8, Math.min(80, scale.options().barSpacing * factor)) })
+  }
+
+  picture(title: { name: string; about: string; when: string }): HTMLCanvasElement {
+    return drawPicture(this.chart.takeScreenshot(true), this.host, title)
   }
 
   checkRange(): void {

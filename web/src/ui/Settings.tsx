@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import { CANDLES } from '../chart/colors'
 import { loadProviders, providers, providersError } from '../data/market'
 import { socket } from '../data/socket'
+import { formatWhen } from '../lib/format'
 import type { ProviderInfo } from '../lib/types'
 import { COLOR_SETS } from '../lib/workspace'
 import { me, prefs, saveState, setPrefs } from '../state/app'
@@ -155,8 +156,21 @@ export function SettingsBody() {
         )}
       </section>
       <Backups />
+      {!isPhone.value && (
+        <section class="group">
+          <button type="button" class="account-row" onClick={() => (overlay.value = { kind: 'shortcuts' })}>
+            <Icon name="keyboard" size={32} />
+            <span>
+              <b>Keyboard shortcuts</b>
+              <small>Press ? on a chart to see them</small>
+            </span>
+            <Glyph shape="chevron" />
+          </button>
+        </section>
+      )}
       <section class="group about">
         <h2>About</h2>
+        <p>This version was built {formatWhen(__BUILT__, 'local')}.</p>
         <p>
           {saveState.value === 'failed'
             ? 'Your last changes are kept on this device and will be saved when the server answers.'

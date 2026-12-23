@@ -2,7 +2,8 @@ import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { countsTicks, feedId, hoursOf, infoOf, noticeOf, plainId, pool, providerName, providerOf, providers, quoteOf, refreshHours, sessionsOf } from '../data/market'
-import type { Series } from '../data/series'
+import { Cut } from '../data/replay'
+import type { BarSource } from '../data/series'
 import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, symbolParts } from '../lib/format'
 import { everySecond } from '../lib/frame'
 import { barClock } from '../lib/sessions'
@@ -25,6 +26,8 @@ import { chartAnchor, isPhone, openMenu, openSearch, openSettings, overlay, poin
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
 import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
 import { alerts, moveAlert } from '../state/alerts'
+import { addController } from '../state/charts'
+import { picking, replayedUntil, replaying, startReplay } from '../state/replay'
 import { needScripts } from '../state/scripts'
 import { GridThumb } from '../ui/GridPicker'
 import { Glyph, Icon } from '../ui/Icon'
@@ -33,6 +36,7 @@ import type { Drawing, DrawingLayer } from '../draw/index'
 import { TypeGlyph } from './ChartMenu'
 import { CANDLES } from './colors'
 import { ChartController, type Look, type Reading } from './controller'
+import { ReplayBar } from './ReplayBar'
 import { TYPE_NAMES } from './types'
 
 const put = (el: HTMLElement | null, text: string): void => {
@@ -64,7 +68,8 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   // Quotes follow regular hours; a chart with extended hours compares its own newest price.
   const newest = useSignal<number | null>(null)
   const [ctl, setCtl] = useState<ChartController | null>(null)
-  const [series, setSeries] = useState<Series | null>(null)
+  const [series, setSeries] = useState<BarSource | null>(null)
+  const past = replaying.value
 
   const info = infoOf(symbol).value
   const { base, quote } = symbolParts(symbol, info ?? undefined)
@@ -87,6 +92,8 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     })
     const forget = addLayer(id, c.drawings)
     const forgetAim = addAim(id, () => c.aimed)
+    const forgetController = addController(id, c)
+    c.onPress = (time) => picking.peek() && startReplay(time)
     c.onReading = (r) => {
       showReading(r, legend.current, price.current)
       newest.value = r.last?.[4] ?? null
@@ -97,6 +104,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     return () => {
       forget()
       forgetAim()
+      forgetController()
       c.destroy()
     }
   }, [])
@@ -105,10 +113,14 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     if (!ctl) return
     put(price.current, '')
     const s = pool.acquire(feed, tf)
-    ctl.setSeries(s)
-    setSeries(s)
-    return () => pool.release(s)
-  }, [ctl, feed, tf])
+    const cut = past ? new Cut(s, replayedUntil) : null
+    ctl.setSeries(cut ?? s)
+    setSeries(cut ?? s)
+    return () => {
+      cut?.close()
+      pool.release(s)
+    }
+  }, [ctl, feed, tf, past])
 
   useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
@@ -176,7 +188,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         </button>
         <div class="now">
           <span ref={price} class="price" />
-          <Change key={feed} symbol={symbol} {...(feed === symbol ? {} : { last: newest })} />
+          {!past && <Change key={feed} symbol={symbol} {...(feed === symbol ? {} : { last: newest })} />}
         </div>
         {!phone && (
           <>
@@ -249,7 +261,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <span>Alert</span>
           </button>
         )}
-        <span ref={count} class="countdown" />
+        {!past && <span ref={count} class="countdown" />}
         {phone ? (
           <Pager />
         ) : (
@@ -268,8 +280,8 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
           )
         )}
       </PaneHeader>
-      <div class="wick" aria-hidden="true">
-        <i ref={wick} />
+      <div class="wick" aria-hidden="true" data-past={past}>
+        {!past && <i ref={wick} />}
       </div>
       <div class="plot">
         <div
@@ -354,6 +366,7 @@ function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }
   const drawing = useSignal(false)
   const kind = layer.tool.value
   const d = layer.selected.value
+  if (picking.value || replaying.value) return <ReplayBar />
   if (kind) return <ToolHint layer={layer} kind={kind} />
   if (d) return <DrawStrip layer={layer} d={d} bell={bellFor(d)} />
   if (drawing.value) return <DrawRow layer={layer} close={() => (drawing.value = false)} />
@@ -583,7 +596,7 @@ function Overlays({
   label,
   phone,
 }: {
-  series: Series
+  series: BarSource
   ctl: ChartController
   config: ChartConfig
   label: string

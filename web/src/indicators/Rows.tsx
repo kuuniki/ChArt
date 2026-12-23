@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'preact/hooks'
 import type { ChartController, Reading } from '../chart/controller'
 import { formatPrice, formatVolume } from '../lib/format'
 import { countsTicks } from '../data/market'
-import type { Series } from '../data/series'
+import type { BarSource } from '../data/series'
 import type { ChartConfig } from '../lib/workspace'
 import { changeIndicator, removeIndicator, selectChart, updateChart } from '../state/app'
 import { isScript, nameOf, REMOVED, scripts, troubles } from '../state/scripts'
@@ -45,7 +45,7 @@ export function IndicatorRows({
   root: RefObject<HTMLDivElement | null>
   /** Many small charts: names only, side by side. */
   dense: boolean
-  series: Series | null
+  series: BarSource | null
 }) {
   const boxes = ctl.layer.panes.value
   const volume = countsTicks(config.symbol) ? 'ticks' : series?.partial.value ? 'partial' : ''

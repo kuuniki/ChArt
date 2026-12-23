@@ -312,6 +312,16 @@ export function setListSymbols(id: string, symbols: string[]): void {
   editList(id, (l) => ({ ...l, symbols }))
 }
 
+/** Shows the symbol before or after this one in the watchlist. */
+export function stepSymbol(by: number): void {
+  const { symbols } = watchlist.peek()
+  if (symbols.length === 0) return
+  const { id, symbol } = activeChart.peek()
+  const at = symbols.indexOf(symbol)
+  const next = at < 0 ? (by > 0 ? 0 : symbols.length - 1) : (at + by + symbols.length) % symbols.length
+  updateChart(id, { symbol: symbols[next]! })
+}
+
 export function toggleInList(symbol: string): void {
   const l = watchlist.peek()
   setListSymbols(l.id, l.symbols.includes(symbol) ? l.symbols.filter((s) => s !== symbol) : [...l.symbols, symbol])

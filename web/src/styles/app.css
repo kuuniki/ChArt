@@ -154,7 +154,7 @@ a {
   display: grid;
   --rail: 264px;
   --draw: 0px;
-  grid-template: var(--bar) minmax(0, 1fr) / var(--rail) var(--draw) minmax(0, 1fr);
+  grid-template: var(--bar) minmax(0, 1fr) auto / var(--rail) var(--draw) minmax(0, 1fr);
   height: 100%;
 }
 .desktop[data-rail='false'] {
@@ -231,6 +231,10 @@ a {
 }
 .status.bad {
   color: var(--linen);
+}
+.rail,
+.desktop > .draw-bar {
+  grid-row: 2 / -1;
 }
 .rail {
   grid-column: 1;
@@ -1342,6 +1346,196 @@ dialog.anchored::backdrop {
   .type:not(.on):hover {
     background: var(--lifted);
     color: var(--linen);
+  }
+}
+.chart-actions {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--seam);
+}
+.chart-actions .menu-item {
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 6px;
+}
+.chart-actions small {
+  margin-left: auto;
+  color: var(--ash);
+}
+.replay {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.desktop > .replay {
+  grid-column: 3;
+  justify-content: center;
+  height: 48px;
+  gap: 8px;
+  background: var(--wax-paper);
+  border-top: 1px solid var(--seam);
+}
+.phone-bar > .replay {
+  flex: 1 0 100%;
+  height: 44px;
+}
+.replay .tool {
+  height: var(--hit);
+  background: none;
+  color: var(--linen);
+  font-size: var(--body);
+}
+.replay .speed {
+  min-width: 44px;
+  justify-content: center;
+}
+.phone-bar > .replay .moment {
+  padding: 0 4px;
+}
+.replay .moment {
+  min-width: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.replay .end {
+  color: var(--beeswax);
+}
+.phone-bar > .replay .end {
+  margin-left: auto;
+}
+.phone-bar > .replay:has(> .icon) {
+  gap: 10px;
+  padding-left: 10px;
+}
+.wick[data-past='true'] {
+  background: var(--beeswax);
+}
+.back-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.back-row .chip {
+  text-align: center;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--seam);
+  color: var(--linen);
+  white-space: nowrap;
+}
+.moment-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.moment-row label:only-child {
+  grid-column: 1 / -1;
+}
+.ask .moment-row input {
+  padding: 0 8px;
+  width: 100%;
+  min-width: 0;
+}
+.ask-problem {
+  color: var(--rose);
+}
+.picture-sheet {
+  width: min(1100px, calc(100vw - 32px));
+}
+.picture {
+  padding: 0 16px;
+}
+.picture img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 190px);
+  margin: 0 auto;
+  border: 1px solid var(--seam);
+  border-radius: 6px;
+}
+.picture-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px;
+}
+.picture-actions .button {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+.typed {
+  position: fixed;
+  z-index: 40;
+  top: 40%;
+  left: 50%;
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 180px;
+  padding: 16px 24px;
+  border: 1px solid var(--seam);
+  border-radius: 10px;
+  background: var(--seam);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  color: var(--linen);
+  pointer-events: none;
+}
+.typed b {
+  color: var(--linen);
+  font-size: 32px;
+  line-height: 1.1;
+}
+.shortcuts {
+  width: min(820px, calc(100vw - 32px));
+}
+.shortcut-groups {
+  columns: 2;
+  column-gap: 40px;
+  padding: 4px 20px 20px;
+}
+.shortcut-groups section {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+.shortcut-groups h3 {
+  margin-bottom: 4px;
+  font-size: var(--strong);
+  font-weight: 600;
+}
+.shortcut-groups dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 30px;
+}
+.shortcut-groups dt {
+  color: var(--ash);
+}
+.shortcut-groups dd {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  white-space: nowrap;
+}
+.shortcut-groups kbd {
+  min-width: 26px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--seam);
+  font-family: inherit;
+  font-size: var(--small);
+  text-align: center;
+}
+@media (max-width: 760px) {
+  .shortcut-groups {
+    columns: 1;
   }
 }
 .sheet-head,
