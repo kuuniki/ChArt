@@ -3,20 +3,23 @@ import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import { conditionOf, indicatorChoices, keyOf, lineChoice, lineChoices, PRICE, readNumber, sentence, targetsFor, withSaved } from '../src/alerts/draft'
 import { deviceName, helpFor, judge, sameKey, type Surroundings } from '../src/alerts/push'
-import type { Meta } from '../src/indicators/types'
+import type { Meta, Output } from '../src/indicators/types'
 import type { Drawing } from '../src/draw/types'
 
-const output = (id: string, name: string) => ({ id, name, plot: 'line', color: '#fff', color_down: '#fff', coloring: 'solid' }) as const
+const output = (id: string, name: string): Output => ({
+  id, name, plot: 'line', color: '#fff', color_down: '#fff', coloring: 'solid', mark: null, by: null, tint: null, off: false,
+  width: 0, dash: 'solid', base: 0, main: false, candle: null, message: '',
+})
 const metas: Record<string, Meta> = {
   ema: {
     id: 'ema', name: 'Exponential moving average', short: 'EMA', group: 'averages', pane: 'overlay', format: 'price',
-    uses_volume: false, cumulative: false, levels: [], fills: [],
+    uses_volume: false, cumulative: false, levels: [], fills: [], credit: null,
     params: [{ id: 'length', name: 'Length', type: 'int', default: 20, min: 1, max: 999 }],
     outputs: [output('ma', 'Average')],
   },
   macd: {
     id: 'macd', name: 'MACD', short: 'MACD', group: 'momentum', pane: 'separate', format: 'price',
-    uses_volume: false, cumulative: false, levels: [{ value: 0, name: 'Zero' }], fills: [], params: [],
+    uses_volume: false, cumulative: false, levels: [{ value: 0, name: 'Zero' }], fills: [], params: [], credit: null,
     outputs: [output('macd', 'MACD'), output('signal', 'Signal')],
   },
 }

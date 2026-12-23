@@ -419,6 +419,8 @@ pub struct Segment {
 pub struct Shape {
     /// Its color where none is given, and the switch that hides it.
     pub output: &'static str,
+    /// Belongs over the candles although the indicator has a pane of its own.
+    pub main: bool,
     #[serde(flatten)]
     pub form: Form,
 }
@@ -480,12 +482,21 @@ pub enum Form {
 }
 
 /// 0xRRGGBBAA, or that of the output.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(untagged)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Ink {
     #[default]
     Own,
     Rgba(u32),
+}
+
+impl Serialize for Ink {
+    /// `true` for the output's own color, because `null` already says that there is none.
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Own => s.serialize_bool(true),
+            Self::Rgba(c) => s.serialize_u32(*c),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
@@ -514,6 +525,8 @@ pub struct Words {
     /// -1 left or top, 0 middle, 1 right or bottom
     pub across: i8,
     pub down: i8,
+    /// New lines wherever the box ends.
+    pub wrap: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]

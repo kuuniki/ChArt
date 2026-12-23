@@ -1,13 +1,16 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { CANDLES } from '../chart/colors'
 import { changeIndicator, layout, prefs, removeIndicator } from '../state/app'
 import { overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
+import { ColorChoice } from '../ui/ColorChoice'
 import { Modal } from '../ui/Modal'
-import { labelOf, settingOf, SWATCHES, type IndicatorConfig, type PlotStyle, type Setting } from './config'
+import { labelOf, settingOf, type IndicatorConfig, type PlotStyle, type Setting } from './config'
 import { indicators } from './engine'
 import { stylesOf } from './layer'
-import type { Param } from './types'
+import { statuses } from './status'
+import type { Meta, Output, Param } from './types'
 
 const WIDTHS = [1, 1.5, 2, 3]
 const SOURCES: Record<string, string> = {
@@ -21,6 +24,40 @@ const SOURCES: Record<string, string> = {
   hlcc4: 'High, low, close twice (hlcc4)',
 }
 
+/** What a script can ask for by name. */
+const SPANS: [string, string][] = [
+  ['', 'Same as the chart'],
+  ['1', '1 minute'],
+  ['5', '5 minutes'],
+  ['15', '15 minutes'],
+  ['30', '30 minutes'],
+  ['60', '1 hour'],
+  ['120', '2 hours'],
+  ['240', '4 hours'],
+  ['D', '1 day'],
+  ['W', '1 week'],
+  ['M', '1 month'],
+]
+const sameSpan = (v: string): string => (/^1[DWM]$/.test(v) ? v.slice(1) : v)
+
+/** Params under their headings, in the order in which the headings first come up. */
+function grouped(params: readonly Param[]): [string, Param[]][] {
+  const groups = new Map<string, Param[]>()
+  for (const p of params) {
+    const list = groups.get(p.group ?? '')
+    if (list) list.push(p)
+    else groups.set(p.group ?? '', [p])
+  }
+  return [...groups]
+}
+
+const NEVER: ReadonlySet<string> = new Set(['hidden', 'tint', 'alert'])
+/** Many things in colors of their own: they can only be shown or hidden. */
+const MANY: ReadonlySet<string> = new Set(['shape', 'background', 'candles', 'ohlc'])
+const THIN: ReadonlySet<string> = new Set(['histogram', 'mark', 'columns'])
+/** What a script itself hides comes last. */
+const drawn = (meta: Meta): Output[] => meta.outputs.filter((o) => !NEVER.has(o.plot)).sort((a, b) => Number(a.off) - Number(b.off))
+
 export function IndicatorSettings({ chart, id, back }: { chart: string; id: string; back: boolean }) {
   const lib = indicators.value
   const config = layout.value.charts.find((c) => c.id === chart)?.indicators.find((i) => i.id === id)
@@ -32,7 +69,9 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
   const set = (patch: Partial<Omit<IndicatorConfig, 'id' | 'kind'>>) => changeIndicator(chart, id, patch)
   const style = (output: string, patch: PlotStyle) =>
     set({ styles: { ...config.styles, [output]: { ...config.styles?.[output], ...patch } } })
-  const styles = stylesOf(meta, config, CANDLES[prefs.value.colors])
+  const status = statuses.value[id]
+  const styles = stylesOf(meta, config, CANDLES[prefs.value.colors], status?.looks)
+  const { credit } = meta
   const label = labelOf(meta, config)
   const changed = Object.keys(config.settings).length > 0 || Object.keys(config.styles ?? {}).length > 0
 
@@ -45,9 +84,29 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
         </button>
       </header>
       <div class="settings">
-        {meta.params.length > 0 && (
-          <section class="group fields">
-            {meta.params.map((p) => (
+        {credit && (
+          <p class="fine credit">
+            By {credit.author || 'an unknown author'}
+            {credit.licence && `, ${credit.licence}`}
+            {/^https:\/\//.test(credit.link) && (
+              <>
+                {'. '}
+                <a href={credit.link} target="_blank" rel="noreferrer">
+                  See it on TradingView
+                </a>
+              </>
+            )}
+          </p>
+        )}
+        {status?.error && (
+          <p class="alert" role="alert">
+            {status.error}
+          </p>
+        )}
+        {grouped(meta.params).map(([title, params]) => (
+          <section class="group fields" key={title}>
+            {title && <h2>{title}</h2>}
+            {params.map((p) => (
               <Field
                 key={p.id}
                 param={p}
@@ -61,29 +120,41 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
               />
             ))}
           </section>
+        ))}
+        {drawn(meta).length > 0 && (
+          <section class="group">
+            <h2>{meta.group === 'script' ? 'On the chart' : 'Lines'}</h2>
+            <ul class="plots">
+              {drawn(meta).map((o) => {
+                const s = styles[meta.outputs.indexOf(o)]!
+                return (
+                  <Plot
+                    key={o.id}
+                    name={o.name}
+                    color={s.color}
+                    width={s.width}
+                    off={s.off}
+                    hasColor={!MANY.has(o.plot)}
+                    hasWidth={!THIN.has(o.plot)}
+                    change={(patch) => style(o.id, patch)}
+                  />
+                )
+              })}
+            </ul>
+          </section>
         )}
-        <section class="group">
-          <h2>Lines</h2>
-          <ul class="plots">
-            {meta.outputs.map((o, k) => {
-              if (o.plot === 'hidden') return null
-              const s = styles[k]!
-              return (
-                <Plot
-                  key={o.id}
-                  name={o.name}
-                  color={s.color}
-                  width={s.width}
-                  off={s.off}
-                  hasWidth={o.plot !== 'histogram'}
-                  change={(patch) => style(o.id, patch)}
-                />
-              )
-            })}
-          </ul>
-        </section>
         {meta.cumulative && (
           <p class="fine">This adds up from the first bar that is loaded, so its height differs between charts. Its shape is what counts.</p>
+        )}
+        {status && status.notes.length > 0 && (
+          <section class="group">
+            <h2>Not the same as on TradingView</h2>
+            <ul class="script-notes">
+              {status.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
       <footer class="sheet-foot">
@@ -108,32 +179,134 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
   )
 }
 
-function Field({ param, value, sources, set }: { param: Param; value: Setting; sources: string[]; set: (v: Setting) => void }) {
-  const name = `set-${param.id}`
-  if (param.type === 'bool') {
-    return (
-      <button type="button" class="switch-row" role="switch" aria-checked={value === true} onClick={() => set(!value)}>
-        <span>{param.name}</span>
-        <i class="switch" />
-      </button>
-    )
-  }
-  if (param.type === 'choice' || param.type === 'source') {
-    const options = param.type === 'choice' ? param.options : sources
-    return (
-      <div class="field">
-        <label for={name}>{param.name}</label>
-        <select id={name} value={String(value)} onChange={(e) => set(e.currentTarget.value)}>
-          {options.map((o) => (
-            <option key={o} value={o}>
-              {param.type === 'source' ? (SOURCES[o] ?? o) : o}
-            </option>
-          ))}
-        </select>
+type Set = (v: Setting) => void
+
+/** One setting: its name, what it does for those who ask, and the control. */
+function Row({ id, param, error, long, children }: { id?: string; param: Param; error?: string | false; long?: boolean; children: ComponentChildren }) {
+  const [told, setTold] = useState(false)
+  const name = (
+    <>
+      {param.name}
+      {error && <small role="alert">{error}</small>}
+    </>
+  )
+  return (
+    <div class="setting">
+      <div class="field" data-long={long}>
+        <span class="field-name">
+          {id ? <label for={id}>{name}</label> : <span>{name}</span>}
+          {param.tip && (
+            <button type="button" class="explain" aria-expanded={told} aria-label={`What ${param.name} does`} title="What this does" onClick={() => setTold(!told)}>
+              ?
+            </button>
+          )}
+        </span>
+        {children}
       </div>
-    )
+      {told && <p class="fine">{param.tip}</p>}
+    </div>
+  )
+}
+
+function Field({ param, value, sources, set }: { param: Param; value: Setting; sources: string[]; set: Set }) {
+  const id = `set-${param.id}`
+  switch (param.type) {
+    case 'bool':
+      return (
+        <Row id={id} param={param}>
+          <button type="button" id={id} class="switch-button" role="switch" aria-checked={value === true} onClick={() => set(!value)}>
+            <i class="switch" />
+          </button>
+        </Row>
+      )
+    case 'choice':
+      return (
+        <Row id={id} param={param}>
+          <Select id={id} value={String(value)} options={param.options.map((o) => [o, o])} set={set} />
+        </Row>
+      )
+    case 'source':
+      return (
+        <Row id={id} param={param}>
+          <Select id={id} value={String(value)} options={sources.map((o) => [o, SOURCES[o] ?? o])} set={set} />
+        </Row>
+      )
+    case 'span': {
+      const now = sameSpan(String(value))
+      const options = SPANS.some(([v]) => v === now) ? SPANS : [...SPANS, [now, now] satisfies [string, string]]
+      return (
+        <Row id={id} param={param}>
+          <Select id={id} value={now} options={options} set={(v) => set(v === sameSpan(param.default) ? param.default : v)} />
+        </Row>
+      )
+    }
+    case 'color':
+      return <ColorField param={param} value={String(value)} set={set} />
+    case 'text':
+      // The script runs again when the text is finished, not at every letter.
+      return (
+        <Row id={id} param={param} long={param.long}>
+          {param.long ? (
+            <textarea id={id} rows={3} spellcheck={false} value={String(value)} onChange={(e) => set(e.currentTarget.value)} />
+          ) : (
+            <input id={id} type="text" autocomplete="off" spellcheck={false} value={String(value)} onChange={(e) => set(e.currentTarget.value)} />
+          )}
+        </Row>
+      )
+    case 'time':
+      return (
+        <Row id={id} param={param}>
+          <input
+            id={id}
+            type="datetime-local"
+            value={localTime(value as number)}
+            onChange={(e) => {
+              const at = new Date(e.currentTarget.value).getTime()
+              if (Number.isFinite(at)) set(at)
+            }}
+          />
+        </Row>
+      )
+    default:
+      return <NumberField id={id} param={param} value={value as number} set={set} />
   }
-  return <NumberField id={name} param={param} value={value as number} set={set} />
+}
+
+/** The form that the browser's date field reads, in the time of this device. */
+function localTime(ms: number): string {
+  const d = new Date(ms)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${String(d.getFullYear()).padStart(4, '0')}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+function Select({ id, value, options, set }: { id: string; value: string; options: [string, string][]; set: (v: string) => void }) {
+  return (
+    <select id={id} value={value} onChange={(e) => set(e.currentTarget.value)}>
+      {options.map(([v, text]) => (
+        <option key={v} value={v}>
+          {text}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function ColorField({ param, value, set }: { param: Param; value: string; set: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div>
+      <Row param={param}>
+        <button type="button" class="swatch-button" aria-expanded={open} aria-label={`Colour: ${param.name}`} title="Colour" onClick={() => setOpen(!open)}>
+          <i style={{ background: value, height: '14px' }} />
+        </button>
+      </Row>
+      {open && (
+        <div class="plot-style">
+          <ColorChoice label={param.name} value={value} clear set={set} />
+        </div>
+      )}
+    </div>
+  )
 }
 
 function NumberField({ id, param, value, set }: { id: string; param: Extract<Param, { type: 'int' | 'float' }>; value: number; set: (v: number) => void }) {
@@ -152,15 +325,7 @@ function NumberField({ id, param, value, set }: { id: string; param: Extract<Par
     set(Math.min(param.max, Math.max(param.min, Number((value + by * step).toFixed(Math.max(digits, 0))))))
   }
   return (
-    <div class="field">
-      <label for={id}>
-        {param.name}
-        {bad && (
-          <small role="alert">
-            {param.type === 'int' ? 'A whole number' : 'A number'} from {param.min} to {param.max}
-          </small>
-        )}
-      </label>
+    <Row id={id} param={param} error={bad && `${param.type === 'int' ? 'A whole number' : 'A number'} from ${param.min} to ${param.max}`}>
       <div class="stepper" data-bad={bad}>
         <button type="button" aria-label={`Lower ${param.name}`} disabled={value <= param.min} onClick={() => nudge(-1)}>
           −
@@ -189,7 +354,7 @@ function NumberField({ id, param, value, set }: { id: string; param: Extract<Par
           +
         </button>
       </div>
-    </div>
+    </Row>
   )
 }
 
@@ -198,6 +363,7 @@ function Plot({
   color,
   width,
   off,
+  hasColor,
   hasWidth,
   change,
 }: {
@@ -205,6 +371,7 @@ function Plot({
   color: string
   width: number
   off: boolean
+  hasColor: boolean
   hasWidth: boolean
   change: (patch: PlotStyle) => void
 }) {
@@ -218,20 +385,15 @@ function Plot({
         <span class="plot-name" data-off={off}>
           {name}
         </span>
-        <button type="button" class="swatch-button" aria-expanded={open} aria-label={`Colour of ${name}`} title="Colour and width" onClick={() => setOpen(!open)}>
-          <i style={{ background: color, height: hasWidth ? `${Math.max(2, width * 2)}px` : '14px' }} />
-        </button>
+        {hasColor && (
+          <button type="button" class="swatch-button" aria-expanded={open} aria-label={`Colour of ${name}`} title={hasWidth ? 'Colour and width' : 'Colour'} onClick={() => setOpen(!open)}>
+            <i style={{ background: color, height: hasWidth ? `${Math.max(2, width * 2)}px` : '14px' }} />
+          </button>
+        )}
       </div>
       {open && (
         <div class="plot-style">
-          <div class="swatches" role="radiogroup" aria-label={`Colour of ${name}`}>
-            {SWATCHES.map((c) => (
-              <button type="button" role="radio" key={c} aria-checked={c === color} aria-label={c} style={{ background: c }} onClick={() => change({ color: c })} />
-            ))}
-            <label class="own-color" title="Any colour">
-              <input type="color" value={color} aria-label="Any colour" onInput={(e) => change({ color: e.currentTarget.value })} />
-            </label>
-          </div>
+          <ColorChoice label={`Colour of ${name}`} value={color} set={(c) => change({ color: c })} />
           {hasWidth && (
             <div class="segments" role="radiogroup" aria-label={`Width of ${name}`}>
               {WIDTHS.map((w) => (

@@ -1,5 +1,5 @@
 import { labelOf, settingsOf, type IndicatorConfig } from '../indicators/config'
-import type { Meta } from '../indicators/types'
+import { NUMBERS, type Meta } from '../indicators/types'
 import { TOOLS } from '../draw/tools'
 import type { Drawing, Kind } from '../draw/types'
 import { formatPrice, guessTick } from '../lib/format'
@@ -70,11 +70,12 @@ export function indicatorChoices(configs: readonly IndicatorConfig[], find: (kin
   const out = new Map<string, Choice>()
   for (const config of configs) {
     const meta = find(config.kind)
-    if (!meta) continue
+    // The server does not run scripts yet.
+    if (!meta || meta.group === 'script') continue
     const name = labelOf(meta, config)
     for (const output of meta.outputs) {
       // Segments are levels of the past, such as old pivots.
-      if (output.plot === 'segment') continue
+      if (output.plot === 'segment' || !NUMBERS.has(output.plot)) continue
       // The main line of RSI is RSI, not "RSI 14 RSI".
       const label = meta.outputs.length > 1 && output.name !== meta.short ? `${name} ${output.name}` : name
       const operand: Operand = { type: 'indicator', id: meta.id, params: settingsOf(meta, config), output: output.id, label }

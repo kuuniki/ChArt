@@ -41,15 +41,18 @@ export function migrateIndicators(raw: unknown, newId: () => string): IndicatorC
   return out
 }
 
+const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i
+
 function cleanStyles(raw: Obj): Record<string, PlotStyle> {
   const out: Record<string, PlotStyle> = {}
   for (const [key, value] of Object.entries(raw)) {
     if (!isObj(value)) continue
     const { color, width, off } = value
     out[key] = {
-      ...(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {}),
+      ...(typeof color === 'string' && COLOR.test(color) ? { color } : {}),
       ...(typeof width === 'number' && width >= 1 && width <= 4 ? { width } : {}),
-      ...(off === true ? { off } : {}),
+      // A script can start with a line hidden, so shown is worth saving too.
+      ...(typeof off === 'boolean' ? { off } : {}),
     }
   }
   return out
@@ -70,6 +73,13 @@ export function settingOf(param: Param, settings: Record<string, Setting>): Sett
       return typeof v === 'string' && param.options.includes(v) ? v : param.default
     case 'source':
       return typeof v === 'string' && v ? v : param.default
+    case 'color':
+      return typeof v === 'string' && COLOR.test(v) ? v : param.default
+    case 'text':
+    case 'span':
+      return typeof v === 'string' ? v : param.default
+    case 'time':
+      return typeof v === 'number' ? v : param.default
   }
 }
 
@@ -80,6 +90,11 @@ export function settingsOf(meta: Meta, config: IndicatorConfig): Record<string, 
 /** "EMA 20", "BB 20 2", "RSI 14": the numbers people compare, and words only when they were changed. */
 export function labelOf(meta: Meta, config: IndicatorConfig): string {
   const parts = [meta.short]
+  if (meta.group === 'script') {
+    // Scripts have dozens of settings and a name that says enough. Changed numbers tell two copies apart.
+    const changed = meta.params.map((p) => [p, settingOf(p, config.settings)] as const).filter(([p, v]) => v !== p.default)
+    return [meta.short, ...changed.flatMap(([p, v]) => (p.type === 'int' || p.type === 'float' ? [String(v)] : [])).slice(0, 3)].join(' ')
+  }
   for (const p of meta.params) {
     const v = settingOf(p, config.settings)
     if (p.id === 'open_hour' || p.id === 'ma_length' || (p.id === 'offset' && v === 0)) continue
@@ -125,7 +140,8 @@ const PERIODS: Record<string, number> = {
  * ever need a run-up of several lengths, or they differ from what other charts show.
  */
 export function barsNeeded(meta: Meta, config: IndicatorConfig, tfSeconds: number): number {
-  let need = 0
+  // Scripts look back in ways that nobody can tell from outside. Alerts on the server start as far back.
+  let need = meta.group === 'script' ? 1500 : 0
   for (const p of meta.params) {
     const v = settingOf(p, config.settings)
     if (p.type === 'int' && p.id !== 'open_hour') need = Math.max(need, 500 + 4 * (v as number))

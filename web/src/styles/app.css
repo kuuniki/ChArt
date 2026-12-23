@@ -626,10 +626,19 @@ a {
   color: var(--ash);
   pointer-events: auto;
 }
+.indicator-name[data-long='true'] {
+  flex: 0 1000 auto;
+  min-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .indicator-values {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0 8px;
   min-width: 0;
+  height: 20px;
+  line-height: 20px;
   margin-left: 4px;
   overflow: hidden;
 }
@@ -639,6 +648,12 @@ a {
 .indicator-volume {
   margin-left: 6px;
   pointer-events: auto;
+}
+.indicator-error {
+  margin-left: 6px;
+  pointer-events: auto;
+  color: var(--rose);
+  font-size: var(--small);
 }
 .indicator-buttons {
   display: flex;
@@ -739,8 +754,12 @@ a {
   min-width: 0;
 }
 .mine-name b {
-  flex: none;
+  flex: 0 1 auto;
 }
+.mine-name small {
+  flex: 0 1000 auto;
+}
+.mine-name b,
 .mine-name small {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -761,6 +780,7 @@ a {
 }
 .fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 .field {
@@ -787,6 +807,88 @@ a {
   color: var(--linen);
   font: inherit;
   font-size: max(var(--body), 14px);
+}
+.field > input,
+.field > textarea {
+  width: 60%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid #5c536a;
+  border-radius: 6px;
+  background: var(--smoke);
+  color: var(--linen);
+  color-scheme: dark;
+  font: inherit;
+  font-size: max(var(--body), 14px);
+}
+.field[data-long='true'] {
+  display: grid;
+  gap: 6px;
+  padding: 6px 0;
+}
+.field > textarea {
+  width: 100%;
+  height: auto;
+  padding: 8px;
+  resize: vertical;
+}
+.field-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.setting .fine {
+  margin: 0 0 10px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.switch-button {
+  display: grid;
+  place-items: center end;
+  flex: none;
+  min-width: 48px;
+  height: 44px;
+}
+.explain {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--ash);
+  text-align: center;
+}
+.explain[aria-expanded='true'] {
+  background: var(--smoke);
+  color: var(--linen);
+}
+.credit {
+  margin: 0 0 12px;
+}
+.script-notes {
+  display: grid;
+  gap: 6px;
+  color: var(--ash);
+  font-size: var(--small);
+}
+.strength {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ash);
+  font-size: var(--small);
+}
+.strength input {
+  flex: 1;
+  max-width: 260px;
+  height: 28px;
+  accent-color: var(--ink);
+}
+.strength output {
+  width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .stepper {
   display: flex;

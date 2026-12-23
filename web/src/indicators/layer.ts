@@ -8,16 +8,22 @@ import {
   type IPrimitivePaneView,
   type Logical,
   type PriceFormat,
+  type SeriesAttachedParameter,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import { signal } from '@preact/signals'
+import { lowerBound } from '../lib/bars'
 import { onFrame, cancelFrame } from '../lib/frame'
 import type { BarTuple, Hours } from '../lib/types'
+import { stopWork, work } from '../lib/work'
 import { settingsOf, type IndicatorConfig } from './config'
-import type { Indicators } from './engine'
-import { paintFills, paintLines, visibleRange, type Drawn, type OutputStyle, type View } from './paint'
-import type { Meta } from './types'
+import { restartScript, type Indicators } from './engine'
+import { seen } from './ink'
+import { paintGround, paintLines, paintTop, visibleRange, type Drawn, type OutputStyle, type View } from './paint'
+import { report } from './status'
+import { NO_EXTRAS, NUMBERS, type About, type Dash, type Extras, type Mark, type Meta, type Place, type Plot, type Sign } from './types'
+import type { IndicatorEngine } from './wasm'
 
 type Chart = IChartApiBase<Time>
 type AnySeries = ISeriesApi<'Line', Time> | ISeriesApi<'Candlestick', Time>
@@ -34,6 +40,7 @@ export interface LayerLook {
   up: string
   down: string
   priceFormat: PriceFormat
+  symbol: About
 }
 
 // The library's own green and rose stand for up and down, so they follow the chosen candle colours.
@@ -42,48 +49,89 @@ const ROSE = '#e5657a'
 export const themed = (color: string, look: { up: string; down: string }): string =>
   color === LEAF ? look.up : color === ROSE ? look.down : color
 
-export function stylesOf(meta: Meta, config: IndicatorConfig, look: { up: string; down: string }): OutputStyle[] {
+/** Outputs that are never on the chart themselves. */
+const UNSEEN: ReadonlySet<Plot> = new Set(['hidden', 'alert', 'tint'])
+
+export function stylesOf(meta: Meta, config: IndicatorConfig, look: { up: string; down: string }, looks: Extras['looks'] = []): OutputStyle[] {
   return meta.outputs.map((o) => {
     const own = config.styles?.[o.id]
+    const found = Object.fromEntries(looks.filter((l) => l.output === o.id).map((l) => [l.what, l.value])) as {
+      color?: string
+      width?: number
+      style?: Plot
+      dash?: Dash
+      base?: number
+      place?: Place
+      sign?: Sign
+      size?: number
+      ink?: string
+      char?: string
+      show_last?: number
+      display?: number
+    }
+    const hidden = typeof found.display === 'number' ? (found.display & 1) === 0 : o.off
     return {
-      color: own?.color ?? themed(o.color, look),
+      plot: found.style ?? o.plot,
+      color: own?.color ?? themed(found.color ?? o.color, look),
       down: themed(o.color_down, look),
-      width: own?.width ?? 1.5,
-      off: own?.off === true || o.plot === 'hidden',
+      own: own?.color !== undefined,
+      width: own?.width ?? found.width ?? (o.width || 1.5),
+      off: (own?.off ?? hidden) || UNSEEN.has(o.plot),
+      gone: own?.off === true,
+      dash: found.dash ?? o.dash,
+      base: found.base ?? o.base,
+      mark: o.mark && {
+        sign: found.sign ?? o.mark.sign,
+        place: found.place ?? o.mark.place,
+        size: found.size ?? o.mark.size,
+        ink: found.ink ?? o.mark.ink,
+        text: found.char === undefined ? o.mark.text : [found.char, ...o.mark.text.split('\n').slice(1)].join('\n'),
+      } satisfies Mark,
+      last: Math.max(0, found.show_last ?? 0),
     }
   })
 }
 
-class Item implements Drawn, ISeriesPrimitive<Time> {
-  readonly meta: Meta
-  readonly key: string
-  readonly handle: number
-  config: IndicatorConfig
-  cols: Float64Array[]
-  n = 0
-  bars: readonly BarTuple[] = []
-  extras: Drawn['extras'] = { offsets: [], segments: [] }
-  styles: OutputStyle[] = []
-  stale = true
-  home: AnySeries | null = null
-  anchor: ISeriesApi<'Line', Time> | null = null
-  label: IPriceLine | null = null
-  private readonly chart: Chart
-  private readonly views: IPrimitivePaneView[]
+/** The distance from the edge for a table, in CSS pixels, and a note of its height for those that come after it. */
+type Stack = (item: Item, main: boolean, place: string, height: number) => number
 
-  constructor(chart: Chart, meta: Meta, config: IndicatorConfig, key: string, handle: number) {
-    this.chart = chart
-    this.meta = meta
-    this.config = config
-    this.key = key
-    this.handle = handle
-    this.cols = meta.outputs.map(() => new Float64Array(0))
-    const view = (zOrder: 'bottom' | 'normal', paint: typeof paintLines): IPrimitivePaneView => ({
+/** Between a table and the edge or the next one. */
+const GAP = 8
+/** What the chart itself has in its corners: names, buttons, the logo. */
+const CORNER = 40
+
+/** What an indicator draws in one pane. */
+class Face implements ISeriesPrimitive<Time> {
+  private readonly item: Item
+  /** Over the candles. */
+  readonly main: boolean
+  readonly home: AnySeries
+  private readonly views: IPrimitivePaneView[]
+  redraw: () => void = () => {}
+
+  private readonly stack: Stack
+
+  constructor(item: Item, home: AnySeries, main: boolean, stack: Stack) {
+    this.item = item
+    this.stack = stack
+    this.home = home
+    this.main = main
+    const view = (zOrder: 'bottom' | 'normal' | 'top', paint: typeof paintLines): IPrimitivePaneView => ({
       zOrder: () => zOrder,
       renderer: () => ({ draw: (target) => this.draw(target, paint) }),
     })
+    const { outputs, fills } = item.meta
     this.views = [view('normal', paintLines)]
-    if (meta.fills.length) this.views.unshift(view('bottom', paintFills))
+    if (fills.length || outputs.some((o) => o.plot === 'background')) this.views.unshift(view('bottom', paintGround))
+    if (outputs.some((o) => o.id === 'tables')) this.views.push(view('top', paintTop))
+  }
+
+  attached(chart: SeriesAttachedParameter<Time>): void {
+    this.redraw = () => chart.requestUpdate()
+  }
+
+  detached(): void {
+    this.redraw = () => {}
   }
 
   paneViews(): readonly IPrimitivePaneView[] {
@@ -91,21 +139,16 @@ class Item implements Drawn, ISeriesPrimitive<Time> {
   }
 
   autoscaleInfo(from: Logical, to: Logical): AutoscaleInfo | null {
-    const range = this.n ? visibleRange(this, from, to) : null
+    const { item } = this
+    const range = item.n ? visibleRange(item, from - item.shift, to - item.shift, this.main) : null
     return range && { priceRange: { minValue: range[0], maxValue: range[1] } }
   }
 
-  /** The number shown on the price axis and first in the legend. */
-  main(): number {
-    const lineAt = this.meta.outputs.findIndex((o, k) => o.plot === 'line' && !this.styles[k]!.off)
-    return lineAt >= 0 ? lineAt : 0
-  }
-
   private draw(target: DrawTarget, paint: typeof paintLines): void {
-    if (!this.n || !this.home) return
-    const { home, chart } = this
+    const { item, home } = this
+    if (!item.n) return
     target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio: hr, verticalPixelRatio: vr, bitmapSize, mediaSize }) => {
-      const scale = chart.timeScale()
+      const scale = item.chart.timeScale()
       const range = scale.getVisibleLogicalRange()
       if (!range) return
       const first = Math.floor(range.from)
@@ -114,20 +157,86 @@ class Item implements Drawn, ISeriesPrimitive<Time> {
       const y = priceLine(home, mediaSize.height)
       if (x0 === null || x1 === null || !y) return
       const spacing = (x1 - x0) * hr
+      const { shift } = item
+      const everything = item.meta.pane === 'overlay'
       const view: View = {
-        from: range.from,
-        to: range.to,
-        x: (i) => (x0 + 0.5) * hr + (i - first) * spacing,
+        from: range.from - shift,
+        to: range.to - shift,
+        x: (i) => (x0 + 0.5) * hr + (i + shift - first) * spacing,
         y: (v) => y(v) * vr,
         spacing,
         width: bitmapSize.width,
         height: bitmapSize.height,
         ratio: vr,
+        here: (main) => everything || main === this.main,
+        table: (place, height) => this.stack(item, this.main, place, height / vr) * vr,
       }
       context.save()
-      paint(context, this, view)
+      paint(context, item, view)
       context.restore()
     })
+  }
+}
+
+class Item implements Drawn {
+  readonly chart: Chart
+  readonly meta: Meta
+  readonly at: ReadonlyMap<string, number>
+  readonly key: string
+  readonly engine: IndicatorEngine
+  readonly handle: number
+  config: IndicatorConfig
+  cols: Float64Array[]
+  n = 0
+  bars: readonly BarTuple[] = []
+  extras: Extras = NO_EXTRAS
+  styles: OutputStyle[] = []
+  /** Has not run yet. */
+  stale = true
+  /** Why it cannot go on. */
+  failed: string | null = null
+  /** Bars that came in front since the numbers on screen were made. */
+  shift = 0
+  /** The run over all bars, while it is not done. */
+  job: (() => boolean) | null = null
+  /** The first bar that changed since the last run. */
+  behind = Infinity
+  /** Milliseconds that a new price takes, and when that was last. */
+  cost = 0
+  ranAt = 0
+  timer = 0
+  faces: Face[] = []
+  /** Heights of its tables by their place. */
+  readonly tables = new Map<string, number>()
+  anchor: ISeriesApi<'Line', Time> | null = null
+  label: IPriceLine | null = null
+
+  constructor(chart: Chart, meta: Meta, config: IndicatorConfig, key: string, engine: IndicatorEngine, handle: number) {
+    this.chart = chart
+    this.meta = meta
+    this.at = new Map(meta.outputs.map((o, k) => [o.id, k]))
+    this.config = config
+    this.key = key
+    this.engine = engine
+    this.handle = handle
+    this.cols = meta.outputs.map(() => new Float64Array(0))
+  }
+
+  get isScript(): boolean {
+    return this.meta.group === 'script'
+  }
+
+  /** The number shown on the price axis and first in the legend. */
+  main(): number {
+    const found = this.meta.outputs.findIndex((o, k) => NUMBERS.has(o.plot) && !this.styles[k]!.off && !o.main)
+    return Math.max(0, found)
+  }
+
+  stop(): void {
+    if (this.job) stopWork(this.job)
+    this.job = null
+    clearTimeout(this.timer)
+    this.timer = 0
   }
 }
 
@@ -147,11 +256,16 @@ function priceLine(series: AnySeries, height: number): ((v: number) => number) |
 /** All indicators of one chart: calculates them, draws them, and keeps their panes. */
 export class IndicatorLayer {
   readonly panes = signal<PaneBox[]>([])
+  /** Where the names of the indicators over the candles end. */
+  head = 25
+  /** The colours of the candles changed without a new price. */
+  onCandles: () => void = () => {}
   private readonly chart: Chart
   private readonly candles: ISeriesApi<'Candlestick', Time>
   private readonly host: HTMLElement
-  private lib: Indicators | null = null
   private items: Item[] = []
+  /** Those that colour the candles, with the output that does it. */
+  private painters: { item: Item; k: number }[] = []
   private look: LayerLook | null = null
   private split: Record<string, number> = {}
   private readonly watched = new WeakSet<Element>()
@@ -172,7 +286,6 @@ export class IndicatorLayer {
     look: LayerLook,
     split: Record<string, number>,
   ): void {
-    this.lib = lib
     this.look = look
     this.split = split
     const old = new Map(this.items.map((i) => [i.config.id, i]))
@@ -181,22 +294,39 @@ export class IndicatorLayer {
       const meta = lib.find(config.kind)
       if (!meta || config.off) continue
       const settings = settingsOf(meta, config)
-      const key = JSON.stringify([config.kind, tfSeconds, market, settings])
+      const symbol = meta.group === 'script' ? look.symbol : undefined
+      const engine = lib.engine(config.kind)
+      const key = JSON.stringify([config.kind, tfSeconds, market, settings, symbol])
       let item = old.get(config.id)
-      if (item && item.key === key) {
+      // A script that was fetched anew has another description.
+      if (item && item.key === key && item.meta === meta) {
         old.delete(config.id)
         item.config = config
-      } else item = new Item(this.chart, meta, config, key, lib.engine.create(meta.id, settings, tfSeconds, market))
-      item.styles = stylesOf(meta, config, look)
+      } else {
+        try {
+          item = new Item(this.chart, meta, config, key, engine, engine.create(meta.id, settings, tfSeconds, market, symbol))
+        } catch (error) {
+          report(config.id, { error: (error as Error).message, notes: [], looks: [] })
+          continue
+        }
+      }
+      item.styles = stylesOf(meta, config, look, item.extras.looks)
       next.push(item)
     }
     const ids = (list: readonly Item[]) => list.filter((i) => i.meta.pane === 'separate').map((i) => i.config.id + i.key)
     const samePanes = ids(this.items).join() === ids(next).join()
     for (const item of this.items) {
       if (old.get(item.config.id) === item || !samePanes) this.detach(item)
-      if (old.get(item.config.id) === item) lib.engine.release(item.handle)
+      if (old.get(item.config.id) === item) this.release(item)
     }
+    for (const id of old.keys()) if (!next.some((i) => i.config.id === id)) report(id, null)
     this.items = next
+    const painted = this.painters.length > 0
+    this.painters = next.flatMap((item) => {
+      const k = item.meta.outputs.findIndex((o, i) => o.plot === 'candles' && !item.styles[i]!.off)
+      return k < 0 ? [] : [{ item, k }]
+    })
+    if (painted || this.painters.length) this.onCandles()
     for (const item of next) this.attach(item)
     this.stretch()
     onFrame(this.readPanes)
@@ -209,33 +339,47 @@ export class IndicatorLayer {
 
   /** Bars from index `from` onwards changed or were added. */
   update(bars: readonly BarTuple[], from: number): void {
-    if (!this.lib) return
     for (const item of this.items) {
-      if (item.stale || from < item.n - 1) {
-        this.compute(item, bars)
-        continue
-      }
       item.bars = bars
-      let late = false
-      for (let i = from; i < bars.length && !late; i++) {
-        const values = this.lib.engine.update(item.handle, bars[i]!, item.cols.length)
-        if (!values) late = true
-        else this.put(item, i, values)
-      }
-      if (late) this.compute(item, bars)
-      else this.settle(item)
+      item.behind = Math.min(item.behind, from)
+      this.follow(item)
     }
   }
 
-  /** The outputs of one indicator at bar `i`, as drawn there. */
-  values(id: string, i: number): { meta: Meta; styles: OutputStyle[]; values: number[] } | null {
+  /** The colour that indicators give a candle, if any. */
+  candleColor(i: number): string | undefined {
+    let color: string | undefined
+    for (const { item, k } of this.painters) {
+      const output = item.meta.outputs[k]!
+      const style = item.styles[k]!
+      const j = i - item.shift - (item.extras.offsets[k] ?? 0)
+      const v = j >= 0 && j < item.n ? item.cols[k]![j]! : NaN
+      if (output.coloring === 'packed') {
+        const own = seen(v)
+        if (own) color = style.own ? style.color : own
+      } else if (v) color = v > 0 ? style.color : style.down
+    }
+    return color
+  }
+
+  get paintsCandles(): boolean {
+    return this.painters.length > 0
+  }
+
+  /** The outputs of one indicator at bar `i`, as drawn there. Those without a number of their own are NaN. */
+  values(id: string, i: number): { meta: Meta; styles: OutputStyle[]; values: number[]; colors: (string | null)[] } | null {
     const item = this.items.find((x) => x.config.id === id)
     if (!item) return null
-    const at = (col: Float64Array, k: number) => {
-      const j = i - (item.extras.offsets[k] ?? 0)
-      return j >= 0 && j < item.n ? col[j]! : NaN
-    }
-    return { meta: item.meta, styles: item.styles, values: item.cols.map(at) }
+    const place = (k: number) => i - item.shift - (item.extras.offsets[k] ?? 0)
+    const values = item.meta.outputs.map((o, k) => {
+      const j = place(k)
+      return NUMBERS.has(o.plot) && j >= 0 && j < item.n ? item.cols[k]![j]! : NaN
+    })
+    const colors = item.meta.outputs.map((o, k) => {
+      const tint = !item.styles[k]!.own && o.tint ? item.cols[item.at.get(o.tint)!]![place(k)] : undefined
+      return tint === undefined ? null : seen(tint)
+    })
+    return { meta: item.meta, styles: item.styles, values, colors }
   }
 
   /** Pane heights as a share of the candle pane, after the person dragged a separator. Null when unchanged. */
@@ -257,8 +401,38 @@ export class IndicatorLayer {
   destroy(): void {
     cancelFrame(this.readPanes)
     this.watchPanes.disconnect()
-    for (const item of this.items) this.lib?.engine.release(item.handle)
+    for (const item of this.items) this.release(item)
     this.items = []
+    this.painters = []
+  }
+
+  private release(item: Item): void {
+    item.stop()
+    try {
+      item.engine.release(item.handle)
+    } catch {
+      // Its engine broke before.
+    }
+  }
+
+  /** Tables of several scripts often want the same corner, so they go under each other. */
+  private readonly stack: Stack = (item, main, place, height) => {
+    item.tables.set(place, height)
+    const [down, across] = place.split('_')
+    let taken = GAP
+    // On a phone there is no room for a table next to the names, and the buttons stand below the chart.
+    const narrow = this.host.clientWidth < 600
+    if (down === 'top' && (across === 'left' || narrow)) taken = main ? this.head : 28
+    if (down === 'bottom' && across === 'right' && main && !narrow) taken = CORNER
+    if (down === 'bottom' && across === 'left' && (main ? !this.separate().length : this.separate().at(-1) === item)) taken = CORNER
+    if (down === 'middle') taken = 0
+    // Only what belongs over the candles shares a pane with others.
+    if (main) for (const other of this.items) {
+      if (other === item) break
+      const above = other.styles[other.at.get('tables') ?? -1]?.off ? undefined : other.tables.get(place)
+      if (above) taken += above + GAP
+    }
+    return taken
   }
 
   private separate(): Item[] {
@@ -272,10 +446,13 @@ export class IndicatorLayer {
   }
 
   private attach(item: Item): void {
+    const put = (home: AnySeries, main: boolean) => {
+      const face = new Face(item, home, main, this.stack)
+      home.attachPrimitive(face)
+      item.faces.push(face)
+    }
     if (item.meta.pane === 'overlay') {
-      if (item.home) return
-      item.home = this.candles
-      this.candles.attachPrimitive(item)
+      if (!item.faces.length) put(this.candles, true)
       return
     }
     const priceFormat = this.formatOf(item.meta)
@@ -297,15 +474,18 @@ export class IndicatorLayer {
       this.separate().indexOf(item) + 1,
     )
     anchor.priceScale().applyOptions({ autoScale: true, mode: 0, scaleMargins: { top: 0.2, bottom: 0.08 } })
-    anchor.attachPrimitive(item)
-    item.home = item.anchor = anchor
-    if (!item.stale) this.settle(item, true)
+    item.anchor = anchor
+    put(anchor, false)
+    // Drawings only say where they belong once they are there.
+    if (item.isScript || item.meta.outputs.some((o) => o.main)) put(this.candles, true)
+    if (!item.stale) this.point(item, true)
   }
 
   private detach(item: Item): void {
-    item.home?.detachPrimitive(item)
+    for (const face of item.faces) face.home.detachPrimitive(face)
     if (item.anchor) this.chart.removeSeries(item.anchor)
-    item.home = item.anchor = item.label = null
+    item.faces = []
+    item.anchor = item.label = null
   }
 
   private formatOf(meta: Meta): PriceFormat {
@@ -320,15 +500,50 @@ export class IndicatorLayer {
     this.separate().forEach((item, i) => panes[i + 1]?.setStretchFactor(this.share(item)))
   }
 
+  /** Runs over all bars. A long one goes on in the next frames, with the old numbers still on screen. */
   private compute(item: Item, bars: readonly BarTuple[]): void {
-    if (!this.lib) return
-    const count = item.cols.length
-    const all = this.lib.engine.compute(item.handle, bars, count)
+    item.stop()
+    if (item.failed) return
+    const first = item.bars[0]?.[0]
+    const moved = first === undefined ? 0 : lowerBound(bars, first)
+    if (item.n && bars[moved]?.[0] === first) item.shift += moved
+    else item.n = item.shift = 0
     item.bars = bars
     item.stale = false
-    item.n = 0
+    item.behind = Infinity
+    const n = bars.length
+    let count = 64
+    const part = () => {
+      try {
+        const start = performance.now()
+        const left = item.engine.advance(item.handle, count)
+        const took = performance.now() - start
+        if (took < 1) count = Math.min(count * 2, 8192)
+        else if (took > 3) count = Math.max(1, count >> 1)
+        if (left > 0) return false
+        item.job = null
+        this.finish(item, left < 0 ? null : item.engine.result(item.handle, n, item.cols.length), n)
+      } catch {
+        item.job = null
+        this.fail(item)
+      }
+      return true
+    }
+    try {
+      item.engine.begin(item.handle, bars)
+    } catch {
+      this.fail(item)
+      return
+    }
+    item.job = part
+    const early = performance.now()
+    work(part)
+    if (!item.job) item.cost = n ? (performance.now() - early) / n : 0
+  }
+
+  private finish(item: Item, all: Float64Array | null, n: number): void {
+    item.n = item.shift = 0
     if (all) {
-      const n = bars.length
       item.cols = item.cols.map((_, k) => {
         const col = new Float64Array(n + 256)
         col.set(all.subarray(k * n, (k + 1) * n))
@@ -336,11 +551,78 @@ export class IndicatorLayer {
       })
       item.n = n
     }
-    item.extras = this.lib.engine.extras(item.handle)
-    this.settle(item, true)
+    this.learn(item)
+    this.point(item, true)
+    if (this.painters.some((p) => p.item === item)) this.onCandles()
+    // Prices that came while it ran.
+    if (item.behind < Infinity) this.follow(item)
+    this.redraw(item)
   }
 
-  private put(item: Item, i: number, values: Float64Array): void {
+  /** Takes in new prices, now or, when that is much work, a little later. */
+  private follow(item: Item): void {
+    if (item.job || item.failed || item.timer || item.behind === Infinity) return
+    const { bars } = item
+    if (item.stale || item.behind < item.n - 1 || item.shift) {
+      this.compute(item, bars)
+      return
+    }
+    const start = performance.now()
+    const rest = item.cost > 1 ? item.cost * 10 - (start - item.ranAt) : 0
+    if (rest > 0 && bars.length === item.n) {
+      item.timer = window.setTimeout(() => {
+        item.timer = 0
+        this.follow(item)
+        this.redraw(item)
+      }, rest)
+      return
+    }
+    let late = false
+    try {
+      for (let i = item.behind; i < bars.length && !late; i++) {
+        const made = item.engine.update(item.handle, bars[i]!, item.cols.length)
+        if (!made) late = true
+        else this.put(item, i, made)
+      }
+      item.behind = Infinity
+      if (late) {
+        this.compute(item, bars)
+        return
+      }
+      if (item.isScript || item.meta.outputs.some((o) => o.plot === 'segment' || o.plot === 'shape')) this.learn(item)
+    } catch {
+      this.fail(item)
+      return
+    }
+    this.point(item)
+    item.ranAt = performance.now()
+    item.cost = item.cost * 0.8 + (item.ranAt - start) * 0.2
+  }
+
+  /** What belongs to the whole run: drawings, and looks that depend on it. */
+  private learn(item: Item): void {
+    const before = item.extras
+    item.extras = item.engine.extras(item.handle)
+    if (item.tables.size && !item.extras.shapes.some((s) => s.form === 'table')) item.tables.clear()
+    if (item.extras.looks.length || before.looks.length) item.styles = stylesOf(item.meta, item.config, this.look!, item.extras.looks)
+    if (item.isScript) report(item.config.id, item.extras)
+  }
+
+  /** The engine itself broke. That should not happen, but a script can ask for more than there is. */
+  private fail(item: Item): void {
+    item.stop()
+    item.n = 0
+    item.failed = 'This script needs more memory than there is, or goes too deep. It was stopped.'
+    report(item.config.id, { error: item.failed, notes: [], looks: [] })
+    if (item.isScript) void restartScript(item.config.kind, item.engine)
+    this.redraw(item)
+  }
+
+  private redraw(item: Item): void {
+    for (const face of item.faces) face.redraw()
+  }
+
+  private put(item: Item, i: number, made: { row: Float64Array; closed: Float64Array | null }): void {
     if (i >= item.cols[0]!.length) {
       item.cols = item.cols.map((col) => {
         const longer = new Float64Array(col.length + 1024)
@@ -348,21 +630,25 @@ export class IndicatorLayer {
         return longer
       })
     }
-    for (let k = 0; k < values.length; k++) item.cols[k]![i] = values[k]!
+    item.cols.forEach((col, k) => {
+      col[i] = made.row[k]!
+      if (made.closed && i > 0) col[i - 1] = made.closed[k]!
+    })
     item.n = i + 1
   }
 
   /** After new numbers: moves the pane's own point and its axis label to the newest value. */
-  private settle(item: Item, replace = false): void {
-    if (item.meta.outputs.some((o) => o.plot === 'segment')) item.extras = this.lib!.engine.extras(item.handle)
-    const last = item.bars[item.n - 1]
+  private point(item: Item, replace = false): void {
     if (!item.anchor) return
+    const last = item.bars[item.n - 1]
     if (!last) {
       item.anchor.setData([])
       return
     }
-    const value = item.cols[item.main()]![item.n - 1]!
-    const point = { time: last[0] as UTCTimestamp, value: Number.isNaN(value) ? 0 : value }
+    const col = item.cols[item.main()]!
+    let at = item.n - 1
+    while (at > 0 && Number.isNaN(col[at]!)) at--
+    const point = { time: last[0] as UTCTimestamp, value: Number.isNaN(col[at]!) ? 0 : col[at]! }
     if (replace) item.anchor.setData([point])
     else item.anchor.update(point)
     this.tag(item)
@@ -370,13 +656,13 @@ export class IndicatorLayer {
 
   private tag(item: Item): void {
     const main = item.main()
-    const value = item.n ? item.cols[main]![item.n - 1]! : NaN
-    if (!item.anchor || Number.isNaN(value)) {
+    const value = item.n && !item.styles[main]!.off ? item.cols[main]![item.n - 1]! : NaN
+    if (!item.anchor || Number.isNaN(value) || !NUMBERS.has(item.meta.outputs[main]!.plot)) {
       if (item.label) item.anchor?.removePriceLine(item.label)
       item.label = null
       return
     }
-    const line = { price: value, color: item.styles[main]!.color, lineVisible: false, axisLabelVisible: true, title: '' }
+    const line = { price: value, color: item.styles[main]!.color.slice(0, 7), lineVisible: false, axisLabelVisible: true, title: '' }
     if (item.label) item.label.applyOptions(line)
     else item.label = item.anchor.createPriceLine(line)
   }

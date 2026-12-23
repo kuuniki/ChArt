@@ -10,10 +10,21 @@ import { isPhone, overlay, shortScreen } from '../state/ui'
 import { Glyph, Icon } from '../ui/Icon'
 import { labelOf, type IndicatorConfig } from './config'
 import type { Indicators } from './engine'
+import { readable } from './ink'
+import { statuses } from './status'
 import type { Meta } from './types'
 
 export const formatValue = (value: number, meta: Meta, tick: number): string =>
-  meta.format === 'price' ? formatPrice(value, tick) : meta.format === 'volume' ? formatVolume(value) : value.toFixed(2)
+  meta.format === 'price' ? formatPrice(value, tick) : meta.format === 'volume' ? formatVolume(value) : plain(value)
+
+/** Two decimals, or as many as it takes to see anything of a small number. */
+const plain = (value: number): string => {
+  const size = Math.abs(value)
+  return size > 0 && size < 0.1 ? value.toFixed(Math.min(8, 1 - Math.floor(Math.log10(size)) + 1)) : value.toFixed(2)
+}
+
+/** Lines of a script that get a number behind its name. More would run off the chart. */
+const MOST_VALUES = 6
 
 /** Height of one line of names. */
 const ROW = 20
@@ -41,8 +52,6 @@ export function IndicatorRows({
     const meta = lib.find(c.kind)
     return meta ? [{ c, meta, box: boxes.find((b) => b.id === c.id) }] : []
   })
-  // New rows start empty; the next frame fills them.
-  useLayoutEffect(() => ctl.readSoon())
   const main = known.filter((k) => !k.box)
   // The names stay inside the candle pane, whatever its height.
   const top = isPhone.value && !shortScreen.value ? 44 : 25
@@ -53,6 +62,11 @@ export function IndicatorRows({
   const shown = config.folded && foldable ? [] : lines > room ? main.slice(0, Math.max(0, room - 1)) : main
   const left = main.length - shown.length
   const last = boxes.at(-1)
+  useLayoutEffect(() => {
+    ctl.layer.head = top + (dense ? 1 : shown.length + (foldable ? 1 : 0)) * ROW + 4
+    // New rows start empty; the next frame fills them.
+    ctl.readSoon()
+  })
   return (
     <div ref={root} class={dense ? 'indicator-rows dense' : 'indicator-rows'}>
       {main.length > 0 && (
@@ -114,10 +128,15 @@ function Row({ chart, c, meta, volume }: { chart: string; c: IndicatorConfig; me
   }
   return (
     <div class="indicator-row" data-indicator={c.id} data-off={c.off}>
-      <button type="button" class="indicator-name" title={`${meta.name}: settings`} onClick={settings}>
+      <button type="button" class="indicator-name" data-long={label.length > 16} title={`${meta.name}: settings`} onClick={settings}>
         {label}
       </button>
       <span class="indicator-values" />
+      {statuses.value[c.id]?.error && !c.off && (
+        <button type="button" class="indicator-error" title={statuses.value[c.id]!.error!} onClick={settings}>
+          stopped
+        </button>
+      )}
       {volume && meta.uses_volume && (
         <small class="indicator-volume" title={VOLUME[volume]}>
           {volume}
@@ -156,13 +175,14 @@ export function showIndicatorValues(root: HTMLElement | null, ctl: ChartControll
     found?.values.forEach((value, k) => {
       const plot = found.meta.outputs[k]!.plot
       // Eleven pivot levels do not fit in a line; they carry their names on the chart.
-      if (found.styles[k]!.off || plot === 'step' || Number.isNaN(value)) return
+      const crowd = found.meta.group === 'script' ? used >= MOST_VALUES : plot === 'step'
+      if (found.styles[k]!.off || crowd || Number.isNaN(value)) return
       let cell = slot.children[used] as HTMLElement | undefined
       if (!cell) slot.append((cell = document.createElement('b')))
       const text = formatValue(value, found.meta, r.tick)
       if (cell.textContent !== text) cell.textContent = text
       const { color, down } = found.styles[k]!
-      const tone = plot === 'histogram' && value < 0 ? down : color
+      const tone = readable(found.colors[k] ?? (plot === 'histogram' && value < 0 ? down : color))
       if (cell.dataset['tone'] !== tone) {
         cell.dataset['tone'] = tone
         cell.style.color = tone

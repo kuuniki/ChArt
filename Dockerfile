@@ -6,19 +6,21 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 
-# The indicators for the browser. The server gets the same ones for alerts.
+# The indicators for the browser, and the engine for scripts. The server gets the same ones for alerts.
 FROM source AS wasm
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,id=wickit-wasm \
-    cargo build --release --locked --target wasm32-unknown-unknown -p wickit-indicators-wasm \
-    && install -D -m 0644 target/wasm32-unknown-unknown/release/wickit_indicators_wasm.wasm /out/indicators.wasm
+    cargo build --release --locked --target wasm32-unknown-unknown -p wickit-indicators-wasm --no-default-features \
+    && install -D -m 0644 target/wasm32-unknown-unknown/release/wickit_indicators_wasm.wasm /out/indicators.wasm \
+    && cargo build --release --locked --target wasm32-unknown-unknown -p wickit-indicators-wasm \
+    && install -D -m 0644 target/wasm32-unknown-unknown/release/wickit_indicators_wasm.wasm /out/scripts.wasm
 
 FROM node:22-trixie-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
-COPY --from=wasm /out/indicators.wasm src/indicators/indicators.wasm
+COPY --from=wasm /out/ src/indicators/
 RUN npm run build
 
 FROM source AS server

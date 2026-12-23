@@ -107,7 +107,7 @@ fn all<const TY: u32>(st: &mut St, _: u32, _: &[V]) -> V {
     st.heap.list(live)
 }
 
-/// `more` is xloc, extend, color, style, width.
+/// `more` is xloc, extend, color, style, width, force_overlay.
 fn line(st: &mut St, at: [V; 4], more: &[V]) -> V {
     let [x1, y1, x2, y2] = at;
     draw(
@@ -123,11 +123,12 @@ fn line(st: &mut St, at: [V; 4], more: &[V]) -> V {
             or(&more[2], BLUE),
             word(&more[3], "solid"),
             or(&more[4], V::Int(1)),
+            V::Bool(more[5].yes()),
         ],
     )
 }
 
-/// `more` is text, xloc, yloc, color, style, textcolor, size, textalign, tooltip.
+/// `more` is text, xloc, yloc, color, style, textcolor, size, textalign, tooltip, font, force_overlay.
 fn label(st: &mut St, x: V, y: V, more: &[V]) -> V {
     let ink = if st.prog.version >= 6 {
         0xFF_FF_FF_FF
@@ -149,6 +150,7 @@ fn label(st: &mut St, x: V, y: V, more: &[V]) -> V {
             word(&more[6], "normal"),
             word(&more[7], "center"),
             word(&more[8], ""),
+            V::Bool(more[10].yes()),
         ],
     )
 }
@@ -177,6 +179,7 @@ fn rect(st: &mut St, at: [V; 4], more: &[V]) -> V {
             word(&more[9], "center"),
             word(&more[10], "center"),
             word(&more[11], "none"),
+            V::Bool(more[13].yes()),
         ],
     )
 }
@@ -197,6 +200,7 @@ fn table(st: &mut St, _: u32, a: &[V]) -> V {
             or(&a[6], V::Na),
             or(&a[7], V::Int(0)),
             cells,
+            V::Bool(a[8].yes()),
         ],
     )
 }
@@ -568,6 +572,7 @@ pub const TABLE_OF_NAMES: Table = &[
                 or(&a[5], V::Na),
                 word(&a[6], "solid"),
                 or(&a[7], V::Int(1)),
+                V::Bool(a[8].yes()),
             ];
             draw(st, POLY, fields)
         },
@@ -681,6 +686,7 @@ impl Page<'_> {
             size: size(font),
             across: side(across),
             down: side(down),
+            wrap: false,
         }
     }
 
@@ -704,6 +710,10 @@ impl Page<'_> {
         let (stroke, fill) = (stroke(&f[4], &f[5], &f[6]), ink(&f[9]));
         let words =
             Some(self.words(&f[10], &f[12], &f[11], &f[13], &f[14])).filter(|w| !w.text.is_empty());
+        let words = words.map(|w| Words {
+            wrap: f[15].str() == "auto",
+            ..w
+        });
         (stroke.is_some() || fill.is_some() || words.is_some()).then_some(Form::Box {
             at,
             stroke,
@@ -845,6 +855,12 @@ pub fn shapes(st: &St) -> Vec<Shape> {
             let Obj::Record(_, f) = st.heap.get(*id) else {
                 continue;
             };
+            // An area goes where its first line is.
+            let main = match (ty, &f[0]) {
+                (FILL, V::Ref(line)) => st.heap.field(*line, 9).yes(),
+                (FILL, _) => false,
+                _ => f.last().is_some_and(V::yes),
+            };
             let form = match ty {
                 LINE => page.line(f),
                 LABEL => page.label(f),
@@ -853,7 +869,7 @@ pub fn shapes(st: &St) -> Vec<Shape> {
                 FILL => page.between(f),
                 _ => page.path(f),
             };
-            out.extend(form.map(|form| Shape { output, form }));
+            out.extend(form.map(|form| Shape { output, main, form }));
         }
     }
     out

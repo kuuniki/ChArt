@@ -66,7 +66,15 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const info = infoOf(symbol).value
   const { base, quote } = symbolParts(symbol, info ?? undefined)
   const label = quote ? `${base}/${quote}` : base
-  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair, volume, market }
+  const about = {
+    ticker: base + quote,
+    exchange: providerName(providerOf(symbol)),
+    kind: info?.kind ?? 'crypto',
+    name: info?.name ?? label,
+    currency: info?.quote ?? quote,
+    base: info?.base ?? base,
+  }
+  const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair, volume, market, symbol: about }
 
   useLayoutEffect(() => {
     const c = new ChartController(host.current!, look, {
@@ -101,7 +109,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
 
   useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
-  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume, market])
+  useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
 
   const waiting = useComputed(() =>
     alerts.value.flatMap(({ id, symbol: of, status, condition: { left, right } }) =>

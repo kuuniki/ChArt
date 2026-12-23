@@ -25,7 +25,7 @@ pub const BUILT_IN: [(&str, &[&str]); FIRST_OWN as usize] = [
     (
         "line",
         &[
-            "x1", "y1", "x2", "y2", "xloc", "extend", "color", "style", "width",
+            "x1", "y1", "x2", "y2", "xloc", "extend", "color", "style", "width", "main",
         ],
     ),
     (
@@ -42,6 +42,7 @@ pub const BUILT_IN: [(&str, &[&str]); FIRST_OWN as usize] = [
             "size",
             "textalign",
             "tooltip",
+            "main",
         ],
     ),
     (
@@ -63,6 +64,7 @@ pub const BUILT_IN: [(&str, &[&str]); FIRST_OWN as usize] = [
             "text_halign",
             "text_valign",
             "text_wrap",
+            "main",
         ],
     ),
     (
@@ -77,6 +79,7 @@ pub const BUILT_IN: [(&str, &[&str]); FIRST_OWN as usize] = [
             "border_color",
             "border_width",
             "cells",
+            "main",
         ],
     ),
     ("linefill", &["line1", "line2", "color"]),
@@ -91,6 +94,7 @@ pub const BUILT_IN: [(&str, &[&str]); FIRST_OWN as usize] = [
             "fill_color",
             "line_style",
             "line_width",
+            "main",
         ],
     ),
     (

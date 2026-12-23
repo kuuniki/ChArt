@@ -6,6 +6,7 @@ import {
   HistogramSeries,
   LineStyle,
   PriceScaleMode,
+  type CandlestickData,
   type DeepPartial,
   type IChartApiBase,
   type IPriceLine,
@@ -19,6 +20,7 @@ import {
 import { signal } from '@preact/signals'
 import { barsNeeded, type IndicatorConfig } from '../indicators/config'
 import type { Indicators } from '../indicators/engine'
+import type { About } from '../indicators/types'
 import { IndicatorLayer } from '../indicators/layer'
 import { DrawingLayer, type DrawingLayerOptions } from '../draw/index'
 import { plainId } from '../data/market'
@@ -48,6 +50,8 @@ export interface Look {
   volume: boolean
   /** Decides where a trading day begins for VWAP and pivots. */
   market: Hours
+  /** Scripts can ask what they are drawn on. */
+  symbol: Omit<About, 'tick'>
 }
 
 export interface Reading {
@@ -88,6 +92,7 @@ export class ChartController {
   private priceLine: IPriceLine | null = null
   private axis = 0
   private rebuild = false
+  private recolor = false
   private fresh = true
   private dirtyFrom = Infinity
   private drawnLast = -Infinity
@@ -141,6 +146,10 @@ export class ChartController {
     })
     this.volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } })
     this.layer = new IndicatorLayer(this.chart, this.candles, host)
+    this.layer.onCandles = () => {
+      this.recolor = true
+      onFrame(this.draw)
+    }
     // Before the drawings: where both are under the mouse, the alert is on top.
     this.alerts = new AlertLines(host, this.candles, () => drawing.tool.peek() !== null)
     this.drawings = new DrawingLayer({
@@ -269,7 +278,8 @@ export class ChartController {
       this.rebuild = true
       onFrame(this.draw)
     }
-    if (before.colors !== look.colors || before.market !== look.market) this.syncLayer()
+    const same = JSON.stringify(before.symbol) === JSON.stringify(look.symbol)
+    if (before.colors !== look.colors || before.market !== look.market || !same) this.syncLayer()
     if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
   }
 
@@ -348,10 +358,13 @@ export class ChartController {
       const from = lowerBound(bars, this.dirtyFrom)
       if (bars.length - from > MAX_STEPS) this.drawAll(bars)
       else {
-        for (let i = from; i < bars.length; i++) this.drawOne(bars[i]!)
         this.layer.update(bars, from)
+        // The end of a bar can still change the colour that an indicator gave it.
+        const first = this.layer.paintsCandles ? Math.max(0, from - 1) : from
+        for (let i = first; i < bars.length; i++) this.drawOne(bars[i]!, i)
       }
     }
+    if (this.recolor) this.paintCandles(bars)
     this.dirtyFrom = Infinity
     this.drawPrice(bars[bars.length - 1])
     this.read()
@@ -379,9 +392,7 @@ export class ChartController {
 
   private drawAll(bars: readonly BarTuple[]): void {
     this.applyTick()
-    this.candles.setData(
-      bars.map((b) => ({ time: b[0] as UTCTimestamp, open: b[1], high: b[2], low: b[3], close: b[4] })),
-    )
+    this.paintCandles(bars)
     this.volume.setData(
       bars.map((b) => ({ time: b[0] as UTCTimestamp, value: b[5], color: this.volumeColor(b) })),
     )
@@ -402,10 +413,21 @@ export class ChartController {
     if (range) this.onRange(range)
   }
 
-  private drawOne(b: BarTuple): void {
+  private paintCandles(bars: readonly BarTuple[]): void {
+    this.recolor = false
+    this.candles.setData(bars.map((b, i) => this.candle(b, i)))
+  }
+
+  private candle(b: BarTuple, i: number): CandlestickData<Time> {
+    const color = this.layer.paintsCandles ? this.layer.candleColor(i) : undefined
+    const made = { time: b[0] as UTCTimestamp, open: b[1], high: b[2], low: b[3], close: b[4] }
+    return color ? { ...made, color, wickColor: color } : made
+  }
+
+  private drawOne(b: BarTuple, i: number): void {
     const time = b[0] as UTCTimestamp
     const past = b[0] < this.drawnLast
-    this.candles.update({ time, open: b[1], high: b[2], low: b[3], close: b[4] }, past)
+    this.candles.update(this.candle(b, i), past)
     this.volume.update({ time, value: b[5], color: this.volumeColor(b) }, past)
     if (!past) this.drawnLast = b[0]
   }
@@ -523,7 +545,8 @@ export class ChartController {
     const tf = tfSeconds(this.series.tf)
     const tick = this.usedTick || 0.01
     const priceFormat = { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } as const
-    this.layer.configure(lib, configs, tf, this.look.market, { ...this.look.colors, priceFormat }, split)
+    const symbol = { ...this.look.symbol, tick }
+    this.layer.configure(lib, configs, tf, this.look.market, { ...this.look.colors, priceFormat, symbol }, split)
     const need = Math.max(0, ...configs.map((c) => (lib.find(c.kind) ? barsNeeded(lib.find(c.kind)!, c, tf) : 0)))
     this.series.ensure(need)
   }

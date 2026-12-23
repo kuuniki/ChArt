@@ -62,7 +62,7 @@ describe('values', () => {
       for (const [t, o, h, l, c, v] of bars.slice(start)) {
         engine.update(live, [t, o, o, o, o, 0], n)
         engine.update(live, [t, o, h, Math.min(o, c), h, v / 2], n)
-        last = engine.update(live, [t, o, h, l, c, v], n)
+        last = engine.update(live, [t, o, h, l, c, v], n)!.row
       }
       const whole = engine.create(meta.id, {}, 3600)
       const all = engine.compute(whole, bars, n)!
@@ -86,7 +86,7 @@ describe('the engine', () => {
     const handle = engine.create('sma', { length: 1 }, 60)
     engine.compute(handle, [[60, 1, 1, 1, 1, 1], [120, 2, 2, 2, 2, 1]], 1)
     expect(engine.update(handle, [60, 5, 5, 5, 5, 1], 1)).toBeNull()
-    expect(engine.update(handle, [120, 3, 3, 3, 3, 1], 1)![0]).toBe(3)
+    expect(engine.update(handle, [120, 3, 3, 3, 3, 1], 1)!.row[0]).toBe(3)
     engine.release(handle)
   })
 })

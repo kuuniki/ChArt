@@ -211,6 +211,7 @@ impl Kernel for Gaps {
     fn shapes(&self) -> Vec<Shape> {
         let shape = |g: &Gap| Shape {
             output: if g.up { "up" } else { "down" },
+            main: false,
             form: Form::Box {
                 at: [
                     g.from as f64,
@@ -297,6 +298,7 @@ impl Structure {
         if self.names {
             self.now.push(Shape {
                 output: "turns",
+                main: false,
                 form: Form::Label {
                     x: turn.at as f64,
                     y: turn.price,
@@ -350,6 +352,7 @@ impl Kernel for Structure {
                 let way = if rising { 1 } else { -1 };
                 self.now.push(Shape {
                     output: if rising { "break_up" } else { "break_down" },
+                    main: false,
                     form: Form::Line {
                         at: [
                             turn.at as f64,

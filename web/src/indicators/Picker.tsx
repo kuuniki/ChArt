@@ -11,16 +11,18 @@ import { indicators, indicatorsError, loadIndicators } from './engine'
 import type { Group, Meta } from './types'
 
 const GROUPS: [Group, string][] = [
+  ['script', 'From TradingView'],
   ['averages', 'Moving averages'],
   ['bands', 'Bands and channels'],
   ['trend', 'Trend'],
+  ['structure', 'Market structure'],
   ['momentum', 'Momentum'],
   ['volatility', 'Volatility'],
   ['volume', 'Volume'],
 ]
 
 const matches = (m: Meta, query: string): boolean => {
-  const text = `${m.name} ${m.short} ${m.id}`.toLowerCase()
+  const text = `${m.name} ${m.short} ${m.credit ? `${m.credit.author} tradingview` : m.id}`.toLowerCase()
   return query
     .toLowerCase()
     .split(/\s+/)
@@ -96,7 +98,7 @@ export function IndicatorPicker() {
                     >
                       <span>
                         <b>{label}</b>
-                        <small>{meta.name}</small>
+                        {!label.startsWith(meta.name) && <small>{meta.name}</small>}
                       </span>
                     </button>
                     <button

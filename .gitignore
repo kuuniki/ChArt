@@ -10,4 +10,4 @@ node_modules/
 wickit-data.tar.gz
 *.log
 .DS_Store
-/web/src/indicators/indicators.wasm
+/web/src/indicators/*.wasm

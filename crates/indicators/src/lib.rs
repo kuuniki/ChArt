@@ -198,9 +198,7 @@ impl Instance {
 
     /// Forgets everything and runs over `bars` (ascending). One column per output.
     pub fn compute(&mut self, bars: &[Bar]) -> Vec<Vec<f64>> {
-        self.reset();
-        self.kernel
-            .expect(bars.iter().filter(|b| b.is_whole()).count(), self.now);
+        self.begin(bars);
         let mut cols = vec![Vec::with_capacity(bars.len()); self.out.len()];
         for b in bars {
             for (col, x) in cols.iter_mut().zip(self.step(b)) {
@@ -208,6 +206,13 @@ impl Instance {
             }
         }
         cols
+    }
+
+    /// Forgets everything. The caller gives each of these bars to `update` next, oldest first.
+    pub fn begin(&mut self, bars: &[Bar]) {
+        self.reset();
+        let whole = bars.iter().filter(|b| b.is_whole()).count();
+        self.kernel.expect(whole, self.now);
     }
 
     /// Replaces the newest bar when `bar.t` equals its time, or starts a new bar when it is later.
