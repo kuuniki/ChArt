@@ -8,7 +8,7 @@ use tokio::{
     sync::{mpsc, watch},
     time::MissedTickBehavior,
 };
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 use super::{
     LiveEvent, Provider, ProviderError, ProviderInfo, Result, State, Sub, SymbolInfo,

@@ -3,7 +3,7 @@ mod common;
 use common::{Browser, Server, config};
 use reqwest::{Client, StatusCode, header};
 use serde_json::{Value, json};
-use wickline_server::auth::Mode;
+use wickit_server::auth::Mode;
 
 const LOGIN: &str = "tailscale-user-login";
 
@@ -154,11 +154,11 @@ async fn files_are_cached_by_kind_and_guarded() {
     assert_eq!(r.status().as_u16(), 404);
     assert!(!of(&r, "cache-control").contains("immutable"));
     assert_eq!(
-        get("/../data/wickline.db").await.text().await.unwrap(),
+        get("/../data/wickit.db").await.text().await.unwrap(),
         "<!doctype html>page"
     );
     assert_eq!(
-        get("/%2e%2e/data/wickline.db").await.text().await.unwrap(),
+        get("/%2e%2e/data/wickit.db").await.text().await.unwrap(),
         "<!doctype html>page"
     );
     let r = get("/api/me").await;

@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 use super::{
     Backoff, LiveEvent, Provider, ProviderError, ProviderInfo, Result, State, Sub, SymbolInfo,

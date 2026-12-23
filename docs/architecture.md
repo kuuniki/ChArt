@@ -1,4 +1,4 @@
-# Wickline architecture
+# Wickit architecture
 
 Private, self-hosted charting. One Rust binary serves the web app, API and live feeds.
 Target host: Celeron J4125 VM, 2 GB RAM with ~500 MB free. Budget: under 150 MB resident, container cap 256 MB.
@@ -9,8 +9,8 @@ Build for baseline x86-64 (no AVX/AVX2 flags). The VM never compiles anything.
 | Path | What |
 |---|---|
 | `Cargo.toml` | workspace |
-| `crates/core` | `wickline-core`: pure types, timeframe maths, bar aggregation. No I/O. Must compile to wasm32 (indicators join in stage 2) |
-| `crates/server` | `wickline-server`: axum API, SQLite store, providers, live engine, auth |
+| `crates/core` | `wickit-core`: pure types, timeframe maths, bar aggregation. No I/O. Must compile to wasm32 (indicators join in stage 2) |
+| `crates/server` | `wickit-server`: axum API, SQLite store, providers, live engine, auth |
 | `web/` | Vite + TypeScript + Preact + @preact/signals + lightweight-charts |
 | `Dockerfile`, `compose.yaml`, `.github/workflows/` | build and deploy |
 
@@ -48,8 +48,8 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
   empty intervals are omitted). WS `wss://ws-feed.exchange.coinbase.com`, channels `matches`, `ticker_batch`, `heartbeat`.
   Deep paged history. Emit `Trade`; the engine builds the forming bar, and re-fetches it from REST on
   subscribe, on reconnect and shortly after each close, so missed trades cannot leave a wrong bar.
-* A base URL override per provider (env `WICKLINE_KRAKEN_REST`, `_WS`, `WICKLINE_COINBASE_REST`, `_WS`) exists for tests.
-* `demo` provider, only when `WICKLINE_DEMO=1`: deterministic synthetic bars with live ticks, used for UI tests.
+* A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`) exists for tests.
+* `demo` provider, only when `WICKIT_DEMO=1`: deterministic synthetic bars with live ticks, used for UI tests.
   Its name in the UI says "Demo data".
 
 ## Engine
@@ -62,7 +62,7 @@ Out-of-order trades that belong to a closed bar never alter the forming bar.
 
 ## Store
 
-SQLite (WAL) at `WICKLINE_DATA/wickline.db`. `bars(series_id, t, o,h,l,c,v)` WITHOUT ROWID; closed base bars only,
+SQLite (WAL) at `WICKIT_DATA/wickit.db`. `bars(series_id, t, o,h,l,c,v)` WITHOUT ROWID; closed base bars only,
 upsert, written in batches. The store must know which ranges are complete: a gap is never served as if it were complete.
 `state(key, rev, json)` holds user state. A small page cache (≤ 8 MB). All SQLite work happens off the async threads.
 
@@ -89,13 +89,13 @@ After reconnecting the client resubscribes and refetches recent bars.
 
 Auth is a trait. `tailscale` mode (default) trusts `Tailscale-User-Login`, set by Tailscale Serve, which strips spoofed copies.
 That is only safe because the port is published on 127.0.0.1. The first login claims ownership; others get 403.
-`open` mode is for development and refuses to start unless bound to loopback or `WICKLINE_ALLOW_OPEN=1`.
+`open` mode is for development and refuses to start unless bound to loopback or `WICKIT_ALLOW_OPEN=1`.
 Same-origin checks on `/ws` and every write (`Origin` host must match `Host` / `X-Forwarded-Host`).
 Security headers incl. a strict CSP (`wasm-unsafe-eval` allowed for stage 2). No third-party requests from the browser.
 
 ## Interface
 
-Name: Wickline. Dark only. Tokens in `web/src/styles/tokens.css`:
+Name: Wickit. Dark only. Tokens in `web/src/styles/tokens.css`:
 smoke `#1b1820` (ground), wax-paper `#242029` (panels), seam `#383241` (lines), linen `#ece6ee` (text), ash `#a89fb1` (muted),
 beeswax `#e8b84a` (accent: active and focus only), leaf `#7cc36a` (up), rose `#e5657a` (down).
 Type: Atkinson Hyperlegible Next (self-hosted; unmistakable digits), tabular numerals. Sentence case, no all-caps labels.

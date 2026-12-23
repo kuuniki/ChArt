@@ -1,4 +1,4 @@
-# Wickline
+# Wickit
 
 Private, self-hosted charting. One small Rust server serves the web app and the live feeds. It is reachable only over your tailnet. The design is in [docs/architecture.md](docs/architecture.md).
 
@@ -13,10 +13,10 @@ docker login ghcr.io -u kuuniki
 git clone https://github.com/kuuniki/ChArt.git
 cd ChArt
 docker compose up -d
-sudo tailscale serve --bg --https=8480 http://127.0.0.1:8480
+sudo tailscale serve --bg --https=8095 http://127.0.0.1:8095
 ```
 
-Open `https://<vm-name>.<tailnet>.ts.net:8480` (`tailscale serve status` prints the address). Port 8480 leaves whatever you serve on 443 alone.
+Open `https://<vm-name>.<tailnet>.ts.net:8095` (`tailscale serve status` prints the address). Port 8095 leaves whatever you serve on 443 alone.
 
 The first Tailscale login to open the app becomes its owner. Everyone else is refused.
 
@@ -31,12 +31,12 @@ docker compose up -d
 
 ## Backup
 
-Everything is in the `wickline-data` volume. Stop the app so the database is copied whole.
+Everything is in the `wickit-data` volume. Stop the app so the database is copied whole.
 
 ```sh
 cd ChArt
 docker compose stop
-docker run --rm -v wickline-data:/data -v "$PWD":/backup debian:trixie-slim tar czf /backup/wickline-data.tar.gz -C /data .
+docker run --rm -v wickit-data:/data -v "$PWD":/backup debian:trixie-slim tar czf /backup/wickit-data.tar.gz -C /data .
 docker compose start
 ```
 
@@ -44,7 +44,7 @@ To restore, this replaces what is in the volume:
 
 ```sh
 docker compose stop
-docker run --rm -v wickline-data:/data -v "$PWD":/backup debian:trixie-slim sh -c 'test -f /backup/wickline-data.tar.gz && find /data -mindepth 1 -delete && tar xzf /backup/wickline-data.tar.gz -C /data'
+docker run --rm -v wickit-data:/data -v "$PWD":/backup debian:trixie-slim sh -c 'test -f /backup/wickit-data.tar.gz && find /data -mindepth 1 -delete && tar xzf /backup/wickit-data.tar.gz -C /data'
 docker compose start
 ```
 
@@ -56,7 +56,7 @@ Needs Rust (stable) and Node 22.
 cargo test --workspace
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo check -p wickline-core --target wasm32-unknown-unknown
+cargo check -p wickit-core --target wasm32-unknown-unknown
 
 cd web
 npm ci
@@ -65,15 +65,15 @@ npm test
 npm run build
 ```
 
-Run it with synthetic data and no login, then open http://127.0.0.1:8480:
+Run it with synthetic data and no login, then open http://127.0.0.1:8095:
 
 ```sh
 cd web && npm run build && cd ..
-WICKLINE_AUTH=open WICKLINE_DEMO=1 cargo run -p wickline-server
+WICKIT_AUTH=open WICKIT_DEMO=1 cargo run -p wickit-server
 ```
 
-For live reload, keep that server running and start `WICKLINE_BACKEND=http://127.0.0.1:8480 npm run dev` in `web/`.
+For live reload, keep that server running and start `WICKIT_BACKEND=http://127.0.0.1:8095 npm run dev` in `web/`.
 
-Other settings: `WICKLINE_BIND`, `WICKLINE_DATA`, `WICKLINE_WEB`, `WICKLINE_LOG`.
+Other settings: `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_WEB`, `WICKIT_LOG`.
 
 Licences of bundled work: [LICENSES.md](LICENSES.md).

@@ -14,7 +14,7 @@ use tokio::{
     sync::watch,
     time::{Instant, MissedTickBehavior},
 };
-use wickline_core::Timeframe;
+use wickit_core::Timeframe;
 
 use crate::{App, engine::outbox::Outbox};
 

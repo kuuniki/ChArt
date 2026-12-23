@@ -8,7 +8,7 @@ use std::{
 };
 
 use tokio::task::JoinHandle;
-use wickline_core::Timeframe;
+use wickit_core::Timeframe;
 
 use crate::{providers::Provider, store::Store, symbols::Catalog};
 

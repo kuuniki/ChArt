@@ -67,7 +67,7 @@ export function App() {
   const b = boot.value
   if (b.phase === 'loading') {
     return (
-      <div class="splash" aria-label="Loading Wickline">
+      <div class="splash" aria-label="Loading Wickit">
         <Mark size={48} />
       </div>
     )
@@ -76,7 +76,7 @@ export function App() {
     return (
       <div class="splash" role="alert">
         <Mark size={48} />
-        <h1>Wickline can’t open</h1>
+        <h1>Wickit can’t open</h1>
         <p>{b.message}</p>
         <button type="button" class="button" onClick={() => void start()}>
           Try again
@@ -178,7 +178,7 @@ function Desktop() {
         </button>
         <span class="brand">
           <Mark size={22} />
-          Wickline
+          Wickit
         </span>
         <nav class="tabs" aria-label="Layouts">
           {layouts.value.map((x) => {

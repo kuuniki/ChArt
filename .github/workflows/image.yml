@@ -36,7 +36,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/kuuniki/wickline
+          images: ghcr.io/kuuniki/wickit
           tags: |
             type=raw,value=latest
             type=sha

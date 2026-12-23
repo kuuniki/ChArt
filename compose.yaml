@@ -1,11 +1,11 @@
-name: wickline
+name: wickit
 
 services:
-  wickline:
-    image: ghcr.io/kuuniki/wickline:latest
+  wickit:
+    image: ghcr.io/kuuniki/wickit:latest
     # Loopback only: Tailscale Serve is the sole way in, and the login header is trusted because of that.
     ports:
-      - "127.0.0.1:8480:8480"
+      - "127.0.0.1:8095:8095"
     volumes:
       - data:/data
     tmpfs:
@@ -26,4 +26,4 @@ services:
 
 volumes:
   data:
-    name: wickline-data
+    name: wickit-data

@@ -66,7 +66,7 @@ export function SettingsBody() {
       </section>
       <section class="group">
         <h2>Data sources</h2>
-        {socket.offline.value && <p class="alert">No live connection to Wickline. Reconnecting.</p>}
+        {socket.offline.value && <p class="alert">No live connection to Wickit. Reconnecting.</p>}
         {providersError.value && providers.value.length === 0 && (
           <p class="alert">
             {providersError.value}{' '}

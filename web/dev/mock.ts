@@ -1,6 +1,6 @@
 /**
- * Stand-in for the Wickline server: the documented API and WebSocket with made-up prices.
- *   node dev/mock.ts            API on 127.0.0.1:8788, used by `npm run dev`
+ * Stand-in for the Wickit server: the documented API and WebSocket with made-up prices.
+ *   node dev/mock.ts            API on 127.0.0.1:8095, used by `npm run dev`
  *   node dev/mock.ts --static   also serves dist/ with the production content policy
  * GET /__mock/feed?provider=kraken&state=down and /__mock/drop simulate trouble.
  */
@@ -205,4 +205,4 @@ setInterval(() => {
   last = t
 }, 200)
 
-server.listen(PORT, '127.0.0.1', () => console.log(`Mock Wickline server on http://127.0.0.1:${PORT}`))
+server.listen(PORT, '127.0.0.1', () => console.log(`Mock Wickit server on http://127.0.0.1:${PORT}`))

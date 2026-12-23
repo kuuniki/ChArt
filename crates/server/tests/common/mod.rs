@@ -29,7 +29,7 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
-use wickline_server::{auth::Mode, clock, config::Config, providers::Backoff, serve};
+use wickit_server::{auth::Mode, clock, config::Config, providers::Backoff, serve};
 
 /// What a fake sends to everyone connected.
 #[derive(Clone)]
@@ -326,7 +326,7 @@ fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
     out
 }
 
-/// A running Wickline.
+/// A running Wickit.
 pub struct Server {
     pub addr: SocketAddr,
     pub dir: tempfile::TempDir,

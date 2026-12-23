@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, fmt};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 pub mod coinbase;
 pub mod demo;

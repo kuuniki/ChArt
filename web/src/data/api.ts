@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-const UNREACHABLE = 'Wickline did not answer. Check that Tailscale is connected on this device.'
+const UNREACHABLE = 'Wickit did not answer. Check that Tailscale is connected on this device.'
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const timeout = AbortSignal.timeout(20000)
@@ -25,7 +25,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const body: unknown = await res.json().catch(() => null)
   if (res.ok) {
-    if (body === null) throw new ApiError(res.status, 'Wickline sent an answer this app cannot read. Reload the page.')
+    if (body === null) throw new ApiError(res.status, 'Wickit sent an answer this app cannot read. Reload the page.')
     return body as T
   }
   const said = (body as { error?: unknown } | null)?.error

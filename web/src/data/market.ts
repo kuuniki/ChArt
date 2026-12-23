@@ -48,7 +48,7 @@ export const providerOf = (symbol: string): string => symbol.slice(0, symbol.ind
 export const providerName = (id: string): string =>
   providers.value.find((p) => p.id === id)?.name ?? id.charAt(0).toUpperCase() + id.slice(1)
 
-const INFO_CACHE = 'wickline.symbols'
+const INFO_CACHE = 'wickit.symbols'
 const infos = new Map<string, Signal<SymbolInfo | null>>()
 const asked = new Set<string>()
 

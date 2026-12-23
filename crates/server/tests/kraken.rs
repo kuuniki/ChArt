@@ -2,8 +2,8 @@ mod common;
 
 use common::{Fake, Server, price};
 use serde_json::{Value, json};
-use wickline_core::Timeframe;
-use wickline_server::clock;
+use wickit_core::Timeframe;
+use wickit_server::clock;
 
 fn ohlc(interval: i64, t: i64, close: f64, volume: f64) -> Value {
     json!({"channel": "ohlc", "type": "update", "timestamp": clock::to_iso(t), "data": [{
@@ -134,7 +134,7 @@ async fn quotes_carry_the_day_open() {
 #[tokio::test]
 #[ignore = "needs the internet"]
 async fn real_weekly_bars_match_real_daily_bars() {
-    let mut config = common::config(wickline_server::auth::Mode::Open);
+    let mut config = common::config(wickit_server::auth::Mode::Open);
     config.kraken_rest = "https://api.kraken.com".into();
     let server = Server::start(config).await;
     let (days, _) = server

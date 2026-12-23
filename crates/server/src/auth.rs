@@ -207,17 +207,17 @@ mod tests {
         assert!(ok(&[page, ("host", "WICK.tail1.ts.net:443")]));
         assert!(ok(&[
             page,
-            ("host", "127.0.0.1:8480"),
+            ("host", "127.0.0.1:8095"),
             ("x-forwarded-host", "wick.tail1.ts.net")
         ]));
         assert!(ok(&[
             ("origin", "http://localhost:5173"),
             ("host", "localhost:5173")
         ]));
-        assert!(!ok(&[page, ("host", "127.0.0.1:8480")]));
+        assert!(!ok(&[page, ("host", "127.0.0.1:8095")]));
         assert!(!ok(&[
             ("origin", "http://localhost:9999"),
-            ("host", "localhost:8480")
+            ("host", "localhost:8095")
         ]));
         assert!(!ok(&[
             ("origin", "https://wick.tail1.ts.net.evil.com"),

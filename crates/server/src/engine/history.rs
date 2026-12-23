@@ -8,7 +8,7 @@ use std::{
 };
 
 use tokio::time::Instant;
-use wickline_core::{Bar, Timeframe, aggregate};
+use wickit_core::{Bar, Timeframe, aggregate};
 
 use crate::{
     clock,

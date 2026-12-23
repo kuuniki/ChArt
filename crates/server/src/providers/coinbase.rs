@@ -8,7 +8,7 @@ use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 use super::{
     Backoff, LiveEvent, Provider, ProviderInfo, Result, State, Sub, SymbolInfo,

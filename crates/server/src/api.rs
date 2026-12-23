@@ -12,7 +12,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue};
 use tower_http::{compression::CompressionLayer, set_header::SetResponseHeaderLayer};
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 use crate::{
     App, assets,
@@ -108,20 +108,20 @@ async fn guard(State(app): State<App>, mut request: Request, next: Next) -> Resu
     let Some(identity) = app.auth.identify(request.headers()) else {
         return Err(Error::new(
             StatusCode::UNAUTHORIZED,
-            "Open Wickline through its Tailscale address.",
+            "Open Wickit through its Tailscale address.",
         ));
     };
     let reads = matches!(*request.method(), Method::GET | Method::HEAD);
     if (!reads || request.uri().path() == "/ws") && !auth::same_origin(request.headers()) {
         return Err(Error::new(
             StatusCode::FORBIDDEN,
-            "This request did not come from the Wickline page.",
+            "This request did not come from the Wickit page.",
         ));
     }
     if !auth::owns(&app.store, &identity.login).await? {
         return Err(Error::new(
             StatusCode::FORBIDDEN,
-            "This Wickline belongs to someone else.",
+            "This Wickit belongs to someone else.",
         ));
     }
     request.extensions_mut().insert(identity);

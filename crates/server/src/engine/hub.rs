@@ -10,7 +10,7 @@ use tokio::{
     sync::{Notify, mpsc, watch},
     time::{Instant, MissedTickBehavior},
 };
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 use super::{
     Clients,

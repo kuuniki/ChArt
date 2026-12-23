@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use common::{Fake, Server, price};
 use serde_json::{Value, json};
-use wickline_core::Timeframe;
-use wickline_server::clock;
+use wickit_core::Timeframe;
+use wickit_server::clock;
 
 const DAY: i64 = 86_400;
 

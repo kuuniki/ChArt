@@ -1,6 +1,6 @@
 # Third-party licences
 
-Wickline bundles the work below. Rust crates and other npm packages keep their own licences, listed in their packages.
+Wickit bundles the work below. Rust crates and other npm packages keep their own licences, listed in their packages.
 
 ## Lightweight Charts
 

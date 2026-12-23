@@ -8,7 +8,7 @@ use std::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde_json::value::RawValue;
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS series(

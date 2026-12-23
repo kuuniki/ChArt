@@ -1,4 +1,4 @@
-//! Wickline server: web app, API, live feeds and storage in one process.
+//! Wickit server: web app, API, live feeds and storage in one process.
 
 pub mod api;
 mod assets;
@@ -37,7 +37,7 @@ pub async fn serve(
     stop: impl Future<Output = ()> + Send + 'static,
 ) -> io::Result<()> {
     std::fs::create_dir_all(&config.data)?;
-    let store = Store::open(&config.data.join("wickline.db")).map_err(io::Error::other)?;
+    let store = Store::open(&config.data.join("wickit.db")).map_err(io::Error::other)?;
     let store = Arc::new(store);
     let engine = Arc::new(Engine::new(config.providers(), &store, config.linger));
     let tasks = engine.start();

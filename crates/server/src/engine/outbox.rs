@@ -7,7 +7,7 @@ use std::{
 
 use serde::Serialize;
 use tokio::sync::Notify;
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 use super::live::Update;
 use crate::providers::State;

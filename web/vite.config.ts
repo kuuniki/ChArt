@@ -51,7 +51,7 @@ function precompress(): Plugin {
   }
 }
 
-const backend = process.env['WICKLINE_BACKEND'] ?? 'http://127.0.0.1:8788'
+const backend = process.env['WICKIT_BACKEND'] ?? 'http://127.0.0.1:8095'
 
 export default defineConfig({
   plugins: [preact(), fluentIcons(), precompress()],

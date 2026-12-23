@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 const MIN_GAP_MS: i64 = 200;
 /// How long after its end a bar stays open for stragglers.

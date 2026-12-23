@@ -31,12 +31,12 @@ const backend: DocBackend = {
 const cache = {
   read: (key: string) => {
     try {
-      return localStorage.getItem(`wickline.doc.${key}`)
+      return localStorage.getItem(`wickit.doc.${key}`)
     } catch {
       return null
     }
   },
-  write: (key: string, text: string) => localStorage.setItem(`wickline.doc.${key}`, text),
+  write: (key: string, text: string) => localStorage.setItem(`wickit.doc.${key}`, text),
 }
 
 export const watchDoc = new SyncedDoc('watchlist', (raw) => migrateWatchlists(raw, DEFAULT_SYMBOLS), backend, cache)
@@ -61,7 +61,7 @@ interface Device {
 function readDevice(): Device {
   const fallback: Device = { layout: '', list: '', chart: {}, rail: true }
   try {
-    const saved = JSON.parse(localStorage.getItem('wickline.device') ?? '{}') as Partial<Device>
+    const saved = JSON.parse(localStorage.getItem('wickit.device') ?? '{}') as Partial<Device>
     return { ...fallback, ...saved, chart: { ...saved.chart } }
   } catch {
     return fallback
@@ -71,7 +71,7 @@ function readDevice(): Device {
 export const device = signal<Device>(readDevice())
 effect(() => {
   try {
-    localStorage.setItem('wickline.device', JSON.stringify(device.value))
+    localStorage.setItem('wickit.device', JSON.stringify(device.value))
   } catch {
     // Private browsing: the choice lasts for this visit.
   }
@@ -290,7 +290,7 @@ export async function start(): Promise<void> {
     const refused = error instanceof ApiError && (error.status === 401 || error.status === 403)
     const cached = workDoc.rev > 0
     if (refused || !cached) {
-      boot.value = { phase: 'blocked', message: error instanceof Error ? error.message : 'Wickline could not start.' }
+      boot.value = { phase: 'blocked', message: error instanceof Error ? error.message : 'Wickit could not start.' }
       return
     }
   }

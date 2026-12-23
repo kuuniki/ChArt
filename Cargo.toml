@@ -9,7 +9,7 @@ rust-version = "1.90"
 publish = false
 
 [workspace.dependencies]
-wickline-core = { path = "crates/core" }
+wickit-core = { path = "crates/core" }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]
@@ -18,7 +18,7 @@ lto = "fat"
 codegen-units = 1
 strip = true
 
-[profile.release.package.wickline-core]
+[profile.release.package.wickit-core]
 opt-level = 3
 
 [profile.dev]

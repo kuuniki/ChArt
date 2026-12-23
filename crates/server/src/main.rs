@@ -8,16 +8,16 @@ use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{
     filter::Targets, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _,
 };
-use wickline_server::{config::Config, serve};
+use wickit_server::{config::Config, serve};
 
 fn main() -> ExitCode {
-    let level = env::var("WICKLINE_LOG")
+    let level = env::var("WICKIT_LOG")
         .ok()
         .and_then(|l| l.parse().ok())
         .unwrap_or(LevelFilter::INFO);
     // Our own level; libraries only speak up when something is wrong.
     let filter = Targets::new()
-        .with_target("wickline_server", level)
+        .with_target("wickit_server", level)
         .with_default(LevelFilter::WARN);
     tracing_subscriber::registry()
         .with(fmt::layer().with_target(false).with_ansi(false))

@@ -26,7 +26,7 @@ impl Http {
     pub fn new(limiter: Limiter) -> Self {
         install_tls();
         let client = Client::builder()
-            .user_agent(concat!("wickline/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("wickit/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(25))
             .pool_max_idle_per_host(2)

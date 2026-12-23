@@ -1835,7 +1835,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "wickline-core"
+name = "wickit-core"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -1843,7 +1843,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "wickline-server"
+name = "wickit-server"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -1861,7 +1861,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
- "wickline-core",
+ "wickit-core",
 ]
 
 [[package]]

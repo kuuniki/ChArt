@@ -1,5 +1,5 @@
 // Keeps the app shell so it opens without a connection. Prices, saved state and logins are never stored.
-const CACHE = 'wickline-shell-1'
+const CACHE = 'wickit-shell-1'
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png']
 
 self.addEventListener('install', (event) => {
