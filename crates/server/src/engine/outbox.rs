@@ -54,6 +54,8 @@ enum Message<'a> {
     },
     /// The list of alerts changed.
     Alerts,
+    /// The list of scripts changed.
+    Scripts,
     Fired {
         firing: &'a Firing,
     },
@@ -79,6 +81,7 @@ struct Pending {
     notices: HashMap<Arc<str>, Option<String>>,
     saved: HashMap<String, i64>,
     alerts: bool,
+    scripts: bool,
     fired: VecDeque<Firing>,
     errors: VecDeque<String>,
     pong: bool,
@@ -164,6 +167,10 @@ impl Outbox {
         self.with(|p| p.alerts = true);
     }
 
+    pub fn scripts(&self) {
+        self.with(|p| p.scripts = true);
+    }
+
     pub fn fired(&self, firing: &Firing) {
         self.with(|p| {
             if p.fired.len() == MAX_ERRORS {
@@ -230,6 +237,9 @@ fn render(p: &Pending) -> Vec<String> {
             symbol,
             message: message.as_deref(),
         });
+    }
+    if p.scripts {
+        push(Message::Scripts);
     }
     if p.alerts {
         push(Message::Alerts);

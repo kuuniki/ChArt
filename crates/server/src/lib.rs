@@ -8,6 +8,7 @@ pub mod clock;
 pub mod config;
 pub mod engine;
 pub mod providers;
+pub mod scripts;
 pub mod store;
 pub mod symbols;
 pub mod vault;
@@ -22,6 +23,7 @@ use alerts::Alerts;
 use auth::Auth;
 use config::Config;
 use engine::Engine;
+use scripts::Scripts;
 use store::Store;
 use vault::{Credentials, FileVault};
 
@@ -29,6 +31,7 @@ use vault::{Credentials, FileVault};
 pub struct App {
     pub engine: Arc<Engine>,
     pub alerts: Arc<Alerts>,
+    pub scripts: Arc<Scripts>,
     pub store: Arc<Store>,
     pub auth: Arc<dyn Auth>,
     pub vault: Arc<dyn Credentials>,
@@ -63,10 +66,12 @@ pub async fn serve(
     tasks.push(tokio::spawn(async move {
         post.post.run(|| post.announce()).await;
     }));
+    let scripts = Arc::new(Scripts::new(store.clone(), &config.tradingview));
     let (stopping_tx, stopping) = watch::channel(false);
     let app = App {
         engine,
         alerts: alerts.clone(),
+        scripts,
         store: store.clone(),
         auth: config.auth.build(),
         vault,

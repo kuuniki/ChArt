@@ -15,6 +15,7 @@ use tower_http::{compression::CompressionLayer, set_header::SetResponseHeaderLay
 use wickit_core::{Bar, Timeframe, date::DAY};
 
 mod alerts;
+mod scripts;
 
 use crate::{
     App, assets,
@@ -96,6 +97,7 @@ pub fn router(app: App, web: &FilePath) -> Router {
         .route("/api/keys/{provider}", put(save_keys).delete(remove_keys))
         .route("/api/keys/{provider}/test", post(test_keys))
         .merge(alerts::routes())
+        .merge(scripts::routes())
         .route("/api/{*rest}", any(no_such_call))
         .layer(header(header::CACHE_CONTROL, "no-store"));
     Router::new()

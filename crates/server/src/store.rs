@@ -90,6 +90,7 @@ impl Store {
         db.pragma_update(None, "journal_size_limit", 8 * 1024 * 1024)?;
         db.execute_batch(SCHEMA)?;
         db.execute_batch(crate::alerts::db::SCHEMA)?;
+        db.execute_batch(crate::scripts::db::SCHEMA)?;
         Ok(Self { db: Mutex::new(db) })
     }
 

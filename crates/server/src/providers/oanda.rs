@@ -506,6 +506,7 @@ impl Oanda {
                         .map_err(|e| End::Lost(reason(&e)))?;
                     if !response.status().is_success() {
                         let answer = Answer {
+                            location: None,
                             status: response.status(),
                             body: response.bytes().await.unwrap_or_default().into(),
                         };

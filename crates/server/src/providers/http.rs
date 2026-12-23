@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use reqwest::{
     Client, Response, StatusCode,
-    header::{HeaderName, HeaderValue},
+    header::{self, HeaderName, HeaderValue},
 };
 use serde::de::DeserializeOwned;
 
@@ -21,6 +21,8 @@ pub struct Http {
 
 pub struct Answer {
     pub status: StatusCode,
+    /// Where the answer sends us instead. Following it is up to the caller.
+    pub location: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -118,8 +120,14 @@ impl Http {
             let why = format!("status {}", status.as_u16());
             return Err(ProviderError::Unreachable(why));
         }
+        let location = response.headers().get(header::LOCATION);
+        let location = location.and_then(|v| v.to_str().ok()).map(str::to_owned);
         let body = response.bytes().await.map_err(unreachable)?.into();
-        Ok(Answer { status, body })
+        Ok(Answer {
+            status,
+            location,
+            body,
+        })
     }
 
     pub async fn get<B: DeserializeOwned, T>(

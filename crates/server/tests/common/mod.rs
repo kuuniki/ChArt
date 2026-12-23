@@ -390,6 +390,7 @@ pub fn config(auth: Mode) -> Config {
         ]
         .map(str::to_owned),
         oanda: ["http://127.0.0.1:1", "http://127.0.0.1:1"].map(str::to_owned),
+        tradingview: ["http://127.0.0.1:1", "http://127.0.0.1:1"].map(str::to_owned),
         key_file: PathBuf::new(),
         linger: Duration::from_millis(300),
         backoff: Backoff::new(Duration::from_millis(100), Duration::from_millis(400)),

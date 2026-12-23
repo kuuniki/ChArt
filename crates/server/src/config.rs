@@ -13,6 +13,7 @@ use crate::{
         kraken::{self, Kraken},
         oanda::{self, Oanda},
     },
+    scripts::tradingview,
     vault::Credentials,
 };
 
@@ -31,6 +32,8 @@ pub struct Config {
     pub alpaca: [String; 3],
     /// Requests, live prices.
     pub oanda: [String; 2],
+    /// Pages, script sources.
+    pub tradingview: [String; 2],
     /// Unlocks the saved keys of the data services.
     pub key_file: PathBuf,
     /// How long an upstream subscription outlives its last viewer.
@@ -104,6 +107,10 @@ impl Config {
             oanda: [
                 url("WICKIT_OANDA_REST", oanda::REST),
                 url("WICKIT_OANDA_STREAM", oanda::STREAM),
+            ],
+            tradingview: [
+                url("WICKIT_TRADINGVIEW_WWW", tradingview::WWW),
+                url("WICKIT_TRADINGVIEW_PINE", tradingview::PINE),
             ],
             linger: Duration::from_secs(30),
             push: PushVia::default(),
