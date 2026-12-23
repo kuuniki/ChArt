@@ -135,7 +135,7 @@ pub extern "C" fn compute(handle: usize, n: usize) -> *const f64 {
         h.output.clear();
         h.output.resize(n * item.meta().outputs.len(), f64::NAN);
         item.reset();
-        for (i, x) in h.input.chunks_exact(FIELDS).take(n).enumerate() {
+        for (i, x) in h.input.as_chunks::<FIELDS>().0.iter().take(n).enumerate() {
             let Some(values) = item.update(&bar(x)) else {
                 return std::ptr::null();
             };

@@ -1,0 +1,7 @@
+# One version everywhere, so that a new Rust release cannot turn a check red by itself.
+# When you raise it, raise the image in the Dockerfile too.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
