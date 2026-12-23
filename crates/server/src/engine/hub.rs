@@ -10,7 +10,7 @@ use tokio::{
     sync::{Notify, mpsc, watch},
     time::{Instant, MissedTickBehavior},
 };
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
 
 use super::{
     Clients,
@@ -19,6 +19,7 @@ use super::{
     outbox::Outbox,
 };
 use crate::{
+    accounts::UserId,
     clock::now_ms,
     providers::{LiveEvent, Provider, ProviderInfo, State, Sub},
     store::{Chunk, Store},
@@ -57,6 +58,13 @@ struct Quote {
 
 struct Inner {
     state: State,
+    /// Why the source is not live, for the user.
+    message: Option<String>,
+    /// The same for single symbols.
+    notices: HashMap<String, String>,
+    /// Streams that started since the source went live. A source says so once per symbol, or not at
+    /// all when a chart comes back at once, so a new series cannot count on hearing it again.
+    started: BTreeSet<Sub>,
     series: HashMap<(String, Timeframe), Series>,
     quotes: HashMap<String, Quote>,
 }
@@ -94,10 +102,27 @@ impl Hub {
             wake: Notify::new(),
             inner: Mutex::new(Inner {
                 state: State::Idle,
+                message: None,
+                notices: HashMap::new(),
+                started: BTreeSet::new(),
                 series: HashMap::new(),
                 quotes: HashMap::new(),
             }),
         }
+    }
+
+    /// Whether this person may see its prices; see `Engine::sources_of`.
+    pub fn open_to(&self, user: UserId) -> bool {
+        user == UserId::OWNER || self.provider.key_form().is_none()
+    }
+
+    fn tell(&self, state: State, message: Option<&String>) {
+        let everyone = self.provider.key_form().is_none();
+        self.clients.each(|c| {
+            if everyone || c.is(UserId::OWNER) {
+                c.status(self.info().id, state, message.cloned());
+            }
+        });
     }
 
     pub fn info(&self) -> &ProviderInfo {
@@ -115,8 +140,9 @@ impl Hub {
         (2 * widest.secs() / base.secs()) as usize + 2
     }
 
-    pub fn state(&self) -> State {
-        self.inner.lock().unwrap().state
+    pub fn state(&self) -> (State, Option<String>) {
+        let inner = self.inner.lock().unwrap();
+        (inner.state, inner.message.clone())
     }
 
     /// Trusted live bars of a native series, empty when nobody watches it.
@@ -134,16 +160,25 @@ impl Hub {
             return false;
         };
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut guard = self.inner.lock().unwrap();
+            let inner = &mut *guard;
+            let running = [None, Some(base)].into_iter().any(|tf| {
+                let native = native.to_owned();
+                inner.started.contains(&Sub { native, tf })
+            });
             let series = inner
                 .series
                 .entry((native.to_owned(), base))
                 .or_insert_with(|| Series {
                     symbol: self.feed.symbol(native).into(),
-                    live: Live::new(base, self.sync_len(base) + 8),
+                    live: Live::new(
+                        base,
+                        self.sync_len(base) + 8,
+                        self.provider.calendar(native),
+                    ),
                     watchers: HashMap::new(),
                     idle_since: None,
-                    sync_at: None,
+                    sync_at: running.then(Instant::now),
                     synced_at: None,
                     failures: 0,
                     announce: false,
@@ -162,9 +197,13 @@ impl Hub {
                     bar,
                     closed: false,
                 };
-                client.bar(&series.symbol, &update);
+                let partial = self.is_partial(native, tf, bar.t);
+                client.bar(&series.symbol, &update, partial);
             }
-            self.publish(&inner);
+            if let Some(message) = inner.notices.get(native) {
+                client.notice(&self.feed.symbol(native).into(), Some(message.clone()));
+            }
+            self.publish(inner);
         }
         self.wake.notify_one();
         true
@@ -294,14 +333,14 @@ impl Hub {
                         series.sync_at =
                             Some(series.synced_at.map_or(soon, |at| soon.max(at + SYNC_GAP)));
                     }
-                    deliver(series, &out);
+                    self.deliver(&native, series, &out);
                 }
             }
             LiveEvent::Bar { native, tf, bar } => {
-                if let Some(series) = inner.series.get_mut(&(native, tf)) {
+                if let Some(series) = inner.series.get_mut(&(native.clone(), tf)) {
                     let mut out = Vec::new();
                     series.live.bar(bar, now, &mut out);
-                    deliver(series, &out);
+                    self.deliver(&native, series, &out);
                 }
             }
             LiveEvent::Quote {
@@ -315,6 +354,9 @@ impl Hub {
                 }
             }
             LiveEvent::Subscribed { native, tf } => {
+                if inner.notices.remove(&native).is_some() {
+                    self.notify(&inner, &native, None);
+                }
                 for ((n, base), series) in &mut inner.series {
                     if *n == native && tf.is_none_or(|tf| tf == *base) {
                         series.epoch += 1;
@@ -326,13 +368,17 @@ impl Hub {
                         }
                     }
                 }
+                inner.started.insert(Sub { native, tf });
             }
             LiveEvent::Status { state } => {
                 if inner.state == state {
                     return;
                 }
                 inner.state = state;
-                if state != State::Live {
+                if state == State::Live {
+                    inner.message = None;
+                } else {
+                    inner.started.clear();
                     for series in inner.series.values_mut() {
                         series.epoch += 1;
                         series.sync_at = None;
@@ -340,9 +386,59 @@ impl Hub {
                         series.live.disconnect();
                     }
                 }
+                let message = inner.message.clone();
                 drop(inner);
                 tracing::info!(provider = self.info().id, state = ?state, "feed");
-                self.clients.each(|c| c.status(self.info().id, state));
+                self.tell(state, message.as_ref());
+            }
+            LiveEvent::Notice {
+                native: None,
+                message,
+            } => {
+                if inner.message == message {
+                    return;
+                }
+                inner.message.clone_from(&message);
+                let state = inner.state;
+                drop(inner);
+                self.tell(state, message.as_ref());
+            }
+            LiveEvent::Notice {
+                native: Some(native),
+                message,
+            } => {
+                self.notify(&inner, &native, message.clone());
+                match message {
+                    Some(message) => inner.notices.insert(native, message),
+                    None => inner.notices.remove(&native),
+                };
+            }
+        }
+    }
+
+    /// Tells everyone who looks at `native`.
+    fn notify(&self, inner: &Inner, native: &str, message: Option<String>) {
+        let symbol: Arc<str> = self.feed.symbol(native).into();
+        let series = inner.series.iter().filter(|((n, _), _)| n == native);
+        let charts = series.flat_map(|(_, s)| s.watchers.values());
+        let quotes = inner.quotes.get(native).map(|q| &q.watchers);
+        for client in charts.chain(quotes).flat_map(HashMap::values) {
+            client.notice(&symbol, message.clone());
+        }
+    }
+
+    fn is_partial(&self, native: &str, tf: Timeframe, label: i64) -> bool {
+        self.provider.coverage(native, tf, label).is_partial()
+    }
+
+    fn deliver(&self, native: &str, series: &Series, updates: &[Update]) {
+        for update in updates {
+            let Some(watchers) = series.watchers.get(&update.tf) else {
+                continue;
+            };
+            let partial = self.is_partial(native, update.tf, update.bar.t);
+            for client in watchers.values() {
+                client.bar(&series.symbol, update, partial);
             }
         }
     }
@@ -356,8 +452,12 @@ impl Hub {
         for ((native, base), series) in &mut inner.series {
             let mut out = Vec::new();
             series.live.tick(now, &mut out);
-            deliver(series, &out);
+            self.deliver(native, series, &out);
             for bar in series.live.take_finished() {
+                // Bars with only part of the volume are stored later, once REST has them whole.
+                if self.is_partial(native, *base, bar.t) {
+                    continue;
+                }
                 finished.push(Chunk {
                     symbol: series.symbol.to_string(),
                     tf: *base,
@@ -396,6 +496,13 @@ impl Hub {
         inner.quotes.retain(|_, q| !expired(q.idle_since));
         let left = inner.series.len() + inner.quotes.len();
         if left != count {
+            let Inner {
+                series,
+                quotes,
+                notices,
+                ..
+            } = &mut *inner;
+            notices.retain(|n, _| quotes.contains_key(n) || series.keys().any(|(s, _)| s == n));
             self.publish(&inner);
         }
         drop(inner);
@@ -453,21 +560,8 @@ impl Hub {
                     tracing::warn!(provider = hub.info().id, symbol = native, tf = %base, error = %e, "check failed");
                 }
             }
-            deliver(series, &out);
+            hub.deliver(&native, series, &out);
         });
-    }
-}
-
-fn deliver(series: &Series, updates: &[Update]) {
-    for update in updates {
-        for client in series
-            .watchers
-            .get(&update.tf)
-            .into_iter()
-            .flat_map(HashMap::values)
-        {
-            client.bar(&series.symbol, update);
-        }
     }
 }
 

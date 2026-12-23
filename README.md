@@ -1,79 +1,86 @@
-# Wickline
+# Wickit
 
 Private, self-hosted charting. One small Rust server serves the web app and the live feeds. It is reachable only over your tailnet. The design is in [docs/architecture.md](docs/architecture.md).
 
-## First install (on the VM)
+## Install or update
 
-The VM needs Docker with the Compose plugin, git and Tailscale. It only pulls the image and never compiles. Add `sudo` to the `docker` commands if your user needs it.
-
-The image is built by GitHub Actions when `main` is pushed, so wait for the `image` run to pass. If the repository is private, the image is too: create a GitHub token (classic) with only `read:packages` and use it as the password for the login below.
+Run this on the VM. It builds Wickit there, copies it to the NAS and starts it. The first run asks for the NAS login and remembers it on the VM; the NAS asks for its password once, for `sudo`.
 
 ```sh
-docker login ghcr.io -u kuuniki
-git clone https://github.com/kuuniki/ChArt.git
-cd ChArt
-docker compose up -d
-sudo tailscale serve --bg --https=8480 http://127.0.0.1:8480
+git clone https://github.com/kuuniki/ChArt.git ~/wickit   # first time only
+cd ~/wickit && git pull && bash scripts/deploy.sh
 ```
 
-Open `https://<vm-name>.<tailnet>.ts.net:8480` (`tailscale serve status` prints the address). Port 8480 leaves whatever you serve on 443 alone.
+It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The first Tailscale login to open it becomes the owner.
 
-The first Tailscale login to open the app becomes its owner. Everyone else is refused.
+| | |
+|---|---|
+| Show what would happen | `bash scripts/deploy.sh --dry-run` |
+| Take it off the NAS, keep the data | `bash scripts/deploy.sh --remove` |
 
-## Updating
+* If the new version does not answer, the script starts the old one again and says so.
+* It stops before changing anything when port 8095 or address 8446 belongs to another app.
+* Everything worth keeping is in `/volume1/docker/wickit/data` on the NAS. Include that folder in your NAS backup.
+* Wickit saves everyone's layouts, drawings, alerts and indicators there once a day. Settings, Backups, puts a day back or downloads it as a file.
+* Keys for stock and forex data are stored encrypted in there. What opens them is in `/volume1/docker/wickit/keys`: leave that folder out of the backup.
+  After a restore without it, enter the keys again in Settings.
+* Building needs about 600 MB of free memory on the VM. If GitHub has already built the same version and the VM may read it, the script downloads that instead.
+
+### Signing in
+
+Your Tailscale login lets you in. Settings, then your name, has the rest:
+
+* **Passkeys.** Bitwarden, iCloud Keychain, Windows Hello and security keys all work. On an iPhone, Bitwarden needs iOS 17 and its switch in Settings, General, AutoFill & Passwords.
+  With one saved, "Always ask for a passkey" stops Tailscale alone from letting anyone in.
+* **Another device.** "Sign in another device" shows a QR code and a short code to type. An app on the iPhone's Home Screen needs the typed one.
+* **People.** Invite someone by link. They have their own layouts, drawings, alerts and indicators, and see crypto only. Their device has to reach your address, so share the NAS with them in Tailscale.
+* **Recovery code.** Lets you in once without a passkey. Keep it in your password manager.
+
+Locked out? Run this on the NAS, then choose "Use a code":
 
 ```sh
-cd ChArt
-git pull
-docker compose pull
-docker compose up -d
+sudo docker exec wickit wickit-server code
 ```
 
-## Backup
+### On the iPhone
 
-Everything is in the `wickline-data` volume. Stop the app so the database is copied whole.
+Open the address, then Share, then Add to Home Screen. Start it from the new icon: iOS only allows notifications for apps opened that way. Then open Settings there and switch on "Notifications on this device".
 
-```sh
-cd ChArt
-docker compose stop
-docker run --rm -v wickline-data:/data -v "$PWD":/backup debian:trixie-slim tar czf /backup/wickline-data.tar.gz -C /data .
-docker compose start
-```
+### Indicators from TradingView
 
-To restore, this replaces what is in the volume:
+Indicators, then "Add one by its link or name", then paste: one link or many at once, names of TradingView's own indicators, or the code of a script.
+Scripts whose code is closed cannot be brought in. Each signal of a script can set off an alert: open its settings and press the bell.
 
-```sh
-docker compose stop
-docker run --rm -v wickline-data:/data -v "$PWD":/backup debian:trixie-slim sh -c 'test -f /backup/wickline-data.tar.gz && find /data -mindepth 1 -delete && tar xzf /backup/wickline-data.tar.gz -C /data'
-docker compose start
-```
+If the author changes a script, its settings have a button that gets the newest version. A strategy shows its profit next to its name: press that for all its trades.
+
+### More on a chart
+
+The candle button above a chart (below it on the phone) has the chart type, the scale, comparing with other symbols, replay, going to a date and a picture to share.
+Indicators, "Save these indicators as a set", keeps them for any other chart. On a PC, press `?` for all keys.
 
 ## Development
 
 Needs Rust (stable) and Node 22.
 
 ```sh
-cargo test --workspace
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo check -p wickline-core --target wasm32-unknown-unknown
-
-cd web
-npm ci
-npm run typecheck
-npm test
-npm run build
+bash scripts/check.sh
 ```
 
-Run it with synthetic data and no login, then open http://127.0.0.1:8480:
+Run it with synthetic data and no login, then open http://127.0.0.1:8095:
 
 ```sh
 cd web && npm run build && cd ..
-WICKLINE_AUTH=open WICKLINE_DEMO=1 cargo run -p wickline-server
+WICKIT_AUTH=open WICKIT_DEMO=1 cargo run -p wickit-server
 ```
 
-For live reload, keep that server running and start `WICKLINE_BACKEND=http://127.0.0.1:8480 npm run dev` in `web/`.
+For live reload, keep that server running and start `WICKIT_BACKEND=http://127.0.0.1:8095 npm run dev` in `web/`.
 
-Other settings: `WICKLINE_BIND`, `WICKLINE_DATA`, `WICKLINE_WEB`, `WICKLINE_LOG`.
+Stocks and forex with made-up prices, at a fixed moment of the trading week (keys `PKDEMO` / `demo-secret` and `demo-token`):
+
+```sh
+WICKIT_NOW=2026-03-11T14:30:05Z WICKIT_AUTH=open cargo run -p wickit-server --example markets
+```
+
+Other settings: `WICKIT_AUTH` (`tailscale`, `accounts` for an https address of any other kind, `open`), `WICKIT_BIND`, `WICKIT_DATA`, `WICKIT_KEY_FILE`, `WICKIT_WEB`, `WICKIT_LOG`, `WICKIT_PUSH_CONTACT`.
 
 Licences of bundled work: [LICENSES.md](LICENSES.md).

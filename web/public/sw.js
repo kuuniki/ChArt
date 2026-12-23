@@ -1,5 +1,5 @@
 // Keeps the app shell so it opens without a connection. Prices, saved state and logins are never stored.
-const CACHE = 'wickline-shell-1'
+const CACHE = 'wickit-shell-1'
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png']
 
 self.addEventListener('install', (event) => {
@@ -58,3 +58,78 @@ self.addEventListener('fetch', (event) => {
     )
   }
 })
+
+// Notifications. iPhones show these messages by themselves and never run this part.
+
+/** A message must always end in a notification, or the browser takes the permission away. */
+function readPush(event) {
+  let sent = {}
+  try {
+    sent = event.data?.json()?.notification ?? {}
+  } catch {
+    // Shown with the words below.
+  }
+  const text = (value, otherwise) => (typeof value === 'string' && value.trim() ? value : otherwise)
+  return {
+    title: text(sent.title, 'Wickit alert'),
+    options: {
+      body: text(sent.body, 'Open Wickit to see it.'),
+      // A repeat has the same tag and replaces the first one without another sound.
+      tag: text(sent.tag, 'wickit'),
+      icon: '/icon-192.png',
+      data: { url: ownAddress(sent.navigate) },
+    },
+  }
+}
+
+function ownAddress(url) {
+  try {
+    const target = new URL(url ?? '/', location.origin)
+    if (target.origin === location.origin) return target.pathname + target.search
+  } catch {
+    // Not an address.
+  }
+  return '/'
+}
+
+self.addEventListener('push', (event) => {
+  const { title, options } = readPush(event)
+  event.waitUntil(self.registration.showNotification(title, options))
+})
+
+/** An open window is used again and changes the chart itself, so nothing in it is lost. */
+async function openApp(url) {
+  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const page = pages.find((p) => p.visibilityState === 'visible') ?? pages[0]
+  if (page) {
+    try {
+      const focused = await page.focus()
+      focused.postMessage({ type: 'wickit-open', url })
+      return
+    } catch {
+      // The window is gone, or may not come to the front.
+    }
+  }
+  await self.clients.openWindow(url)
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(openApp(ownAddress(event.notification.data?.url)))
+})
+
+/** The browser gave this device a new address by itself. Without this, alerts would stop silently. */
+async function renew(event) {
+  let fresh = event.newSubscription
+  if (!fresh) {
+    const { publicKey } = await (await fetch('/api/push')).json()
+    fresh = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
+  }
+  await fetch('/api/push/devices', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription: fresh.toJSON(), old: event.oldSubscription?.endpoint }),
+  })
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(renew(event)))

@@ -4,14 +4,14 @@ use std::time::Duration;
 
 use common::{Fake, Server, price};
 use serde_json::{Value, json};
-use wickline_core::Timeframe;
-use wickline_server::clock;
+use wickit_core::{Timeframe, date};
+use wickit_server::clock;
 
 const DAY: i64 = 86_400;
 
 fn trade(id: u64, t: i64, p: f64) -> Value {
     json!({"type": "match", "trade_id": id, "product_id": "BTC-USD", "side": "buy", "size": "2",
-        "price": p.to_string(), "sequence": id, "time": clock::to_iso(t)})
+        "price": p.to_string(), "sequence": id, "time": date::iso(t)})
 }
 
 fn times(bars: &[Value]) -> Vec<i64> {
@@ -179,6 +179,31 @@ async fn live_trades_gaps_and_reconnects() {
     fake.send(trade(5000, clock::now(), 7000.0));
     one.until("trades again", |m| {
         m["type"] == "bar" && m["bar"][2] == 7000.0
+    })
+    .await;
+}
+
+/// The source confirms a symbol once, however many timeframes follow.
+#[tokio::test]
+async fn a_timeframe_opened_later_is_live_too() {
+    let fake = Fake::coinbase().await;
+    let server = Server::with_coinbase(&fake).await;
+    let mut page = server.browser().await;
+    early_in_a_minute().await;
+    let now = clock::now();
+    page.sub("coinbase:BTC-USD", "1m").await;
+    page.until("bars at 1m", |m| m["type"] == "bar").await;
+    fake.send(trade(100, now, 5000.0));
+    page.until("the trade", |m| m["bar"][4] == 5000.0).await;
+
+    for tf in ["5m", "4h"] {
+        page.sub("coinbase:BTC-USD", tf).await;
+        page.until("bars there", |m| m["type"] == "bar" && m["tf"] == tf)
+            .await;
+    }
+    fake.send(trade(101, now, 5001.0));
+    page.until("the next trade", |m| {
+        m["tf"] == "5m" && m["bar"][4] == 5001.0
     })
     .await;
 }

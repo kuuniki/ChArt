@@ -1,73 +1,9 @@
 mod common;
 
-use common::{Browser, Server, config};
-use reqwest::{Client, StatusCode, header};
+use common::{Server, config};
+use reqwest::{Client, header};
 use serde_json::{Value, json};
-use wickline_server::auth::Mode;
-
-const LOGIN: &str = "tailscale-user-login";
-
-#[tokio::test]
-async fn only_the_first_login_gets_in() {
-    let server = Server::start(config(Mode::Tailscale)).await;
-    let http = Client::new();
-    let get = |path: &str, login: Option<&'static str>| {
-        let mut request = http.get(server.url(path));
-        if let Some(login) = login {
-            request = request.header(LOGIN, login);
-        }
-        async { request.send().await.unwrap().status() }
-    };
-    assert_eq!(get("/healthz", None).await, StatusCode::OK);
-    assert_eq!(get("/api/me", None).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(get("/", None).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(get("/api/me", Some("me@example.com")).await, StatusCode::OK);
-    assert_eq!(
-        get("/api/me", Some("you@example.com")).await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        get("/", Some("you@example.com")).await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(get("/", Some("me@example.com")).await, StatusCode::OK);
-
-    let same = format!("http://{}", server.addr);
-    let me: &[(&'static str, &str)] = &[(LOGIN, "me@example.com")];
-    assert!(Browser::open(server.addr, &same, me).await.is_ok());
-    assert!(
-        Browser::open(server.addr, "https://evil.example", me)
-            .await
-            .is_err()
-    );
-    assert!(Browser::open(server.addr, "", me).await.is_err());
-    assert!(Browser::open(server.addr, &same, &[]).await.is_err());
-    assert!(
-        Browser::open(server.addr, &same, &[(LOGIN, "you@example.com")])
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test]
-async fn a_foreign_page_cannot_claim_ownership() {
-    let server = Server::start(config(Mode::Tailscale)).await;
-    let http = Client::new();
-    let status = http
-        .put(server.url("/api/state/prefs"))
-        .header(LOGIN, "first@example.com")
-        .header(header::ORIGIN, "https://evil.example")
-        .body(r#"{"rev":0,"value":1}"#)
-        .send()
-        .await
-        .unwrap()
-        .status();
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    let mine = http
-        .get(server.url("/api/me"))
-        .header(LOGIN, "me@example.com");
-    assert_eq!(mine.send().await.unwrap().status(), StatusCode::OK);
-}
+use wickit_server::auth::Mode;
 
 #[tokio::test]
 async fn state_syncs_and_conflicts() {
@@ -114,6 +50,29 @@ async fn state_syncs_and_conflicts() {
     assert_eq!(put("prefs", sized(256 * 1024), &origin).await.0, 413);
     assert_eq!(put("prefs", sized(600 * 1024), &origin).await.0, 413);
     assert_eq!(put("prefs", sized(256 * 1024 - 2), &origin).await.0, 200);
+
+    // Every symbol has a document for its drawings, and only symbols that can exist.
+    let source = server.get("/api/providers").await.1[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let body = json!({"rev": 0, "value": {"drawings": []}}).to_string();
+    let draw = format!("draw%3A{source}%3ABTC%2FUSD");
+    assert_eq!(put(&draw, body.clone(), &origin).await.0, 200);
+    let note = browser
+        .until("the drawings", |m| {
+            m["key"] != "prefs" && m["type"] == "state"
+        })
+        .await;
+    assert_eq!(note["key"], format!("draw:{source}:BTC/USD"));
+    for bad in [
+        "draw%3A",
+        "draw%3Anobody%3ABTC-USD",
+        &format!("draw%3A{source}"),
+        &format!("draw%3A{source}%3A..%2F..%2Fx%20y"),
+    ] {
+        assert_eq!(put(bad, body.clone(), &origin).await.0, 404, "{bad}");
+    }
 }
 
 #[tokio::test]
@@ -154,11 +113,11 @@ async fn files_are_cached_by_kind_and_guarded() {
     assert_eq!(r.status().as_u16(), 404);
     assert!(!of(&r, "cache-control").contains("immutable"));
     assert_eq!(
-        get("/../data/wickline.db").await.text().await.unwrap(),
+        get("/../data/wickit.db").await.text().await.unwrap(),
         "<!doctype html>page"
     );
     assert_eq!(
-        get("/%2e%2e/data/wickline.db").await.text().await.unwrap(),
+        get("/%2e%2e/data/wickit.db").await.text().await.unwrap(),
         "<!doctype html>page"
     );
     let r = get("/api/me").await;

@@ -3,9 +3,10 @@
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use axum::{
+    Extension,
     extract::{
         State, WebSocketUpgrade,
-        ws::{Message, WebSocket},
+        ws::{CloseFrame, Message, WebSocket},
     },
     response::Response,
 };
@@ -14,9 +15,13 @@ use tokio::{
     sync::watch,
     time::{Instant, MissedTickBehavior},
 };
-use wickline_core::Timeframe;
+use wickit_core::Timeframe;
 
-use crate::{App, engine::outbox::Outbox};
+use crate::{
+    App,
+    accounts::{UserId, Who},
+    engine::outbox::Outbox,
+};
 
 const MAX_SERIES: usize = 64;
 const MAX_QUOTES: usize = 200;
@@ -24,6 +29,8 @@ const PING_EVERY: Duration = Duration::from_secs(25);
 const SILENCE: Duration = Duration::from_secs(70);
 /// A phone that stopped reading must not hold its connection open forever.
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+/// Tells the page that it has to sign in again.
+const SIGNED_OUT: u16 = 4401;
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
@@ -34,19 +41,24 @@ enum Request {
     Ping,
 }
 
-pub async fn upgrade(State(app): State<App>, upgrade: WebSocketUpgrade) -> Response {
+pub async fn upgrade(
+    State(app): State<App>,
+    Extension(who): Extension<Who>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
     upgrade
         .max_message_size(64 * 1024)
         .read_buffer_size(4 * 1024)
         .write_buffer_size(16 * 1024)
         .on_upgrade(move |socket| async move {
-            let client = app.engine.join();
-            run(&app, socket, &client).await;
+            let user = who.user;
+            let client = app.engine.join(Some(who));
+            run(&app, socket, user, &client).await;
             app.engine.leave(&client);
         })
 }
 
-async fn run(app: &App, mut socket: WebSocket, client: &Arc<Outbox>) {
+async fn run(app: &App, mut socket: WebSocket, user: UserId, client: &Arc<Outbox>) {
     let mut series: HashSet<(String, Timeframe)> = HashSet::new();
     let mut stopping = app.stopping.clone();
     let mut heard = Instant::now();
@@ -66,7 +78,7 @@ async fn run(app: &App, mut socket: WebSocket, client: &Arc<Outbox>) {
                 heard = Instant::now();
                 match message {
                     Message::Text(text) => match serde_json::from_str(text.as_str()) {
-                        Ok(request) => handle(app, client, &mut series, request).await,
+                        Ok(request) => handle(app, user, client, &mut series, request).await,
                         Err(_) => client.error("This message was not understood.".into()),
                     },
                     Message::Close(_) => return,
@@ -77,6 +89,11 @@ async fn run(app: &App, mut socket: WebSocket, client: &Arc<Outbox>) {
                 if heard.elapsed() > SILENCE || !send(&mut socket, Message::Ping(Vec::new().into())).await {
                     return;
                 }
+            }
+            () = client.shown_out() => {
+                let frame = CloseFrame { code: SIGNED_OUT, reason: "signed out".into() };
+                send(&mut socket, Message::Close(Some(frame))).await;
+                return;
             }
             () = stopped(&mut stopping) => {
                 send(&mut socket, Message::Close(None)).await;
@@ -99,6 +116,7 @@ async fn send(socket: &mut WebSocket, message: Message) -> bool {
 
 async fn handle(
     app: &App,
+    user: UserId,
     client: &Arc<Outbox>,
     series: &mut HashSet<(String, Timeframe)>,
     request: Request,
@@ -112,7 +130,7 @@ async fn handle(
                 ));
                 return;
             }
-            match app.engine.resolve(&symbol).await {
+            match app.engine.resolve(user, &symbol).await {
                 Ok((hub, native)) if hub.watch(&native, tf, client) => {
                     series.insert((symbol, tf));
                 }
@@ -132,7 +150,7 @@ async fn handle(
                 ));
                 return;
             }
-            app.engine.quotes(client, &symbols).await;
+            app.engine.quotes(user, client, &symbols).await;
         }
     }
 }

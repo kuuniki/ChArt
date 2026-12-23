@@ -1,0 +1,74 @@
+//@version=6
+indicator("Lists")
+check(bool ok, string what) =>
+    if not ok
+        runtime.error(what)
+
+// Lists
+a = array.from(5, 3, 8, 1)
+check(a.size() == 4 and a.get(1) == 3 and a.get(-1) == 1, "get")
+a.push(9)
+a.unshift(0)
+check(str.tostring(a) == "[0, 5, 3, 8, 1, 9]", "text of a list: " + str.tostring(a))
+check(a.pop() == 9 and a.shift() == 0, "pop and shift")
+a.sort(order.descending)
+check(a.join("-") == "8-5-3-1", "sort")
+check(a.max() == 8 and a.min() == 1 and a.sum() == 17 and a.avg() == 4.25, "statistics")
+check(a.median() == 4 and math.abs(a.stdev() - 2.5860201081971503) < 1e-6, "median and stdev")
+check(a.indexof(3) == 2 and a.includes(5) and not a.includes(4), "find")
+b = a.copy()
+b.set(0, 100)
+check(a.get(0) == 8 and b.get(0) == 100, "copy")
+same = a
+same.set(0, 7)
+check(a.get(0) == 7, "two names for one list")
+a.insert(1, 6)
+a.remove(0)
+a.reverse()
+check(a.join(",") == "1,3,5,6", "insert, remove, reverse: " + a.join(","))
+check(a.slice(1, 3).join(",") == "3,5", "slice")
+check(a.binary_search(5) == 2, "binary search")
+total = 0
+for x in a
+    total += x
+for [i, x] in a
+    total += i * x
+check(total == 15 + (0 * 1 + 1 * 3 + 2 * 5 + 3 * 6), "for in")
+f = array.new<float>(3, 1.5)
+f.fill(2, 1)
+check(f.sum() == 5.5, "fill")
+check(array.percentile_linear_interpolation(array.from(1.0, 2, 3, 4), 50) == 2.5, "percentile")
+check(array.covariance(array.from(1.0, 2, 3), array.from(2.0, 4, 6)) == 4.0 / 3, "covariance")
+
+// A list that lives on: one entry per bar.
+var closes = array.new_float()
+closes.push(close)
+if closes.size() > 50
+    closes.shift()
+check(closes.size() == math.min(bar_index + 1, 50) and closes.last() == close, "a list that grows")
+average = ta.sma(close, 50)
+check(bar_index < 60 or math.abs(closes.avg() - average) < 1e-6, "its average")
+
+// Maps
+m = map.new<string, float>()
+m.put("one", 1)
+m.put("two", 2)
+m.put("one", 11)
+check(m.size() == 2 and m.get("one") == 11 and na(m.get("three")), "map")
+keys = ""
+for [k, v] in m
+    keys += k + str.tostring(v)
+check(keys == "one11two2", "order of a map: " + keys)
+m.remove("one")
+check(not m.contains("one") and m.keys().size() == 1, "remove from a map")
+
+// Matrices
+g = matrix.new<float>(2, 2, 0)
+g.set(0, 0, 4), g.set(0, 1, 7), g.set(1, 0, 2), g.set(1, 1, 6)
+check(g.det() == 10 or math.abs(g.det() - 10) < 1e-6, "determinant")
+u = g.mult(g.inv())
+check(math.abs(u.get(0, 0) - 1) < 1e-6 and math.abs(u.get(0, 1)) < 1e-6, "inverse")
+check(g.transpose().get(0, 1) == 2 and g.rows() == 2 and g.row(1).join(",") == "2,6", "rows")
+g.add_col(2, array.from(1.0, 2.0))
+check(g.columns() == 3 and g.col(2).sum() == 3, "add a column")
+plot(closes.avg(), "Average")

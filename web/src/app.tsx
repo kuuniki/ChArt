@@ -1,7 +1,11 @@
 import { computed, effect } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import { CANDLES } from './chart/colors'
-import { ChartPane, TimeframeChips } from './chart/ChartPane'
+import { ChartMenuHost } from './chart/ChartMenu'
+import { ChartPane } from './chart/ChartPane'
+import { GoTo } from './chart/GoTo'
+import { PictureSheet } from './chart/PictureSheet'
+import { ReplayBar } from './chart/ReplayBar'
 import { socket } from './data/socket'
 import {
   activeChart,
@@ -15,14 +19,24 @@ import {
   selectLayout,
   shownCharts,
   start,
+  toggleDraw,
   toggleLink,
-  toggleRail,
+  toggleSide,
   trackQuotes,
-  updateChart,
 } from './state/app'
-import { covered, gridAnchor, hideToast, isPhone, openSearch, overlay, screen, toast, type Screen } from './state/ui'
+import { CodeSheet } from './indicators/CodeSheet'
+import { ImportSheet } from './indicators/Import'
+import { IndicatorPicker } from './indicators/Picker'
+import { ResultsSheet } from './indicators/ResultsSheet'
+import { IndicatorSettings } from './indicators/SettingsSheet'
+import { startAlerts } from './state/alerts'
+import { activeLayer } from './state/drawings'
+import { startScripts } from './state/scripts'
+import { gridAnchor, isPhone, openSettings, modals, overlay, screen, type Screen } from './state/ui'
+import { DrawBar } from './draw/ui/DrawBar'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
+import { Toasts } from './ui/Toasts'
 import type { IconName } from './ui/icon-names'
 import { Glyph, Icon, Mark } from './ui/Icon'
 import { layoutMenu, LayoutsScreen, LINKS, newLayoutPrompt } from './ui/Layouts'
@@ -30,28 +44,22 @@ import { MenuHost } from './ui/Menu'
 import { Modal } from './ui/Modal'
 import { Search } from './ui/Search'
 import { SettingsBody } from './ui/Settings'
+import { onKey, ShortcutSheet, TypedTimeframe } from './ui/shortcuts'
 import { Watchlist } from './ui/Watchlist'
+import { AccountSheet } from './account/AccountSheet'
+import { SignIn } from './account/SignIn'
+import { AlertList } from './alerts/AlertList'
+import { AlertSheet } from './alerts/AlertSheet'
 
-const listVisible = computed(() => (isPhone.value ? screen.value === 'watchlist' : device.value.rail))
+const listVisible = computed(() =>
+  isPhone.value ? screen.value === 'watchlist' : device.value.rail && device.value.side === 'watchlist',
+)
 
 effect(() => {
   const c = CANDLES[prefs.value.colors]
   document.documentElement.style.setProperty('--up', c.up)
   document.documentElement.style.setProperty('--down', c.down)
 })
-
-function onKey(e: KeyboardEvent): void {
-  if (covered.peek() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.target instanceof HTMLInputElement) return
-  if (e.key === 'Escape' && maximised.peek()) maximised.value = null
-  else if (e.key === '/') {
-    e.preventDefault()
-    openSearch('chart')
-  } else if (/^[a-z]$/i.test(e.key)) {
-    e.preventDefault()
-    openSearch('chart', e.key.toUpperCase())
-  }
-}
 
 export function App() {
   useEffect(() => {
@@ -65,18 +73,25 @@ export function App() {
   }, [])
 
   const b = boot.value
+  const ready = b.phase === 'ready'
+  useEffect(() => {
+    if (!ready) return
+    startAlerts()
+    startScripts()
+  }, [ready])
   if (b.phase === 'loading') {
     return (
-      <div class="splash" aria-label="Loading Wickline">
+      <div class="splash" aria-label="Loading Wickit">
         <Mark size={48} />
       </div>
     )
   }
+  if (b.phase === 'signin') return <SignIn stranger={b.stranger} problem={b.problem} />
   if (b.phase === 'blocked') {
     return (
       <div class="splash" role="alert">
         <Mark size={48} />
-        <h1>Wickline can’t open</h1>
+        <h1>Wickit can’t open</h1>
         <p>{b.message}</p>
         <button type="button" class="button" onClick={() => void start()}>
           Try again
@@ -94,7 +109,6 @@ export function App() {
 
 function Overlays() {
   const o = overlay.value
-  const t = toast.value
   const close = () => {
     overlay.value = null
   }
@@ -102,6 +116,14 @@ function Overlays() {
     <>
       {o?.kind === 'search' && <Search mode={o.mode} text={o.text} />}
       {o?.kind === 'ask' && <Ask ask={o} />}
+      {o?.kind === 'indicators' && <IndicatorPicker />}
+      {o?.kind === 'indicator' && <IndicatorSettings key={o.id} chart={o.chart} id={o.id} back={o.back} />}
+      {o?.kind === 'results' && <ResultsSheet key={o.id} chart={o.chart} id={o.id} />}
+      {o?.kind === 'import' && <ImportSheet text={o.text} />}
+      {o?.kind === 'code' && <CodeSheet key={o.id ?? 'new'} id={o.id} />}
+      {o?.kind === 'alert' && (
+        <AlertSheet key={o.id ?? 'new'} id={o.id} {...(o.id === null ? { price: o.price, line: o.line, indicator: o.indicator } : {})} />
+      )}
       {o?.kind === 'settings' && (
         <Modal class="sheet settings-sheet" label="Settings" close={close}>
           <header class="sheet-head">
@@ -113,25 +135,14 @@ function Overlays() {
           <SettingsBody />
         </Modal>
       )}
+      {o?.kind === 'goto' && <GoTo />}
+      {o?.kind === 'picture' && <PictureSheet blob={o.blob} name={o.name} />}
+      {o?.kind === 'shortcuts' && <ShortcutSheet />}
+      {o?.kind === 'account' && <AccountSheet back={o.back} />}
+      <TypedTimeframe />
       <MenuHost />
-      <div class="toast-area" aria-live="polite">
-        {t && (
-          <div class="toast" key={t.id}>
-            <span>{t.text}</span>
-            {t.action && (
-              <button
-                type="button"
-                onClick={() => {
-                  t.action!.run()
-                  hideToast()
-                }}
-              >
-                {t.action.label}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <ChartMenuHost />
+      {modals.value.length === 0 && <Toasts />}
     </>
   )
 }
@@ -164,21 +175,31 @@ function Grid() {
 function Desktop() {
   const l = layout.value
   return (
-    <div class="desktop" data-rail={device.value.rail} data-solo={l.grid === '1' || maximised.value !== null}>
+    <div class="desktop" data-rail={device.value.rail} data-draw={device.value.draw} data-solo={l.grid === '1' || maximised.value !== null}>
       <header class="topbar">
         <button
           type="button"
           class="square"
-          aria-pressed={device.value.rail}
-          title={device.value.rail ? 'Hide the watchlist' : 'Show the watchlist'}
+          aria-pressed={device.value.rail && device.value.side === 'watchlist'}
+          title={device.value.rail && device.value.side === 'watchlist' ? 'Hide the watchlist' : 'Show the watchlist'}
           aria-label="Watchlist"
-          onClick={toggleRail}
+          onClick={() => toggleSide('watchlist')}
         >
-          <Glyph shape="rail" />
+          <Icon name="star" />
+        </button>
+        <button
+          type="button"
+          class="square"
+          aria-pressed={device.value.rail && device.value.side === 'alerts'}
+          title={device.value.rail && device.value.side === 'alerts' ? 'Hide the alerts' : 'Show the alerts'}
+          aria-label="Alerts"
+          onClick={() => toggleSide('alerts')}
+        >
+          <Icon name="bell" />
         </button>
         <span class="brand">
           <Mark size={22} />
-          Wickline
+          Wickit
         </span>
         <nav class="tabs" aria-label="Layouts">
           {layouts.value.map((x) => {
@@ -208,6 +229,16 @@ function Desktop() {
         <Status />
         <button
           type="button"
+          class="draw-toggle"
+          aria-pressed={device.value.draw}
+          title={device.value.draw ? 'Hide the drawing tools' : 'Show the drawing tools'}
+          onClick={toggleDraw}
+        >
+          <Icon name="pencil" />
+          Draw
+        </button>
+        <button
+          type="button"
           class="grid-button"
           title="Charts on screen"
           onClick={(e) => {
@@ -230,19 +261,19 @@ function Desktop() {
           class="square"
           title="Settings"
           aria-label="Settings"
-          onClick={() => {
-            overlay.value = { kind: 'settings' }
-          }}
+          onClick={() => openSettings()}
         >
           <Icon name="gear" />
         </button>
       </header>
       {device.value.rail && (
-        <aside class="rail" aria-label="Watchlist">
-          <Watchlist />
+        <aside class="rail" aria-label={device.value.side === 'alerts' ? 'Alerts' : 'Watchlist'}>
+          {device.value.side === 'alerts' ? <AlertList /> : <Watchlist />}
         </aside>
       )}
+      {device.value.draw && activeLayer.value && <DrawBar layer={activeLayer.value} />}
       <Grid />
+      <ReplayBar />
     </div>
   )
 }
@@ -250,6 +281,7 @@ function Desktop() {
 const NAV: { id: Screen; name: string; icon: IconName }[] = [
   { id: 'chart', name: 'Chart', icon: 'chart-increasing' },
   { id: 'watchlist', name: 'Watchlist', icon: 'star' },
+  { id: 'alerts', name: 'Alerts', icon: 'bell' },
   { id: 'layouts', name: 'Layouts', icon: 'bookmark-tabs' },
   { id: 'settings', name: 'Settings', icon: 'gear' },
 ]
@@ -264,11 +296,9 @@ function Phone() {
       </div>
       <div class="phone-chart" hidden={at !== 'chart'}>
         <ChartPane key={`${layout.value.id}/${chart.id}`} config={chart} slot={0} hidden={false} />
-        <div class="phone-chips" role="radiogroup" aria-label="Timeframe">
-          <TimeframeChips tf={chart.tf} pick={(tf) => updateChart(chart.id, { tf })} />
-        </div>
       </div>
       {at === 'watchlist' && <Watchlist />}
+      {at === 'alerts' && <AlertList />}
       {at === 'layouts' && <LayoutsScreen />}
       {at === 'settings' && (
         <div class="page">

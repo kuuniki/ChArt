@@ -1,0 +1,80 @@
+//@version=5
+// Variables, history and the parts of a bar. Every check stops the script when it is wrong.
+indicator("History", overlay = true)
+check(bool ok, string what) =>
+    if not ok
+        runtime.error(what + " at bar " + str.tostring(bar_index))
+
+// `var` starts once and keeps its value.
+var count = 0
+count += 1
+check(count == bar_index + 1, "var")
+
+// The past of a variable, also of one that changes in the middle of a bar.
+float x = close
+x := x + 1
+check(na(x[1]) or x[1] == close[1] + 1, "history of a changed variable")
+check(na(close[bar_index + 1]), "before the first bar")
+
+// History of an expression and of a call.
+check(na((high - low)[3]) or (high - low)[3] == high[3] - low[3], "history of an expression")
+check(nz(ta.sma(close, 3)[1]) == nz((close[1] + close[2] + close[3]) / 3) or math.abs(ta.sma(close, 3)[1] - (close[1] + close[2] + close[3]) / 3) < 1e-6, "history of a call")
+
+// A function has its own memory at each place where it is called.
+runs() =>
+    var n = 0
+    n += 1
+    n
+a = runs()
+b = bar_index % 2 == 0 ? runs() : 0
+check(a == bar_index + 1, "first call")
+check(bar_index % 2 != 0 or b == bar_index / 2 + 1, "a call that runs on every second bar")
+
+// Blocks give their last value.
+kind = if close > open
+    "up"
+else if close < open
+    "down"
+else
+    "flat"
+check(kind == (close > open ? "up" : close < open ? "down" : "flat"), "value of a block")
+sum = 0
+for i = 1 to 10
+    if i == 3
+        continue
+    if i == 6
+        break
+    sum += i
+check(sum == 1 + 2 + 4 + 5, "for, continue and break")
+down = 0
+for i = 5 to 1 by 2
+    down := down * 10 + i
+check(down == 531, "for downwards")
+left = 7
+while left > 3
+    left -= 1
+check(left == 3, "while")
+word = switch
+    close > 1e9 => "far"
+    => "near"
+check(word == "near", "switch")
+number = switch kind
+    "up" => 1
+    "down" => -1
+check(kind == "flat" ? na(number) : number == (kind == "up" ? 1 : -1), "switch on a value")
+
+// Whole numbers.
+check(7 / 2 == 3.5 or 7 / 2 == 3, "division")
+check(int(7.9) == 7 and int(-7.9) == -7, "int()")
+check(-7 % 3 == -1, "remainder")
+check(math.round(2.5) == 3 and math.round(-2.5) == -3 or math.round(-2.5) == -2, "round")
+check(math.round(1.2345, 2) == 1.23, "round to digits")
+
+// Nothing is not a number.
+check(na(na + 1), "na in a sum")
+check(nz(float(na)) == 0 and nz(float(na), 5) == 5, "nz")
+check(na(close) == false, "na()")
+check(not (float(na) > 1) and not (float(na) < 1), "comparing with na")
+
+plot(x, "X")
+plot(count, "Count", display = display.data_window)

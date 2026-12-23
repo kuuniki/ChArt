@@ -6,7 +6,14 @@ phoneQuery.addEventListener('change', (e) => {
   isPhone.value = e.matches
 })
 
-export type Screen = 'chart' | 'watchlist' | 'layouts' | 'settings'
+/** A phone on its side. */
+const shortQuery = matchMedia('(max-height: 500px) and (pointer: coarse)')
+export const shortScreen = signal(shortQuery.matches)
+shortQuery.addEventListener('change', (e) => {
+  shortScreen.value = e.matches
+})
+
+export type Screen = 'chart' | 'watchlist' | 'alerts' | 'layouts' | 'settings'
 export const screen = signal<Screen>('chart')
 
 export interface MenuItem {
@@ -20,17 +27,53 @@ export interface MenuItem {
   split?: boolean
 }
 
+/** What a found symbol is for: the active chart, the watchlist, or a line over the chart. */
+export type SearchMode = 'chart' | 'list' | 'compare'
+
 export type Overlay =
-  | { kind: 'search'; mode: 'chart' | 'list'; text: string }
+  | { kind: 'search'; mode: SearchMode; text: string }
   | { kind: 'settings' }
+  /** Passkeys, signed-in devices and people. `back` returns to Settings. */
+  | { kind: 'account'; back: boolean }
+  | { kind: 'indicators' }
+  /** `back` returns to the list the person came from. */
+  | { kind: 'indicator'; chart: string; id: string; back: boolean }
+  /** What came of the trades of a strategy. */
+  | { kind: 'results'; chart: string; id: string }
+  /** Bring in an indicator from TradingView, by its link or its name. */
+  | { kind: 'import'; text: string }
+  /** The code of a script: a new one, or one to edit. */
+  | { kind: 'code'; id: string | null }
+  /** An alert to edit, or a new one that starts with these. */
+  | { kind: 'alert'; id: string } | { kind: 'alert'; id: null; price?: number; line?: string; indicator?: string }
+  /** Moves the active chart, or its replay, to a day. */
+  | { kind: 'goto' }
+  | { kind: 'picture'; blob: Blob; name: string }
+  | { kind: 'shortcuts' }
   | { kind: 'ask'; title: string; label: string; value: string; action: string; done: (text: string) => void }
 
 export const overlay = signal<Overlay | null>(null)
-export const menu = signal<{ anchor: HTMLElement; items: MenuItem[]; label: string } | null>(null)
+export const menu = signal<{ anchor: Anchor; items: MenuItem[]; label: string } | null>(null)
 export const gridAnchor = signal<HTMLElement | null>(null)
-export const covered = computed(() => overlay.value !== null || menu.value !== null || gridAnchor.value !== null)
+/** The menu of one chart: how it is drawn and what can be done with it. */
+export const chartAnchor = signal<{ chart: string; anchor: Element } | null>(null)
+export const covered = computed(
+  () => overlay.value !== null || menu.value !== null || gridAnchor.value !== null || chartAnchor.value !== null,
+)
 
-export function openSearch(mode: 'chart' | 'list', text = ''): void {
+/** The part of Settings to scroll to when it opens. */
+export type SettingsPart = 'sources' | 'notifications' | 'scripts'
+export const settingsPart = signal<SettingsPart | null>(null)
+
+export function openSettings(part: SettingsPart | null = null): void {
+  settingsPart.value = part
+  if (isPhone.peek()) {
+    overlay.value = null
+    screen.value = 'settings'
+  } else overlay.value = { kind: 'settings' }
+}
+
+export function openSearch(mode: SearchMode, text = ''): void {
   overlay.value = { kind: 'search', mode, text }
 }
 
@@ -38,9 +81,16 @@ export function askName(title: string, action: string, value: string, done: (tex
   overlay.value = { kind: 'ask', title, label: 'Name', value, action, done }
 }
 
-export function openMenu(anchor: HTMLElement, label: string, items: MenuItem[]): void {
+/** The place that a menu opens at: an element or a point. */
+export type Anchor = Pick<Element, 'getBoundingClientRect'>
+export const pointAnchor = (x: number, y: number): Anchor => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) })
+
+export function openMenu(anchor: Anchor, label: string, items: MenuItem[]): void {
   menu.value = { anchor, items, label }
 }
+
+/** Open dialogs, the topmost last. Nothing outside it can be seen or pressed, so messages have to be inside. */
+export const modals = signal<readonly object[]>([])
 
 export interface Toast {
   id: number

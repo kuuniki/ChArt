@@ -1,0 +1,20 @@
+//@version=5
+strategy("Orders", overlay = true, initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 50, commission_type = strategy.commission.percent, commission_value = 0.1, pyramiding = 0)
+fast = ta.ema(close, 5)
+slow = ta.ema(close, 20)
+if ta.crossover(fast, slow)
+    strategy.entry("Long", strategy.long)
+    strategy.exit("Out", "Long", profit = 300, loss = 200)
+if ta.crossunder(fast, slow)
+    strategy.entry("Short", strategy.short, stop = low - syminfo.mintick)
+if hour == 5
+    strategy.cancel("Short")
+if math.abs(strategy.position_size) > 0 and bar_index - strategy.opentrades.entry_bar_index(strategy.opentrades - 1) > 30
+    strategy.close_all()
+if strategy.closedtrades + strategy.opentrades < 0 or strategy.wintrades + strategy.losstrades + strategy.eventrades != strategy.closedtrades
+    runtime.error("trades do not add up")
+if math.abs(strategy.equity - strategy.initial_capital - strategy.netprofit - strategy.openprofit) > 1e-6
+    runtime.error("money does not add up")
+plot(strategy.equity, "Equity", display = display.none)
+plot(fast, "Fast")
+plot(slow, "Slow")

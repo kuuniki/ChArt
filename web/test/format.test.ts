@@ -9,6 +9,7 @@ import {
   guessTick,
   symbolParts,
   tickDigits,
+  formatWhen,
 } from '../src/lib/format'
 import { bucketStart } from '../src/lib/timeframe'
 
@@ -51,4 +52,13 @@ describe('formatting', () => {
     expect(new Date(bucketStart(wed, '1W') * 1000).toISOString()).toBe('2026-12-21T00:00:00.000Z')
     expect(new Date(bucketStart(wed, '4h') * 1000).toISOString()).toBe('2026-12-23T12:00:00.000Z')
   })
+})
+
+describe('formatWhen', () => {
+  const now = Date.UTC(2026, 2, 11, 14, 30) / 1000
+  it.each([
+    [now - 3600, '13:30'],
+    [now - 86400, '10 Mar 14:30'],
+    [now - 400 * 86400, '4 Feb 2025'],
+  ])('says %s shortly', (t, text) => expect(formatWhen(t, 'utc', now)).toBe(text))
 })

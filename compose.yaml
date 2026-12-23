@@ -1,13 +1,17 @@
-name: wickline
+# Runs on the NAS. scripts/deploy.sh copies it to /volume1/docker/wickit and starts it.
+name: wickit
 
 services:
-  wickline:
-    image: ghcr.io/kuuniki/wickline:latest
+  wickit:
+    image: wickit:current
+    container_name: wickit
     # Loopback only: Tailscale Serve is the sole way in, and the login header is trusted because of that.
     ports:
-      - "127.0.0.1:8480:8480"
+      - "127.0.0.1:8095:8095"
     volumes:
-      - data:/data
+      - ./data:/data
+      # Opens the saved keys in ./data. Apart from it, so that a backup of ./data alone gives nothing away.
+      - ./keys:/keys
     tmpfs:
       - /tmp:size=16m
     mem_limit: 256m
@@ -16,14 +20,9 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    init: true
     restart: unless-stopped
     logging:
       driver: json-file
       options:
         max-size: 10m
         max-file: "3"
-
-volumes:
-  data:
-    name: wickline-data

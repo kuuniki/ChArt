@@ -1,6 +1,7 @@
 export interface CrosshairPoint {
   time: number
-  price: number
+  /** Null while the pointer is in an indicator pane, where the scale is not a price. */
+  price: number | null
   symbol: string
 }
 

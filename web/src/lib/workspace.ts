@@ -1,3 +1,6 @@
+import { migrateIndicators, type IndicatorConfig } from '../indicators/config'
+import { MOST_RIVALS, RIVAL_COLORS, type Rival } from '../chart/rivals'
+import { CHART_TYPES, type ChartType } from '../chart/types'
 import { isTimeframe, type Timeframe } from './timeframe'
 
 export const GRIDS = ['1', '2h', '2v', '3', '4', '6', '8', '9', '12', '16'] as const
@@ -17,7 +20,20 @@ export interface ChartConfig {
   id: string
   symbol: string
   tf: Timeframe
+  /** How the prices are drawn. */
+  type: ChartType
+  /** Symbols drawn as lines over this one, all as a change in percent. */
+  compare: Rival[]
   log: boolean
+  indicators: IndicatorConfig[]
+  /** Heights of the indicator panes as a share of the candle pane, by indicator id. */
+  split: Record<string, number>
+  /** Stocks only: with trading before and after regular hours. */
+  ext: boolean
+  /** Volume bars under the candles. */
+  volume: boolean
+  /** The names of the indicators over the candles are folded away. */
+  folded: boolean
 }
 
 export interface Links {
@@ -105,7 +121,20 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
           id: uniqueId(c['id'], chartIds),
           symbol: c['symbol'] as string,
           tf: isTimeframe(c['tf']) ? c['tf'] : '1h',
+          type: CHART_TYPES.includes(c['type'] as ChartType) ? (c['type'] as ChartType) : 'candles',
+          compare: list(c['compare'])
+            .map(obj)
+            .filter((r) => isSymbol(r['symbol']))
+            .slice(0, MOST_RIVALS)
+            .map((r, k): Rival => ({ ...r, symbol: r['symbol'] as string, color: text(r['color'], RIVAL_COLORS[k]!) })),
           log: c['log'] === true,
+          indicators: migrateIndicators(c['indicators'], newId),
+          split: Object.fromEntries(
+            Object.entries(obj(c['split'])).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0),
+          ),
+          ext: c['ext'] === true,
+          volume: c['volume'] !== false,
+          folded: c['folded'] === true,
         }),
       )
     const link = obj(l['link'])
@@ -145,7 +174,20 @@ export function fillCharts(layout: Layout, symbols: readonly string[]): Layout {
     // Ids derive from the slot so that two devices seeding the same layout agree.
     let id = `${layout.id}-${charts.length}`
     if (charts.some((c) => c.id === id)) id = newId()
-    charts.push({ id, symbol: symbol ?? pool[charts.length % pool.length]!, tf, log: false })
+    const indicators = structuredClone(charts[0]?.indicators ?? [])
+    charts.push({
+      id,
+      symbol: symbol ?? pool[charts.length % pool.length]!,
+      tf,
+      type: charts[0]?.type ?? 'candles',
+      compare: [],
+      log: false,
+      indicators,
+      split: { ...charts[0]?.split },
+      ext: charts[0]?.ext ?? false,
+      volume: charts[0]?.volume ?? true,
+      folded: charts[0]?.folded ?? false,
+    })
   }
   return { ...layout, charts }
 }

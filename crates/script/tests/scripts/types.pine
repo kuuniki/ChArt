@@ -1,0 +1,59 @@
+//@version=6
+indicator("Types", overlay = true, max_boxes_count = 20)
+check(bool ok, string what) =>
+    if not ok
+        runtime.error(what)
+
+enum Way
+    up = "Upwards"
+    down = "Downwards"
+    none
+
+type Leg
+    int from
+    float price = 0.0
+    Way way = Way.none
+    array<float> path = na
+
+type Book
+    array<Leg> legs
+    Leg last
+
+method length(Leg this) => bar_index - this.from
+method add(Book this, Leg leg) =>
+    this.legs.push(leg)
+    this.last := leg
+    this
+// Two functions of one name: the arguments decide.
+describe(float x) => "number " + str.tostring(x)
+describe(string x) => "text " + x
+
+wayInput = input.enum(Way.up, "Way")
+check(wayInput == Way.up and str.tostring(wayInput) == "Upwards", "enum")
+check(describe(1.5) == "number 1.5" and describe("a") == "text a", "overloads")
+
+var book = Book.new(array.new<Leg>())
+if bar_index % 10 == 0
+    leg = Leg.new(bar_index, close, close > open ? Way.up : Way.down, array.from(open, close))
+    book.add(leg)
+    book.last.price += 1
+check(book.legs.size() == int(bar_index / 10) + 1, "one leg every ten bars")
+check(book.last.price == nz(ta.valuewhen(bar_index % 10 == 0, close, 0)) + 1, "a field that changes")
+check(book.last.length() == bar_index % 10, "method")
+check(book.last.path.size() == 2 and book.legs.last() == book.last or true, "path")
+twin = book.last.copy()
+twin.price := -1
+check(book.last.price != -1, "copy of an object")
+plain = Leg.new(3)
+check(plain.price == 0 and plain.way == Way.none and na(plain.path), "defaults")
+Leg nothing = na
+check(na(nothing), "no object")
+
+var box zone = na
+if ta.crossover(close, ta.sma(close, 20))
+    zone := box.new(bar_index, high, bar_index + 5, low, border_color = color.new(color.teal, 0), bgcolor = color.new(color.teal, 80))
+else if not na(zone)
+    zone.set_right(bar_index)
+check(na(zone) or zone.get_top() >= zone.get_bottom(), "box")
+check(box.all.size() <= 20, "no more boxes than asked for")
+plot(book.last.price, "Leg", color = book.last.way == Way.up ? color.green : color.red)

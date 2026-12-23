@@ -29,7 +29,15 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
-use wickline_server::{auth::Mode, clock, config::Config, providers::Backoff, serve};
+use wickit_alerts::push::{BoxFuture, Request, Response as PushAnswer, Transport};
+use wickit_core::date;
+use wickit_server::{
+    auth::Mode,
+    clock,
+    config::{Config, PushVia},
+    providers::Backoff,
+    serve,
+};
 
 /// What a fake sends to everyone connected.
 #[derive(Clone)]
@@ -56,8 +64,7 @@ pub struct FakeState {
     /// Added to the volume of every bar, to tell answers apart.
     pub extra: f64,
     pub fail_rest: bool,
-    /// Kraken: allow only one ohlc interval per symbol.
-    pub single_interval: bool,
+    /// Kraken: the one interval that each symbol has.
     pub ohlc: Vec<(String, i64)>,
 }
 
@@ -83,7 +90,6 @@ impl Fake {
             silence: (0, 0),
             extra: 0.0,
             fail_rest: false,
-            single_interval: false,
             ohlc: Vec::new(),
         }));
         let ctx = Ctx {
@@ -216,8 +222,8 @@ async fn coinbase_candles(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     let (start, end) = (
-        clock::iso_to_ms(&q.start).unwrap() / 1000,
-        clock::iso_to_ms(&q.end).unwrap() / 1000,
+        date::parse_ms(&q.start).unwrap() / 1000,
+        date::parse_ms(&q.end).unwrap() / 1000,
     );
     let step = q.granularity;
     if (end - start) / step >= 300 {
@@ -308,11 +314,9 @@ fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
             continue;
         }
         if channel == "ohlc" {
-            if state.single_interval && state.ohlc.iter().any(|(s, _)| *s == name) {
-                out.push(
-                    json!({"method": "subscribe", "success": false, "symbol": symbol,
-                    "error": "Already subscribed to one ohlc interval on this symbol"}),
-                );
+            if state.ohlc.iter().any(|(s, _)| *s == name) {
+                out.push(json!({"method": "subscribe", "success": false,
+                    "error": "Already subscribed to one ohlc interval on this symbol"}));
                 continue;
             }
             state.ohlc.push((name, interval));
@@ -326,7 +330,36 @@ fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
     out
 }
 
-/// A running Wickline.
+/// A running Wickit.
+/// Takes the place of Apple's and Google's notification services.
+#[derive(Default)]
+pub struct FakePush {
+    /// Addresses that something was sent to.
+    pub sent: Mutex<Vec<String>>,
+    /// 0 means that it works.
+    pub answer: Mutex<u16>,
+}
+
+impl Transport for FakePush {
+    fn post(&self, request: Request) -> BoxFuture<'_, Result<PushAnswer, String>> {
+        self.sent.lock().unwrap().push(request.url);
+        let status = match *self.answer.lock().unwrap() {
+            0 => 201,
+            other => other,
+        };
+        Box::pin(async move {
+            Ok(PushAnswer {
+                status,
+                ..PushAnswer::default()
+            })
+        })
+    }
+
+    fn sleep(&self, _: Duration) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+}
+
 pub struct Server {
     pub addr: SocketAddr,
     pub dir: tempfile::TempDir,
@@ -346,16 +379,35 @@ pub fn config(auth: Mode) -> Config {
         coinbase_ws: "ws://127.0.0.1:1".into(),
         kraken_rest: "http://127.0.0.1:1".into(),
         kraken_ws: "ws://127.0.0.1:1".into(),
+        alpaca: [
+            "http://127.0.0.1:1",
+            "http://127.0.0.1:1",
+            "ws://127.0.0.1:1",
+        ]
+        .map(str::to_owned),
+        oanda: ["http://127.0.0.1:1", "http://127.0.0.1:1"].map(str::to_owned),
+        tradingview: ["http://127.0.0.1:1", "http://127.0.0.1:1"].map(str::to_owned),
+        key_file: PathBuf::new(),
         linger: Duration::from_millis(300),
         backoff: Backoff::new(Duration::from_millis(100), Duration::from_millis(400)),
+        push: PushVia(Some(Arc::new(FakePush::default()))),
+        push_contact: "mailto:test@example.com".into(),
     }
 }
 
 impl Server {
-    pub async fn start(mut config: Config) -> Self {
+    pub async fn start(config: Config) -> Self {
+        Self::start_with(config, |_| ()).await
+    }
+
+    /// `prepare` may put files into the data folder.
+    pub async fn start_with(mut config: Config, prepare: impl FnOnce(&std::path::Path)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         config.data = dir.path().join("data");
+        std::fs::create_dir_all(&config.data).unwrap();
+        prepare(&config.data);
         config.web = dir.path().join("web");
+        config.key_file = config.data.join("vault.key");
         std::fs::create_dir_all(config.web.join("assets")).unwrap();
         std::fs::write(config.web.join("index.html"), "<!doctype html>page").unwrap();
         std::fs::write(config.web.join("sw.js"), "// worker").unwrap();
@@ -402,6 +454,21 @@ impl Server {
         (status, response.json().await.unwrap())
     }
 
+    /// A request from our own page.
+    pub async fn call(&self, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+        let request = reqwest::Client::new()
+            .request(method.parse().unwrap(), self.url(path))
+            .header("origin", format!("http://{}", self.addr));
+        let request = match body {
+            Some(body) => request.json(&body),
+            None => request,
+        };
+        let response = request.send().await.unwrap();
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap();
+        (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+    }
+
     pub async fn candles(&self, query: &str) -> (Vec<Value>, bool) {
         let (status, body) = self.get(&format!("/api/candles?{query}")).await;
         assert_eq!(status, 200, "{body}");
@@ -417,13 +484,19 @@ impl Server {
             .unwrap()
     }
 
-    pub async fn shut_down(mut self) {
+    pub async fn shut_down(self) {
+        self.shut_down_keeping(|_| ()).await;
+    }
+
+    /// `keep` can copy files from the data folder before it goes.
+    pub async fn shut_down_keeping(mut self, keep: impl FnOnce(&std::path::Path)) {
         self.stop.take().unwrap().send(()).unwrap();
         tokio::time::timeout(Duration::from_secs(3), self.task)
             .await
             .expect("shuts down quickly")
             .unwrap()
             .unwrap();
+        keep(&self.dir.path().join("data"));
     }
 }
 
@@ -470,6 +543,27 @@ impl Browser {
                 Ok(_) => {}
             }
         }
+    }
+
+    /// Waits for one message of each kind, in whatever order they come.
+    pub async fn each<const N: usize>(
+        &mut self,
+        what: &str,
+        wants: [&dyn Fn(&Value) -> bool; N],
+    ) -> [Value; N] {
+        let mut found = [const { Value::Null }; N];
+        while found.contains(&Value::Null) {
+            let open: Vec<usize> = (0..N).filter(|i| found[*i].is_null()).collect();
+            let message = self
+                .until(what, |m| open.iter().any(|i| wants[*i](m)))
+                .await;
+            for i in open {
+                if wants[i](&message) {
+                    found[i] = message.clone();
+                }
+            }
+        }
+        found
     }
 
     /// Skips messages until one matches.

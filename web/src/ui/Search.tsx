@@ -1,18 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../data/api'
-import { providerName, rememberSymbols } from '../data/market'
-import type { SymbolInfo } from '../lib/types'
-import { activeChart, toggleInList, updateChart, watchlist } from '../state/app'
-import { isPhone, overlay, screen } from '../state/ui'
+import { providerName, providers, rememberSymbols } from '../data/market'
+import { symbolParts } from '../lib/format'
+import type { Hours, SymbolInfo } from '../lib/types'
+import { activeChart, addRival, toggleInList, updateChart, watchlist } from '../state/app'
+import { isPhone, openSettings, overlay, screen, type SearchMode } from '../state/ui'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
+const MARKETS: { id: Hours | null; name: string; needs: string }[] = [
+  { id: null, name: 'All', needs: '' },
+  { id: 'always', name: 'Crypto', needs: '' },
+  { id: 'us_stocks', name: 'Stocks', needs: 'US stocks and ETFs come from Alpaca. It is free, but needs your own keys.' },
+  { id: 'forex', name: 'Forex, gold, oil', needs: 'Forex, gold and oil come from OANDA. It is free, but needs your own key.' },
+]
+
 type Result = { state: 'busy' | 'done'; items: SymbolInfo[] } | { state: 'failed'; message: string; items: SymbolInfo[] }
 
-export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string }) {
+export function Search({ mode, text }: { mode: SearchMode; text: string }) {
   const [query, setQuery] = useState(text)
   const [result, setResult] = useState<Result>({ state: 'busy', items: [] })
   const [at, setAt] = useState(0)
+  const [market, setMarket] = useState<Hours | null>(null)
   const [attempt, setAttempt] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const listed = watchlist.value.symbols
@@ -20,6 +29,12 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
   const close = () => {
     overlay.value = null
   }
+  const without = (hours: Hours | null) => {
+    const all = providers.value.filter((p) => hours === null || p.hours === hours)
+    return all.length > 0 && all.every((p) => p.keys === false)
+  }
+  const needs = MARKETS.find((m) => m.id === market && without(m.id))?.needs
+  const someMissing = market === null && MARKETS.some((m) => m.id && without(m.id))
 
   useLayoutEffect(() => {
     const el = input.current
@@ -32,7 +47,7 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
     const t = setTimeout(
       () => {
         api
-          .symbols(query.trim(), 50, stop.signal)
+          .symbols(query.trim(), 50, market, stop.signal)
           .then((found) => {
             rememberSymbols(found)
             setResult({ state: 'done', items: found })
@@ -50,7 +65,7 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
       clearTimeout(t)
       stop.abort()
     }
-  }, [query, attempt])
+  }, [query, market, attempt])
 
   useEffect(() => {
     document.getElementById(`hit-${at}`)?.scrollIntoView({ block: 'nearest' })
@@ -61,7 +76,9 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
       toggleInList(info.id)
       return
     }
-    updateChart(activeChart.peek().id, { symbol: info.id })
+    const chart = activeChart.peek().id
+    if (mode === 'compare') addRival(chart, info.id)
+    else updateChart(chart, { symbol: info.id })
     if (isPhone.peek()) screen.value = 'chart'
     close()
   }
@@ -78,7 +95,7 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
   }
 
   return (
-    <Modal class="sheet search" label={mode === 'list' ? 'Add symbols' : 'Change symbol'} close={close}>
+    <Modal class="sheet search" label={{ chart: 'Change symbol', list: 'Add symbols', compare: 'Compare with' }[mode]} close={close}>
       <div class="search-box">
         <Icon name="magnifying-glass-tilted-left" />
         <input
@@ -90,7 +107,7 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
           autocapitalize="characters"
           autocorrect="off"
           spellcheck={false}
-          placeholder={mode === 'list' ? `Add to ${watchlist.value.name}` : 'Symbol or name'}
+          placeholder={{ chart: 'Symbol or name', list: `Add to ${watchlist.value.name}`, compare: 'Compare with' }[mode]}
           aria-label="Symbol or name"
           role="combobox"
           aria-expanded="true"
@@ -104,15 +121,33 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
           {mode === 'list' ? 'Done' : 'Cancel'}
         </button>
       </div>
+      <div class="markets" role="radiogroup" aria-label="Market">
+        {MARKETS.map((m) => (
+          <button
+            type="button"
+            role="radio"
+            key={m.name}
+            aria-checked={m.id === market}
+            class={m.id === market ? 'chip on' : 'chip'}
+            onClick={() => {
+              setMarket(m.id)
+              input.current?.focus()
+            }}
+          >
+            {m.name}
+          </button>
+        ))}
+      </div>
       <div class="hits" id="hits" role="listbox" aria-label="Symbols">
         {items.map((s, i) => {
           const inList = listed.includes(s.id)
+          const parts = symbolParts(s.id, s)
           return (
             <div class={i === at ? 'hit on' : 'hit'} key={s.id} onPointerMove={() => i !== at && setAt(i)}>
               <button type="button" id={`hit-${i}`} role="option" aria-selected={i === at} tabIndex={-1} class="hit-main" onClick={() => choose(s)}>
                 <b>
-                  {s.base}
-                  <i>/{s.quote}</i>
+                  {parts.base}
+                  {parts.quote && <i>/{parts.quote}</i>}
                 </b>
                 <span class="hit-name">{s.name}</span>
                 <span class="badge" data-provider={s.provider}>
@@ -124,7 +159,7 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
                 class="square star"
                 aria-pressed={inList}
                 title={inList ? 'Remove from watchlist' : 'Add to watchlist'}
-                aria-label={`${inList ? 'Remove' : 'Add'} ${s.base}/${s.quote} on ${providerName(s.provider)}`}
+                aria-label={`${inList ? 'Remove' : 'Add'} ${parts.quote ? `${parts.base}/${parts.quote}` : parts.base} on ${providerName(s.provider)}`}
                 onClick={() => toggleInList(s.id)}
               >
                 <Icon name="star" size={18} />
@@ -133,9 +168,15 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
           )
         })}
         {items.length === 0 && result.state === 'done' && (
-          <p class="empty">
-            {query.trim() ? `Nothing matches “${query.trim()}”. Try a ticker such as BTC or ETH.` : 'Type a ticker such as BTC.'}
-          </p>
+          <div class="empty">
+            <p>{needs ?? (query.trim() ? `Nothing matches “${query.trim()}”.` : 'Type a ticker or a name.')}</p>
+            {!needs && query.trim() && someMissing && <p>Stocks and forex can be found once their free keys are added.</p>}
+            {(needs || (query.trim() && someMissing)) && (
+              <button type="button" class="button" onClick={() => openSettings('sources')}>
+                Add keys in Settings
+              </button>
+            )}
+          </div>
         )}
         {result.state === 'failed' && (
           <div class="empty" role="alert">

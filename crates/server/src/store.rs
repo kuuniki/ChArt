@@ -1,14 +1,20 @@
 //! SQLite storage. One connection, only ever touched from blocking threads.
 
 use std::{
+    collections::BTreeMap,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde_json::value::RawValue;
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe};
+
+use crate::accounts::{self, UserId};
+
+/// What `PRAGMA user_version` says about a database of this program.
+const VERSION: i64 = 1;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS series(
@@ -30,9 +36,28 @@ CREATE TABLE IF NOT EXISTS ranges(
     stop INTEGER NOT NULL,
     PRIMARY KEY(series_id, start)
 ) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, rev INTEGER NOT NULL, json TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS state(
+    user INTEGER NOT NULL, key TEXT NOT NULL, rev INTEGER NOT NULL, json TEXT NOT NULL,
+    PRIMARY KEY(user, key)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 ";
+
+/// Before there were accounts, everything belonged to one person: now the owner.
+const TO_ACCOUNTS: &str = "
+INSERT INTO state SELECT 1, key, rev, json FROM old_state;
+INSERT INTO alerts SELECT 1, id, json, state, made FROM old_alerts;
+INSERT INTO firings SELECT 1, id, at, json FROM old_firings;
+INSERT INTO devices(id, user, name, site, json, made, sent, problem)
+    SELECT id, 1, name, site, json, made, sent, problem FROM old_devices;
+INSERT INTO scripts SELECT 1, id, name, short, author, link, licence, origin, version, source,
+    libraries, made, gone FROM old_scripts;
+INSERT INTO users(id, name, handle, login, direct, made)
+    SELECT 1, value, lower(hex(randomblob(16))), nullif(value, 'local'), 1, unixepoch()
+    FROM meta WHERE key = 'owner';
+DELETE FROM meta WHERE key = 'owner';
+";
+const OLD_TABLES: [&str; 5] = ["state", "alerts", "firings", "devices", "scripts"];
 
 pub type Result<T> = rusqlite::Result<T>;
 
@@ -81,15 +106,19 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(db: Connection) -> Result<Self> {
+    fn init(mut db: Connection) -> Result<Self> {
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
         // Negative means KiB.
         db.pragma_update(None, "cache_size", -4096)?;
         db.pragma_update(None, "journal_size_limit", 8 * 1024 * 1024)?;
-        db.execute_batch(SCHEMA)?;
+        set_up(&mut db)?;
         Ok(Self { db: Mutex::new(db) })
+    }
+
+    pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
+        self.db.lock().unwrap()
     }
 
     /// Runs `f` on a blocking thread.
@@ -178,22 +207,51 @@ impl Store {
         Ok(Some(Segment { bars, start }))
     }
 
-    pub fn state(&self, key: &str) -> Result<Versioned> {
-        read_state(&self.db.lock().unwrap(), key)
+    /// Drops all bars of a symbol. They are loaded again when needed.
+    pub fn forget(&self, symbol: &str) -> Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        for table in ["bars", "ranges"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE series_id IN (SELECT id FROM series WHERE symbol = ?)"),
+                [symbol],
+            )?;
+        }
+        tx.execute("DELETE FROM series WHERE symbol = ?", [symbol])?;
+        tx.commit()
+    }
+
+    pub fn state(&self, of: UserId, key: &str) -> Result<Versioned> {
+        read_state(&self.db.lock().unwrap(), of, key)
+    }
+
+    /// Every document of someone that has something in it.
+    pub fn all_state(&self, of: UserId) -> Result<BTreeMap<String, Box<RawValue>>> {
+        let db = self.db();
+        let mut all = db.prepare("SELECT key, json FROM state WHERE user = ? AND json != '{}'")?;
+        let rows = all.query_map([of], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let mut found = BTreeMap::new();
+        for row in rows {
+            let (key, json): (String, String) = row?;
+            if let Ok(json) = RawValue::from_string(json) {
+                found.insert(key, json);
+            }
+        }
+        Ok(found)
     }
 
     /// Saves only when `rev` is the current revision.
-    pub fn put_state(&self, key: &str, rev: i64, json: &str) -> Result<Put> {
+    pub fn put_state(&self, of: UserId, key: &str, rev: i64, json: &str) -> Result<Put> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        let current = read_state(&tx, key)?;
+        let current = read_state(&tx, of, key)?;
         if current.rev != rev {
             return Ok(Put::Conflict(current));
         }
         tx.execute(
-            "INSERT INTO state(key, rev, json) VALUES(?1, ?2, ?3)
-             ON CONFLICT(key) DO UPDATE SET rev = ?2, json = ?3",
-            params![key, rev + 1, json],
+            "INSERT INTO state(user, key, rev, json) VALUES(?1, ?2, ?3, ?4)
+             ON CONFLICT(user, key) DO UPDATE SET rev = ?3, json = ?4",
+            params![of, key, rev + 1, json],
         )?;
         tx.commit()?;
         Ok(Put::Saved(rev + 1))
@@ -215,16 +273,6 @@ impl Store {
         Ok(())
     }
 
-    /// Stores `value` unless the key exists, and returns whichever value holds now.
-    pub fn claim_meta(&self, key: &str, value: &str) -> Result<String> {
-        let db = self.db.lock().unwrap();
-        db.execute(
-            "INSERT OR IGNORE INTO meta(key, value) VALUES(?, ?)",
-            [key, value],
-        )?;
-        db.query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0))
-    }
-
     /// Folds the write-ahead log back into the main file.
     pub fn checkpoint(&self) -> Result<()> {
         self.db
@@ -234,11 +282,56 @@ impl Store {
     }
 }
 
-fn read_state(db: &Connection, key: &str) -> Result<Versioned> {
+/// Makes the tables, or brings those of an older version up to date, all or nothing.
+fn set_up(db: &mut Connection) -> Result<()> {
+    let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version > VERSION {
+        tracing::warn!(version, "the database is from a newer Wickit");
+    }
+    let tx = db.transaction()?;
+    let old = version == 0
+        && tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'state')",
+            [],
+            |r| r.get(0),
+        )?;
+    if old {
+        // The first versions had no alerts or scripts yet.
+        tx.execute_batch(crate::alerts::db::BEFORE_ACCOUNTS)?;
+        tx.execute_batch(crate::scripts::db::BEFORE_ACCOUNTS)?;
+        tx.execute_batch("DROP INDEX IF EXISTS firings_at")?;
+        for table in OLD_TABLES {
+            tx.execute_batch(&format!("ALTER TABLE {table} RENAME TO old_{table}"))?;
+        }
+    }
+    for schema in [
+        SCHEMA,
+        accounts::db::SCHEMA,
+        crate::alerts::db::SCHEMA,
+        crate::scripts::db::SCHEMA,
+    ] {
+        tx.execute_batch(schema)?;
+    }
+    if old {
+        tx.execute_batch(TO_ACCOUNTS)?;
+        for table in OLD_TABLES {
+            tx.execute_batch(&format!("DROP TABLE old_{table}"))?;
+        }
+        tracing::info!("the database has accounts now");
+    }
+    if version < VERSION {
+        tx.pragma_update(None, "user_version", VERSION)?;
+    }
+    tx.commit()
+}
+
+fn read_state(db: &Connection, of: UserId, key: &str) -> Result<Versioned> {
     let row: Option<(i64, String)> = db
-        .query_row("SELECT rev, json FROM state WHERE key = ?", [key], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
+        .query_row(
+            "SELECT rev, json FROM state WHERE user = ? AND key = ?",
+            params![of, key],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .optional()?;
     Ok(match row {
         Some((rev, json)) => Versioned {
@@ -393,13 +486,15 @@ mod tests {
     #[test]
     fn state_needs_the_current_revision() {
         let store = Store::in_memory().unwrap();
-        let empty = store.state("prefs").unwrap();
+        let empty = store.state(UserId::OWNER, "prefs").unwrap();
         assert!(empty.rev == 0 && empty.value.is_none());
         assert!(matches!(
-            store.put_state("prefs", 0, r#"{"a":1}"#).unwrap(),
+            store
+                .put_state(UserId::OWNER, "prefs", 0, r#"{"a":1}"#)
+                .unwrap(),
             Put::Saved(1)
         ));
-        match store.put_state("prefs", 0, "2").unwrap() {
+        match store.put_state(UserId::OWNER, "prefs", 0, "2").unwrap() {
             Put::Conflict(v) => {
                 assert_eq!(v.rev, 1);
                 assert_eq!(v.value.unwrap().get(), r#"{"a":1}"#);
@@ -407,16 +502,62 @@ mod tests {
             Put::Saved(_) => panic!("stale write accepted"),
         }
         assert!(matches!(
-            store.put_state("prefs", 1, "2").unwrap(),
+            store.put_state(UserId::OWNER, "prefs", 1, "2").unwrap(),
             Put::Saved(2)
         ));
     }
 
     #[test]
-    fn first_claim_wins() {
+    fn everyone_has_their_own_documents() {
         let store = Store::in_memory().unwrap();
-        assert_eq!(store.claim_meta("owner", "a").unwrap(), "a");
-        assert_eq!(store.claim_meta("owner", "b").unwrap(), "a");
+        let put = |of| matches!(store.put_state(of, "prefs", 0, "1"), Ok(Put::Saved(1)));
+        assert!(put(UserId::OWNER) && put(UserId(2)));
+        assert!(store.state(UserId(3), "prefs").unwrap().value.is_none());
+    }
+
+    #[test]
+    fn a_database_from_before_accounts_goes_to_its_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("w.db");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(
+            "CREATE TABLE state(key TEXT PRIMARY KEY, rev INTEGER NOT NULL, json TEXT NOT NULL) WITHOUT ROWID;
+             CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+             INSERT INTO meta VALUES('owner', 'me@example.com'), ('scripts_fetching', '0');
+             INSERT INTO state VALUES('prefs', 7, '{\"a\":1}');",
+        )
+        .unwrap();
+        old.execute_batch(crate::alerts::db::BEFORE_ACCOUNTS)
+            .unwrap();
+        old.execute_batch(crate::scripts::db::BEFORE_ACCOUNTS)
+            .unwrap();
+        old.execute_batch(
+            "INSERT INTO alerts VALUES('a', '{}', '{}', 5);
+             INSERT INTO firings VALUES('f', 6, '{}');
+             INSERT INTO devices VALUES('d', 'Phone', 'https://x', '{}', 5, NULL, NULL);
+             INSERT INTO deliveries VALUES('f', 'd', 6);
+             INSERT INTO scripts VALUES('script:1', 'S', 'S', '', '', '', '', '', 'code', '{}', 5, NULL);",
+        )
+        .unwrap();
+        drop(old);
+        for _ in 0..2 {
+            let store = Store::open(&path).unwrap();
+            let owner = store.user(UserId::OWNER).unwrap().unwrap();
+            assert_eq!(owner.login.as_deref(), Some("me@example.com"));
+            assert!(owner.direct && owner.handle.len() == 32);
+            assert_eq!(store.state(UserId::OWNER, "prefs").unwrap().rev, 7);
+            assert_eq!(store.alerts(UserId::OWNER).unwrap().len(), 1);
+            assert_eq!(store.firings(UserId::OWNER).unwrap().len(), 1);
+            assert_eq!(store.devices(UserId::OWNER).unwrap()[0].name, "Phone");
+            assert_eq!(store.due(10).unwrap().len(), 1);
+            assert_eq!(store.scripts(UserId::OWNER).unwrap().len(), 1);
+            assert!(store.alerts(UserId(2)).unwrap().is_empty());
+            assert_eq!(
+                store.meta("scripts_fetching").unwrap().as_deref(),
+                Some("0")
+            );
+            assert_eq!(store.meta("owner").unwrap(), None);
+        }
     }
 
     #[test]

@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
-use wickline_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe, date};
 
 use super::{
     Backoff, LiveEvent, Provider, ProviderError, ProviderInfo, Result, State, Sub, SymbolInfo,
@@ -157,6 +157,8 @@ impl Kraken {
     pub fn new(rest: String, ws: String, backoff: Backoff) -> Self {
         Self {
             info: ProviderInfo {
+                hours: super::Hours::Always,
+                volume: super::Volume::Exchange,
                 id: "kraken",
                 name: "Kraken",
                 notes: "Live bars. Kraken only hands out the newest 720 bars of each timeframe \
@@ -226,7 +228,7 @@ impl Provider for Kraken {
     }
 }
 
-/// One upstream channel. `Trade` stands in where Kraken refuses a second `ohlc` interval.
+/// One upstream channel. `Trade` serves every timeframe of a symbol after the first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Channel {
     Ticker,
@@ -248,9 +250,12 @@ impl Channel {
 
 type Feeds = BTreeSet<(Channel, String)>;
 
+/// Kraken gives one `ohlc` interval per symbol and refuses a second one without naming the symbol.
+/// So it is decided here who gets it, and the other timeframes are built from trades.
 #[derive(Default)]
 struct Plan {
-    /// Streams whose `ohlc` channel was refused because the symbol already has another interval.
+    /// The interval of each symbol's `ohlc` channel.
+    by_bars: BTreeMap<String, Timeframe>,
     by_trades: BTreeSet<Sub>,
     unknown: BTreeSet<String>,
     /// Confirmed by the exchange.
@@ -258,6 +263,35 @@ struct Plan {
 }
 
 impl Plan {
+    /// Finds a channel for every new stream. A stream keeps its channel for as long as it is wanted.
+    /// Gives the ones that need no request because their trades are already coming in.
+    fn assign(&mut self, wanted: &BTreeSet<Sub>) -> Vec<LiveEvent> {
+        self.by_bars.retain(|native, tf| {
+            wanted.contains(&Sub {
+                native: native.clone(),
+                tf: Some(*tf),
+            })
+        });
+        self.by_trades.retain(|s| wanted.contains(s));
+        let mut started = Vec::new();
+        for sub in wanted {
+            let Some(tf) = sub.tf else { continue };
+            if self.by_trades.contains(sub)
+                || *self.by_bars.entry(sub.native.clone()).or_insert(tf) == tf
+            {
+                continue;
+            }
+            self.by_trades.insert(sub.clone());
+            if self.active.contains(&(Channel::Trade, sub.native.clone())) {
+                started.push(LiveEvent::Subscribed {
+                    native: sub.native.clone(),
+                    tf: sub.tf,
+                });
+            }
+        }
+        started
+    }
+
     fn feeds(&self, wanted: &BTreeSet<Sub>) -> Feeds {
         wanted
             .iter()
@@ -355,7 +389,7 @@ fn translate(channel: &str, snapshot: bool, data: Value) -> serde_json::Result<V
             }
             rows.into_iter()
                 .filter_map(|r| {
-                    let t = clock::iso_to_ms(&r.interval_begin)? / 1000;
+                    let t = date::parse_ms(&r.interval_begin)? / 1000;
                     let bar = Bar::new(t, r.open, r.high, r.low, r.close, r.volume);
                     // Silent intervals are left out, as in `bars`.
                     (bar.is_sane() && bar.v > 0.0).then_some(LiveEvent::Bar {
@@ -381,7 +415,7 @@ fn translate(channel: &str, snapshot: bool, data: Value) -> serde_json::Result<V
             .filter(|f| f.price > 0.0 && f.qty > 0.0)
             .filter_map(|f| {
                 Some(LiveEvent::Trade {
-                    time: clock::iso_to_ms(&f.timestamp)?,
+                    time: date::parse_ms(&f.timestamp)?,
                     native: f.symbol,
                     price: f.price,
                     size: f.qty,
@@ -416,8 +450,7 @@ async fn session(
                 socket.close().await;
                 return End::Idle;
             }
-            // A stream that comes back later gets a fresh try at `ohlc`.
-            plan.by_trades.retain(|s| now.contains(s));
+            let started = plan.assign(&now);
             let next = plan.feeds(&now);
             let removed = requests("unsubscribe", &asked.difference(&next).cloned().collect());
             let added = requests("subscribe", &next.difference(&asked).cloned().collect());
@@ -428,6 +461,11 @@ async fn session(
             }
             plan.active.retain(|feed| next.contains(feed));
             asked = next;
+            for event in started {
+                if out.send(event).await.is_err() {
+                    return End::Stop;
+                }
+            }
         }
         let text = tokio::select! {
             changed = wanted.changed() => {
@@ -449,7 +487,7 @@ async fn session(
             continue;
         };
         let events = if message.method.as_deref() == Some("subscribe") {
-            on_answer(message, &mut plan, &wanted.borrow(), &mut update)
+            on_answer(message, &mut plan, &mut update)
         } else if let (Some(channel), Some(data)) = (message.channel, message.data) {
             let snapshot = message.kind.as_deref() == Some("snapshot");
             translate(&channel, snapshot, data).unwrap_or_else(|e| {
@@ -467,12 +505,7 @@ async fn session(
     }
 }
 
-fn on_answer(
-    message: Incoming,
-    plan: &mut Plan,
-    wanted: &BTreeSet<Sub>,
-    update: &mut bool,
-) -> Vec<LiveEvent> {
+fn on_answer(message: Incoming, plan: &mut Plan, update: &mut bool) -> Vec<LiveEvent> {
     if message.success == Some(true) {
         let Some(Ack {
             channel: Some(channel),
@@ -505,32 +538,9 @@ fn on_answer(
     }
     let error = message.error.unwrap_or_default();
     tracing::warn!(provider = "kraken", error, "request refused");
-    let Some(native) = message.symbol else {
-        return Vec::new();
-    };
-    if error.contains("one ohlc interval") {
-        // The answer does not name the interval, but only one per symbol gets confirmed.
-        let refused: Vec<Sub> = wanted
-            .iter()
-            .filter(|s| s.native == native && !plan.by_trades.contains(s))
-            .filter(|s| {
-                s.tf.is_some_and(|tf| !plan.active.contains(&(Channel::Ohlc(tf), native.clone())))
-            })
-            .cloned()
-            .collect();
-        *update = !refused.is_empty();
-        let running = plan.active.contains(&(Channel::Trade, native.clone()));
-        plan.by_trades.extend(refused.iter().cloned());
-        if running {
-            return refused
-                .into_iter()
-                .map(|s| LiveEvent::Subscribed {
-                    native: s.native,
-                    tf: s.tf,
-                })
-                .collect();
-        }
-    } else if error.contains("not supported") {
+    if error.contains("not supported")
+        && let Some(native) = message.symbol
+    {
         plan.unknown.insert(native);
         *update = true;
     }
@@ -676,7 +686,7 @@ mod tests {
         let rows: Vec<Value> = (0..10)
             .map(|i| {
                 json!({"symbol":"BTC/USD","open":1.0,"high":1.0,"low":1.0,"close":1.0,"volume":1.0,
-                    "interval_begin":clock::to_iso(i * 60),"interval":1})
+                    "interval_begin":date::iso(i * 60),"interval":1})
             })
             .collect();
         let got = translate("ohlc", true, Value::Array(rows)).unwrap();
@@ -691,35 +701,46 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_second_interval_falls_back_to_trades() {
+    fn one_timeframe_gets_the_bars_and_the_others_trades() {
+        let channels = |plan: &Plan, wanted: &BTreeSet<Sub>| -> Vec<Channel> {
+            plan.feeds(wanted).into_iter().map(|f| f.0).collect()
+        };
+        let started = |tf| LiveEvent::Subscribed {
+            native: "BTC/USD".into(),
+            tf: Some(tf),
+        };
         let mut plan = Plan::default();
-        let wanted: BTreeSet<Sub> = [
-            sub("BTC/USD", None),
-            sub("BTC/USD", Some(M15)),
-            sub("BTC/USD", Some(H1)),
-            sub("BTC/USD", Some(D1)),
-        ]
-        .into();
-        let mut update = false;
-        let ok = incoming(
-            r#"{"method":"subscribe","success":true,"result":{"channel":"ohlc","interval":60,"snapshot":true,"symbol":"BTC/USD"}}"#,
-        );
+        let mut wanted: BTreeSet<Sub> = [sub("BTC/USD", None), sub("BTC/USD", Some(H1))].into();
+        assert!(plan.assign(&wanted).is_empty());
+        wanted.extend([sub("BTC/USD", Some(M15)), sub("BTC/USD", Some(D1))]);
+        assert!(plan.assign(&wanted).is_empty());
         assert_eq!(
-            on_answer(ok, &mut plan, &wanted, &mut update),
-            [LiveEvent::Subscribed {
-                native: "BTC/USD".into(),
-                tf: Some(H1)
-            }]
+            channels(&plan, &wanted),
+            [Channel::Ticker, Channel::Ohlc(H1), Channel::Trade],
+            "the first one keeps its channel"
         );
-        let no = r#"{"method":"subscribe","success":false,"symbol":"BTC/USD","error":"Already subscribed to one ohlc interval on this symbol"}"#;
-        assert!(on_answer(incoming(no), &mut plan, &wanted, &mut update).is_empty());
-        assert!(update);
-        let feeds: Vec<Channel> = plan.feeds(&wanted).into_iter().map(|f| f.0).collect();
-        assert_eq!(feeds, [Channel::Ticker, Channel::Ohlc(H1), Channel::Trade]);
-        let ok = incoming(
-            r#"{"method":"subscribe","success":true,"result":{"channel":"trade","snapshot":false,"symbol":"BTC/USD"}}"#,
+        let ok = |result: Value| {
+            incoming(&json!({"method":"subscribe","success":true,"result":result}).to_string())
+        };
+        let bars = ok(json!({"channel":"ohlc","interval":60,"snapshot":true,"symbol":"BTC/USD"}));
+        assert_eq!(on_answer(bars, &mut plan, &mut false), [started(H1)]);
+        let trades = ok(json!({"channel":"trade","snapshot":false,"symbol":"BTC/USD"}));
+        assert_eq!(
+            on_answer(trades, &mut plan, &mut false),
+            [started(M15), started(D1)]
         );
-        assert_eq!(on_answer(ok, &mut plan, &wanted, &mut update).len(), 2);
+
+        // The trades are there already, so nothing would announce this one.
+        wanted.insert(sub("BTC/USD", Some(M1)));
+        assert_eq!(plan.assign(&wanted), [started(M1)]);
+        wanted.remove(&sub("BTC/USD", Some(H1)));
+        wanted.insert(sub("BTC/USD", Some(H4)));
+        assert!(plan.assign(&wanted).is_empty());
+        assert_eq!(
+            channels(&plan, &wanted),
+            [Channel::Ticker, Channel::Ohlc(H4), Channel::Trade],
+            "a free channel goes to the next new one"
+        );
     }
 
     #[test]
@@ -727,7 +748,7 @@ mod tests {
         let mut plan = Plan::default();
         let wanted: BTreeSet<Sub> = [sub("BTC/USD", None), sub("NO/PE", None)].into();
         let no = r#"{"error":"Currency pair not supported NO/PE","method":"subscribe","success":false,"symbol":"NO/PE"}"#;
-        on_answer(incoming(no), &mut plan, &wanted, &mut false);
+        on_answer(incoming(no), &mut plan, &mut false);
         assert_eq!(plan.feeds(&wanted).len(), 1);
     }
 

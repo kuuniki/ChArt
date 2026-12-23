@@ -7,10 +7,14 @@ use std::{
 
 use serde::Serialize;
 use tokio::sync::Notify;
-use wickline_core::{Bar, Timeframe};
+use wickit_alerts::Firing;
+use wickit_core::{Bar, Timeframe};
 
 use super::live::Update;
-use crate::providers::State;
+use crate::{
+    accounts::{UserId, Who},
+    providers::State,
+};
 
 const MAX_CLOSED: usize = 8;
 const MAX_ERRORS: usize = 16;
@@ -23,6 +27,8 @@ enum Message<'a> {
         tf: Timeframe,
         bar: Bar,
         closed: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        partial: bool,
     },
     Quote {
         symbol: &'a str,
@@ -32,6 +38,14 @@ enum Message<'a> {
     Status {
         provider: &'a str,
         state: State,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<&'a str>,
+    },
+    /// Something about one symbol. Without a message, an earlier one no longer applies.
+    Notice {
+        symbol: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<&'a str>,
     },
     Resync {
         symbol: &'a str,
@@ -41,42 +55,77 @@ enum Message<'a> {
         key: &'a str,
         rev: i64,
     },
+    /// The list of alerts changed.
+    Alerts,
+    /// The list of scripts changed.
+    Scripts,
+    Fired {
+        firing: &'a Firing,
+    },
     Error {
         message: &'a str,
     },
     Pong,
 }
 
+/// Bars of one series, each with whether its volume is partial.
 #[derive(Default)]
-struct SeriesOut {
-    resync: bool,
-    closed: Vec<Bar>,
-    forming: Option<Bar>,
+pub struct SeriesOut {
+    pub resync: bool,
+    pub closed: Vec<(Bar, bool)>,
+    pub forming: Option<(Bar, bool)>,
 }
 
 #[derive(Default)]
 struct Pending {
     series: HashMap<(Arc<str>, Timeframe), SeriesOut>,
     quotes: HashMap<Arc<str>, (f64, f64)>,
-    status: HashMap<&'static str, State>,
+    status: HashMap<&'static str, (State, Option<String>)>,
+    notices: HashMap<Arc<str>, Option<String>>,
     saved: HashMap<String, i64>,
+    alerts: bool,
+    scripts: bool,
+    fired: VecDeque<Firing>,
     errors: VecDeque<String>,
     pong: bool,
 }
 
 pub struct Outbox {
     pub id: u64,
+    /// Whose page it is. `None` for a client inside the server.
+    who: Option<Who>,
     pending: Mutex<Pending>,
     notify: Notify,
+    /// Its session has ended.
+    out: Notify,
 }
 
 impl Outbox {
-    pub fn new(id: u64) -> Self {
+    pub fn new(id: u64, who: Option<Who>) -> Self {
         Self {
             id,
+            who,
             pending: Mutex::default(),
             notify: Notify::new(),
+            out: Notify::new(),
         }
+    }
+
+    pub fn is(&self, user: UserId) -> bool {
+        self.who.as_ref().is_some_and(|w| w.user == user)
+    }
+
+    pub fn session(&self) -> Option<&str> {
+        self.who.as_ref()?.session.as_deref()
+    }
+
+    /// Closes the page's connection for good.
+    pub fn show_out(&self) {
+        self.out.notify_one();
+    }
+
+    pub async fn shown_out(&self) {
+        self.out.notified().await;
     }
 
     fn with(&self, f: impl FnOnce(&mut Pending)) {
@@ -84,18 +133,19 @@ impl Outbox {
         self.notify.notify_one();
     }
 
-    pub fn bar(&self, symbol: &Arc<str>, update: &Update) {
+    /// `partial`: the volume is not all of the market's.
+    pub fn bar(&self, symbol: &Arc<str>, update: &Update, partial: bool) {
         self.with(|p| {
             let out = p.series.entry((symbol.clone(), update.tf)).or_default();
             if !update.closed {
-                out.forming = Some(update.bar);
+                out.forming = Some((update.bar, partial));
                 return;
             }
-            if out.forming.is_some_and(|f| f.t <= update.bar.t) {
+            if out.forming.is_some_and(|(f, _)| f.t <= update.bar.t) {
                 out.forming = None;
             }
-            out.closed.retain(|b| b.t != update.bar.t);
-            out.closed.push(update.bar);
+            out.closed.retain(|(b, _)| b.t != update.bar.t);
+            out.closed.push((update.bar, partial));
             if out.closed.len() > MAX_CLOSED {
                 out.closed.clear();
                 out.resync = true;
@@ -121,15 +171,38 @@ impl Outbox {
         });
     }
 
-    pub fn status(&self, provider: &'static str, state: State) {
+    pub fn status(&self, provider: &'static str, state: State, message: Option<String>) {
         self.with(|p| {
-            p.status.insert(provider, state);
+            p.status.insert(provider, (state, message));
+        });
+    }
+
+    pub fn notice(&self, symbol: &Arc<str>, message: Option<String>) {
+        self.with(|p| {
+            p.notices.insert(symbol.clone(), message);
         });
     }
 
     pub fn saved(&self, key: &str, rev: i64) {
         self.with(|p| {
             p.saved.insert(key.to_owned(), rev);
+        });
+    }
+
+    pub fn alerts(&self) {
+        self.with(|p| p.alerts = true);
+    }
+
+    pub fn scripts(&self) {
+        self.with(|p| p.scripts = true);
+    }
+
+    pub fn fired(&self, firing: &Firing) {
+        self.with(|p| {
+            if p.fired.len() == MAX_ERRORS {
+                p.fired.pop_front();
+            }
+            p.fired.push_back(firing.clone());
         });
     }
 
@@ -144,6 +217,19 @@ impl Outbox {
 
     pub fn pong(&self) {
         self.with(|p| p.pong = true);
+    }
+
+    /// Waits for bars and returns them as they are, for a client inside the server. Everything else
+    /// is dropped.
+    pub async fn series(&self) -> Vec<(Arc<str>, Timeframe, SeriesOut)> {
+        loop {
+            let pending = std::mem::take(&mut *self.pending.lock().unwrap());
+            if !pending.series.is_empty() {
+                let bars = pending.series.into_iter();
+                return bars.map(|((symbol, tf), out)| (symbol, tf, out)).collect();
+            }
+            self.notify.notified().await;
+        }
     }
 
     /// Waits for something to send and returns it as JSON messages.
@@ -165,11 +251,27 @@ fn render(p: &Pending) -> Vec<String> {
     if p.pong {
         push(Message::Pong);
     }
-    for (provider, state) in &p.status {
+    for (provider, (state, message)) in &p.status {
         push(Message::Status {
             provider,
             state: *state,
+            message: message.as_deref(),
         });
+    }
+    for (symbol, message) in &p.notices {
+        push(Message::Notice {
+            symbol,
+            message: message.as_deref(),
+        });
+    }
+    if p.scripts {
+        push(Message::Scripts);
+    }
+    if p.alerts {
+        push(Message::Alerts);
+    }
+    for firing in &p.fired {
+        push(Message::Fired { firing });
     }
     for message in &p.errors {
         push(Message::Error { message });
@@ -179,20 +281,14 @@ fn render(p: &Pending) -> Vec<String> {
         if series.resync {
             push(Message::Resync { symbol, tf });
         }
-        for bar in &series.closed {
-            push(Message::Bar {
-                symbol,
-                tf,
-                bar: *bar,
-                closed: true,
-            });
-        }
-        if let Some(bar) = series.forming {
+        let closed = series.closed.iter().map(|bar| (*bar, true));
+        for ((bar, partial), closed) in closed.chain(series.forming.map(|bar| (bar, false))) {
             push(Message::Bar {
                 symbol,
                 tf,
                 bar,
-                closed: false,
+                closed,
+                partial,
             });
         }
     }
@@ -223,10 +319,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_slow_reader_gets_only_the_latest() {
-        let outbox = Outbox::new(1);
+        let outbox = Outbox::new(1, None);
         let symbol: Arc<str> = "demo:BTC-USD".into();
         for t in 0..1000 {
-            outbox.bar(&symbol, &update(t, false));
+            outbox.bar(&symbol, &update(t, false), false);
             outbox.quote(&symbol, t as f64, 1.0);
         }
         let messages = outbox.next().await;
@@ -241,10 +337,10 @@ mod tests {
 
     #[tokio::test]
     async fn too_many_closes_become_a_resync() {
-        let outbox = Outbox::new(1);
+        let outbox = Outbox::new(1, None);
         let symbol: Arc<str> = "demo:BTC-USD".into();
         for t in 0..20 {
-            outbox.bar(&symbol, &update(t * 60, true));
+            outbox.bar(&symbol, &update(t * 60, true), false);
         }
         let messages = outbox.next().await;
         assert!(messages[0].contains("resync"));
@@ -253,10 +349,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_close_drops_the_stale_forming_bar() {
-        let outbox = Outbox::new(1);
+        let outbox = Outbox::new(1, None);
         let symbol: Arc<str> = "demo:BTC-USD".into();
-        outbox.bar(&symbol, &update(60, false));
-        outbox.bar(&symbol, &update(60, true));
+        outbox.bar(&symbol, &update(60, false), false);
+        outbox.bar(&symbol, &update(60, true), false);
         let messages = outbox.next().await;
         assert_eq!(messages.len(), 1);
         assert!(messages[0].contains("\"closed\":true"));

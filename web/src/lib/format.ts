@@ -40,6 +40,14 @@ export function formatPercent(ratio: number): string {
   return `${ratio < 0 ? MINUS : '+'}${text}%`
 }
 
+/** An amount with its sign, in whole units once those say enough. */
+export function formatMoney(v: number, signed = true): string {
+  if (!Number.isFinite(v)) return '–'
+  const text = fixed(Math.abs(v) >= 1e5 ? 0 : 2).format(Math.abs(v))
+  if (!/[1-9]/.test(text)) return text
+  return (v < 0 ? MINUS : signed ? '+' : '') + text
+}
+
 export function formatVolume(v: number): string {
   if (!Number.isFinite(v)) return '–'
   const units: [number, string][] = [
@@ -82,6 +90,37 @@ export function formatStamp(t: number, zone: Zone, daily: boolean): string {
   return daily ? day : `${day}  ${hm(d)}`
 }
 
+/** As short as it can be: the time today, the date without the year this year. */
+export function formatWhen(t: number, zone: Zone, now = Date.now() / 1000): string {
+  const [d, today] = [wallClock(t, zone), wallClock(now, zone)]
+  const year = d.getUTCFullYear() === today.getUTCFullYear()
+  const date = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+  if (year && date === `${today.getUTCDate()} ${MONTHS[today.getUTCMonth()]}`) return hm(d)
+  return year ? `${date} ${hm(d)}` : `${date} ${d.getUTCFullYear()}`
+}
+
+export function formatDay(t: number, zone: Zone): string {
+  const d = wallClock(t, zone)
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+}
+
+/** The two largest units: 3d 4h, 5h 30m. */
+export function formatSpan(seconds: number): string {
+  const m = Math.max(0, Math.round(seconds / 60))
+  const parts: [number, string][] = [
+    [Math.floor(m / 1440), 'd'],
+    [Math.floor(m / 60) % 24, 'h'],
+    [m % 60, 'm'],
+  ]
+  const from = parts.findIndex(([n]) => n > 0)
+  if (from < 0) return '0m'
+  return parts
+    .slice(from, from + 2)
+    .filter(([n]) => n > 0)
+    .map(([n, unit]) => n + unit)
+    .join(' ')
+}
+
 /** `kind` follows Lightweight Charts' TickMarkType: 0 year, 1 month, 2 day, 3 and 4 time. */
 export function formatAxisMark(t: number, kind: number, zone: Zone, daily: boolean): string {
   const d = wallClock(t, daily ? 'utc' : zone)
@@ -91,8 +130,12 @@ export function formatAxisMark(t: number, kind: number, zone: Zone, daily: boole
   return hm(d)
 }
 
-export function symbolParts(id: string, info?: { base: string; quote: string }): { base: string; quote: string } {
-  if (info) return { base: info.base, quote: info.quote }
+/** Stocks go by their ticker alone, everything else is a pair. */
+export function symbolParts(
+  id: string,
+  info?: { base: string; quote: string; kind?: string },
+): { base: string; quote: string } {
+  if (info) return { base: info.base, quote: info.kind === 'stock' || info.kind === 'etf' ? '' : info.quote }
   const native = id.slice(id.indexOf(':') + 1)
   const [base, quote] = native.split(/[-/_]/)
   return { base: base || native, quote: quote ?? '' }

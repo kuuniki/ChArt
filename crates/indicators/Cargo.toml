@@ -1,0 +1,13 @@
+[package]
+name = "wickit-indicators"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wickit-core = { workspace = true }
+serde = { workspace = true }
+serde_json = "1"
+# Pure Rust logarithms: the system libm and the WASM one can differ in the last bit.
+libm = "0.2"

@@ -8,7 +8,7 @@ use std::{
 };
 
 use tokio::time::Instant;
-use wickline_core::{Bar, Timeframe, aggregate};
+use wickit_core::{Bar, Calendar, Timeframe, date};
 
 use crate::{
     clock,
@@ -16,8 +16,6 @@ use crate::{
     store::{Chunk, Store},
 };
 
-/// Exchanges may still revise a bar for a moment after it closed.
-const SETTLE_SECS: i64 = 60;
 /// Several charts opening at once share one request for the newest bars.
 const SHARE: Duration = Duration::from_secs(2);
 const MIN_NEWEST: usize = 10;
@@ -71,12 +69,16 @@ struct Cell {
 pub struct Page {
     pub bars: Vec<Bar>,
     pub more: bool,
+    /// Volume is incomplete from this bar on.
+    pub partial_from: Option<i64>,
 }
 
 pub struct Feed {
     provider: Arc<dyn Provider>,
     store: Arc<Store>,
     cells: Mutex<HashMap<(String, Timeframe), Arc<Cell>>>,
+    /// The New York date on which each stock was last checked for share splits.
+    checked: tokio::sync::Mutex<HashMap<String, i64>>,
 }
 
 impl Feed {
@@ -85,6 +87,7 @@ impl Feed {
             provider,
             store,
             cells: Mutex::default(),
+            checked: tokio::sync::Mutex::default(),
         }
     }
 
@@ -129,11 +132,11 @@ impl Feed {
             return Ok(n.bars.clone());
         }
         let asked_at = Instant::now();
-        let asked_time = clock::now();
+        let settled = self.provider.settled_before(native, tf);
         let bars = Arc::new(self.provider.history(native, tf, None, limit).await?);
         if let (Some(first), Some(last)) = (bars.first(), bars.last()) {
             // REST can trail the clock, so only what it has shown counts as covered.
-            let stop = tf.bucket(asked_time - SETTLE_SECS).min(last.t + tf.secs());
+            let stop = settled.min(last.t + tf.secs());
             let origin = (info.deep && bars.len() < limit).then_some(first.t);
             let chunk = Chunk {
                 symbol: self.symbol(native),
@@ -166,11 +169,17 @@ impl Feed {
         let info = self.provider.info();
         let base = tf.base(info.native).ok_or(HistoryError::Timeframe)?;
         let symbol = self.symbol(native);
+        let calendar = self.provider.calendar(native);
+        if matches!(calendar, Calendar::UsStocks { .. }) {
+            self.check_splits(native).await;
+        }
         let factor = (tf.secs() / base.secs()) as usize;
         // One extra bucket, because the oldest one may turn out partial.
         let need = (limit + 1) * factor;
-        let now_bucket = base.bucket(clock::now());
-        let older_end = before.map(|b| tf.ceil(b)).filter(|end| *end <= now_bucket);
+        let now_bucket = calendar.bucket(base, clock::now());
+        let older_end = before
+            .map(|b| calendar.ceil(tf, b))
+            .filter(|end| *end <= now_bucket);
 
         let (s, tf_) = (symbol.clone(), base);
         let (stop, origin) = self
@@ -270,7 +279,7 @@ impl Feed {
         }
 
         let bars: Vec<Bar> = chunks.into_iter().rev().flatten().collect();
-        let mut out = aggregate(&bars, tf);
+        let mut out = calendar.aggregate(base, tf, &bars);
         // The oldest bucket is whole when coverage reaches its start or the market began in it.
         let whole = |first: &Bar| cursor <= first.t || (exhausted && info.deep);
         if out.first().is_some_and(|first| !whole(first)) {
@@ -281,10 +290,52 @@ impl Feed {
         }
         let cut = out.len().saturating_sub(limit);
         out.drain(..cut);
+        let partial = |bar: &&Bar| self.provider.coverage(native, tf, bar.t).is_partial();
+        let partial_from = out.iter().rev().take_while(partial).last().map(|b| b.t);
         Ok(Page {
             bars: out,
             more: cut > 0 || !exhausted,
+            partial_from,
         })
+    }
+
+    /// Stored prices from before a share split are in old shares, so they are loaded again.
+    async fn check_splits(&self, native: &str) {
+        let symbol = self.symbol(native);
+        let today = date::ny(clock::now()).0;
+        // Held on purpose: charts of the same stock wait instead of reading the old prices.
+        let mut checked = self.checked.lock().await;
+        if checked.get(native) == Some(&today) {
+            return;
+        }
+        let key = format!("splits:{symbol}");
+        let result = async {
+            let k = key.clone();
+            let since = self.store.call(move |s| s.meta(&k)).await?;
+            let split = match since.and_then(|s| s.parse().ok()) {
+                Some(since) => self.provider.split_since(native, since).await?,
+                None => None,
+            };
+            self.store
+                .call(move |s| {
+                    if split.is_some() {
+                        s.forget(&symbol)?;
+                    }
+                    s.set_meta(&key, &(today * date::DAY).to_string())
+                })
+                .await?;
+            Ok::<_, HistoryError>(split.is_some())
+        };
+        match result.await {
+            Ok(split) => {
+                checked.insert(native.to_owned(), today);
+                if split {
+                    tracing::info!(symbol = native, "share split, loading the history again");
+                }
+            }
+            Err(HistoryError::Provider(ProviderError::Denied(_))) => {}
+            Err(e) => tracing::warn!(symbol = native, error = %e, "share splits not checked"),
+        }
     }
 }
 
@@ -334,6 +385,8 @@ mod tests {
         fn feed(deep: bool, first: i64, reach: usize) -> (Arc<Self>, Feed) {
             let fake = Arc::new(Self {
                 info: ProviderInfo {
+                    hours: crate::providers::Hours::Always,
+                    volume: crate::providers::Volume::Exchange,
                     id: "fake",
                     name: "Fake",
                     notes: "",

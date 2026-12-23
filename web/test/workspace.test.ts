@@ -42,10 +42,10 @@ describe('reading saved state', () => {
   })
   it('keeps fields a newer version added', () => {
     const w = migrateWorkspace(
-      { v: 9, later: 1, layouts: [{ id: 'a', charts: [{ id: 'c', symbol: SYMS[0], tf: '4h', indicators: [1] }] }] },
+      { v: 9, later: 1, layouts: [{ id: 'a', charts: [{ id: 'c', symbol: SYMS[0], tf: '4h', later: [1] }] }] },
       SYMS,
     )
-    expect(w).toMatchObject({ v: 9, later: 1, layouts: [{ charts: [{ indicators: [1] }] }] })
+    expect(w).toMatchObject({ v: 9, later: 1, layouts: [{ charts: [{ later: [1] }] }] })
   })
   it('cleans watchlists and preferences', () => {
     const w = migrateWatchlists({ lists: [{ id: 'l', symbols: ['kraken:A/B', 'kraken:A/B', 'bad', 3] }] }, SYMS)

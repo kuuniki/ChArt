@@ -1,0 +1,48 @@
+# Backlog
+
+## Settled (do not ask again)
+
+| What | Choice |
+|---|---|
+| Name | Wickit |
+| Where it runs | NAS, folder `/volume1/docker/wickit`, port 8095 on the NAS itself only, tailnet HTTPS 8446. Built on the VM |
+| Look | Dark only, "Leaf and rose" candles by default, Fluent Emoji Flat icons, Atkinson Hyperlegible Next |
+| Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). No Binance: it refuses some countries |
+| Stocks | Alpaca free plan: 30 live symbols from the IEX exchange only, whole-market prices and volume after 15 minutes. Regular hours by default, "Ext" adds the hours before and after |
+| Forex, gold, oil | OANDA practice account, for UK/US. In the US it has no gold or oil: Kraken PAXG and Alpaca USO stand in. Capital.com is not used: it would add nothing |
+| Keys | Entered in Settings, tested before they are saved, encrypted on the NAS, never sent back to a browser |
+| Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
+| Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
+| Own indicators | Wickit reads and runs the Pine code itself. It fetches the code from a pasted TradingView link; a switch in Settings turns that off |
+| Drawings | Belong to the symbol, not to the chart or layout, and sync between devices. "Ext" and regular hours share them |
+| Accounts | One owner who invites others. Passkey, Tailscale login or one-time code; no passwords and no e-mail. Invited people see crypto only |
+| Alerts | Checked on the NAS with every trade, so they work with all devices off. Sent as encrypted Web Push, no app or account of a third party |
+| Public GitHub Pages version | Left out: crypto only, no alerts or sync, and the page would be public |
+| Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
+
+## Data and licence limits
+
+* Coinbase, Kraken, Alpaca and OANDA data is for the owner's own use. A public version needs paid display licences or each user's own keys.
+* TradingView's Advanced Charts library is not licensed for private apps, so it is not used.
+* Open Pine scripts are MPL 2.0 unless their code says otherwise, and some forbid commercial use. They are the owner's data, never part of this
+  repository, and show their author, link and licence.
+* TradingView's terms do not allow automated access. For a public version switch "Get scripts by link or name" off; pasted code still works.
+
+## Open
+
+* Invited people could bring their own Alpaca and OANDA keys. The keys would have to belong to a person, and so would the series made with them.
+* Stocks and forex need the owner's Alpaca paper key and OANDA practice key, entered in Settings.
+* Scripts: other symbols and shorter timeframes in `request.security`.
+* Drawings and alert lines work on the price only, not on the panes of indicators.
+
+## Not checked yet
+
+* A run on the real VM and NAS. The deploy script was tested against a stand-in: first install, update, broken update, taken port, taken address, removal.
+* Passkeys with the real Bitwarden, on the PC and on an iPhone. The checks use the made-up passkeys of Chromium. Firefox for iOS may not offer passkeys at all: use a code there.
+* Alpaca and OANDA with real keys. Both were built from their documentation and tested against stand-ins that answer the same way.
+* The owner's 14 favourite scripts side by side with TradingView. Their lines and signals were compared with separate calculations in Python instead.
+* A notification on a real iPhone. Sending was tested against a stand-in and the examples in the standards. If Apple answers
+  `BadJwtToken`, it does not like the made-up contact address: set `WICKIT_PUSH_CONTACT` to `mailto:` and a real one.
+* Safari and the installed iPhone app. Only Chromium is available where this was built.
+* Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead,
+  and indicator values with TA-Lib and two rewrites of the documented formulas on 3,000 live bars at 15m, 1h, 4h and 1D.

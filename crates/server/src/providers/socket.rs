@@ -182,7 +182,12 @@ impl Socket {
                     self.heard = Instant::now();
                     match message {
                         Message::Text(text) => return Ok(text.as_str().to_owned()),
-                        Message::Close(_) => return Err("closed by the exchange".into()),
+                        Message::Close(frame) => {
+                            let why = frame.map_or_else(String::new, |f| {
+                                format!(": {} {}", u16::from(f.code), f.reason)
+                            });
+                            return Err(format!("closed by the exchange{why}"));
+                        }
                         _ => {}
                     }
                 }

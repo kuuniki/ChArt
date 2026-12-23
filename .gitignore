@@ -7,6 +7,7 @@ node_modules/
 *.db-shm
 *.db-wal
 /data/
-wickline-data.tar.gz
+wickit-data.tar.gz
 *.log
 .DS_Store
+/web/src/indicators/*.wasm

@@ -2,14 +2,14 @@ mod common;
 
 use common::{Fake, Server, price};
 use serde_json::{Value, json};
-use wickline_core::Timeframe;
-use wickline_server::clock;
+use wickit_core::{Timeframe, date};
+use wickit_server::clock;
 
 fn ohlc(interval: i64, t: i64, close: f64, volume: f64) -> Value {
-    json!({"channel": "ohlc", "type": "update", "timestamp": clock::to_iso(t), "data": [{
+    json!({"channel": "ohlc", "type": "update", "timestamp": date::iso(t), "data": [{
         "symbol": "BTC/USD", "open": 50.0, "high": 9000.0, "low": 40.0, "close": close,
-        "trades": 3, "volume": volume, "vwap": 60.0, "interval_begin": clock::to_iso(t),
-        "interval": interval, "timestamp": clock::to_iso(t + interval * 60)}]})
+        "trades": 3, "volume": volume, "vwap": 60.0, "interval_begin": date::iso(t),
+        "interval": interval, "timestamp": date::iso(t + interval * 60)}]})
 }
 
 #[tokio::test]
@@ -44,10 +44,9 @@ async fn history_ends_where_kraken_ends() {
 #[tokio::test]
 async fn live_bars_wide_bars_and_a_disconnect() {
     let fake = Fake::kraken().await;
-    fake.with(|s| s.single_interval = true);
     let server = Server::with_kraken(&fake).await;
     let mut browser = server.browser().await;
-    // 2h is folded from 1h. 1D is refused by the exchange and falls back to trades.
+    // 2h is folded from 1h. The exchange gives one interval per symbol, so 1D is built from trades.
     browser.sub("kraken:BTC/USD", "1h").await;
     browser
         .until("1h", |m| m["tf"] == "1h" && m["closed"] == false)
@@ -63,6 +62,11 @@ async fn live_bars_wide_bars_and_a_disconnect() {
         s.received.iter().any(|m| m["params"]["channel"] == "trade")
     })
     .await;
+    // One more that is built from trades that are already coming in.
+    browser.sub("kraken:BTC/USD", "5m").await;
+    browser
+        .until("5m", |m| m["tf"] == "5m" && m["closed"] == false)
+        .await;
     assert_eq!(fake.with(|s| s.connections), 1);
 
     let hour = Timeframe::H1.bucket(clock::now());
@@ -78,7 +82,7 @@ async fn live_bars_wide_bars_and_a_disconnect() {
     );
 
     fake.send(json!({"channel": "trade", "type": "update", "data": [{"symbol": "BTC/USD", "side": "buy",
-        "price": 9999.0, "qty": 1.0, "ord_type": "limit", "trade_id": 77, "timestamp": clock::to_iso(clock::now())}]}));
+        "price": 9999.0, "qty": 1.0, "ord_type": "limit", "trade_id": 77, "timestamp": date::iso(clock::now())}]}));
     let daily = browser
         .until("the trade in 1D", |m| {
             m["tf"] == "1D" && m["bar"][4] == 9999.0
@@ -134,7 +138,7 @@ async fn quotes_carry_the_day_open() {
 #[tokio::test]
 #[ignore = "needs the internet"]
 async fn real_weekly_bars_match_real_daily_bars() {
-    let mut config = common::config(wickline_server::auth::Mode::Open);
+    let mut config = common::config(wickit_server::auth::Mode::Open);
     config.kraken_rest = "https://api.kraken.com".into();
     let server = Server::start(config).await;
     let (days, _) = server

@@ -1,0 +1,40 @@
+//@version=6
+// Wickit's own test of libraries, and of names that a script shares with the language.
+indicator("Libraries")
+import tester/tools/2 as tools
+
+check(bool ok, string what) =>
+    if not ok
+        runtime.error(what)
+
+// A function may have the name of a built-in one, and still use that one.
+nz(float x) =>
+    na(x) ? -1.0 : x
+method size(array<float> a, int more) =>
+    array.size(a) + more
+
+check(nz(na) == -1, "own nz")
+check(nz(na, 5) == 5, "built-in nz beside an own one")
+a = array.from(1.0, 2.0)
+check(a.size(3) == 5, "own size")
+check(a.size() == 2, "built-in size beside an own one")
+
+// Lines of a library that its functions look at.
+check(math.abs(nz(tools.swing()) - nz(ta.sma(high - low, 3) * 2)) < 1e-9, "a line of the library")
+check(tools.rounds() == bar_index + 1, "a counter in the library")
+check(tools.LIMIT == 6, "a constant of the library")
+
+word = switch
+    bar_index % 2 == 0 => "even",
+    => "odd",
+check(word == (bar_index % 2 == 0 ? "even" : "odd"), "a comma after each arm")
+
+big(float x) =>
+    float sum = 0.0
+    for i = 0 to 3
+        sum += i % 2 == 0 ? x * i : x - i
+        sum := sum > 1000 ? 1000 : sum < -1000 ? -1000 : sum
+    float mean = sum / 4
+    mean > 0 ? math.sqrt(mean) : -math.sqrt(-mean)
+check(big(2) == big(2.0) and big(big(2)) != big(3), "a long function used twice in one line")
+plot(tools.swing())
