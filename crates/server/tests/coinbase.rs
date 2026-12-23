@@ -4,14 +4,14 @@ use std::time::Duration;
 
 use common::{Fake, Server, price};
 use serde_json::{Value, json};
-use wickit_core::Timeframe;
+use wickit_core::{Timeframe, date};
 use wickit_server::clock;
 
 const DAY: i64 = 86_400;
 
 fn trade(id: u64, t: i64, p: f64) -> Value {
     json!({"type": "match", "trade_id": id, "product_id": "BTC-USD", "side": "buy", "size": "2",
-        "price": p.to_string(), "sequence": id, "time": clock::to_iso(t)})
+        "price": p.to_string(), "sequence": id, "time": date::iso(t)})
 }
 
 fn times(bars: &[Value]) -> Vec<i64> {

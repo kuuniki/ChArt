@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use reqwest::{Client, StatusCode};
+use reqwest::{
+    Client, Response, StatusCode,
+    header::{HeaderName, HeaderValue},
+};
 use serde::de::DeserializeOwned;
 
 use super::{ProviderError, Result, limiter::Limiter, socket::install_tls};
@@ -11,7 +14,31 @@ const TRIES: u32 = 3;
 
 pub struct Http {
     client: Client,
+    /// For answers without an end: it gives up on silence instead of on total time.
+    streaming: Client,
     limiter: Limiter,
+}
+
+pub struct Answer {
+    pub status: StatusCode,
+    pub body: Vec<u8>,
+}
+
+impl Answer {
+    pub fn json<T: DeserializeOwned>(&self) -> Result<T> {
+        serde_json::from_slice(&self.body).map_err(|e| ProviderError::Unexpected(e.to_string()))
+    }
+}
+
+type Headers = [(HeaderName, HeaderValue)];
+
+/// A header value that debug output and HTTP/2 compression leave alone.
+pub fn hidden(value: &str) -> Result<HeaderValue> {
+    let mut value = HeaderValue::from_str(value).map_err(|_| {
+        ProviderError::Denied("The keys contain characters that keys cannot have.".into())
+    })?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 /// What a body means, decided by the provider.
@@ -25,15 +52,74 @@ pub enum Verdict<T> {
 impl Http {
     pub fn new(limiter: Limiter) -> Self {
         install_tls();
-        let client = Client::builder()
-            .user_agent(concat!("wickit/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(25))
-            .pool_max_idle_per_host(2)
-            .pool_idle_timeout(Duration::from_secs(30))
-            .build()
-            .expect("the HTTP client settings are valid");
-        Self { client, limiter }
+        let build = || {
+            Client::builder()
+                .user_agent(concat!("wickit/", env!("CARGO_PKG_VERSION")))
+                // Keys only go to the host they are meant for.
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(10))
+                .pool_max_idle_per_host(2)
+                .pool_idle_timeout(Duration::from_secs(30))
+        };
+        let valid = "the HTTP client settings are valid";
+        Self {
+            client: build()
+                .timeout(Duration::from_secs(25))
+                .build()
+                .expect(valid),
+            streaming: build()
+                .read_timeout(Duration::from_secs(15))
+                .build()
+                .expect(valid),
+            limiter,
+        }
+    }
+
+    /// Opens an endless answer. No retries: the caller has its own.
+    pub async fn stream(
+        &self,
+        url: &str,
+        query: &[(&str, String)],
+        headers: &Headers,
+    ) -> std::result::Result<Response, reqwest::Error> {
+        let request = self.streaming.get(url).query(query);
+        with(request, headers).send().await
+    }
+
+    /// Asks until there is an answer that is neither "slow down" nor a server fault.
+    pub async fn send(
+        &self,
+        url: &str,
+        query: &[(&str, &str)],
+        headers: &Headers,
+    ) -> Result<Answer> {
+        let mut error = ProviderError::Busy;
+        for attempt in 0..TRIES {
+            pause(attempt).await;
+            match self.ask(url, query, headers).await {
+                Ok(answer) => return Ok(answer),
+                Err(e) => error = e,
+            }
+        }
+        Err(error)
+    }
+
+    async fn ask(&self, url: &str, query: &[(&str, &str)], headers: &Headers) -> Result<Answer> {
+        self.limiter.wait().await;
+        let unreachable = |e| ProviderError::Unreachable(reason(&e));
+        let request = with(self.client.get(url).query(query), headers);
+        let response = request.send().await.map_err(unreachable)?;
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            self.limiter.pause(Duration::from_secs(2));
+            return Err(ProviderError::Busy);
+        }
+        if status.is_server_error() {
+            let why = format!("status {}", status.as_u16());
+            return Err(ProviderError::Unreachable(why));
+        }
+        let body = response.bytes().await.map_err(unreachable)?.into();
+        Ok(Answer { status, body })
     }
 
     pub async fn get<B: DeserializeOwned, T>(
@@ -44,46 +130,22 @@ impl Http {
     ) -> Result<T> {
         let mut error = ProviderError::Busy;
         for attempt in 0..TRIES {
-            if attempt > 0 {
-                let base = Duration::from_millis(400 << attempt);
-                tokio::time::sleep(base.mul_f64(0.5 + fastrand::f64())).await;
-            }
-            self.limiter.wait().await;
-            let response = match self.client.get(url).query(query).send().await {
-                Ok(r) => r,
+            pause(attempt).await;
+            let answer = match self.ask(url, query, &[]).await {
+                Ok(answer) => answer,
                 Err(e) => {
-                    error = ProviderError::Unreachable(reason(&e));
+                    error = e;
                     continue;
                 }
             };
-            let status = response.status();
-            if status == StatusCode::TOO_MANY_REQUESTS {
-                self.limiter.pause(Duration::from_secs(2));
-                error = ProviderError::Busy;
-                continue;
-            }
-            if status == StatusCode::NOT_FOUND {
+            if answer.status == StatusCode::NOT_FOUND {
                 return Err(ProviderError::UnknownSymbol);
             }
-            if status.is_server_error() {
-                error = ProviderError::Unreachable(format!("status {}", status.as_u16()));
-                continue;
+            if !answer.status.is_success() {
+                let why = format!("status {}", answer.status.as_u16());
+                return Err(ProviderError::Unexpected(why));
             }
-            if !status.is_success() {
-                return Err(ProviderError::Unexpected(format!(
-                    "status {}",
-                    status.as_u16()
-                )));
-            }
-            let bytes = match response.bytes().await {
-                Ok(b) => b,
-                Err(e) => {
-                    error = ProviderError::Unreachable(reason(&e));
-                    continue;
-                }
-            };
-            let body: B = serde_json::from_slice(&bytes)
-                .map_err(|e| ProviderError::Unexpected(e.to_string()))?;
+            let body: B = answer.json()?;
             match judge(body) {
                 Verdict::Done(value) => return Ok(value),
                 Verdict::Fail(e) => return Err(e),
@@ -97,8 +159,21 @@ impl Http {
     }
 }
 
+fn with(request: reqwest::RequestBuilder, headers: &Headers) -> reqwest::RequestBuilder {
+    headers
+        .iter()
+        .fold(request, |r, (name, value)| r.header(name, value.clone()))
+}
+
+async fn pause(attempt: u32) {
+    if attempt > 0 {
+        let base = Duration::from_millis(400 << attempt);
+        tokio::time::sleep(base.mul_f64(0.5 + fastrand::f64())).await;
+    }
+}
+
 /// reqwest's own text repeats the whole URL and hides the cause.
-fn reason(e: &reqwest::Error) -> String {
+pub fn reason(e: &reqwest::Error) -> String {
     if e.is_timeout() {
         return "timed out".into();
     }

@@ -9,6 +9,7 @@ pub mod engine;
 pub mod providers;
 pub mod store;
 pub mod symbols;
+pub mod vault;
 mod ws;
 
 use std::{io, sync::Arc, time::Duration};
@@ -20,12 +21,14 @@ use auth::Auth;
 use config::Config;
 use engine::Engine;
 use store::Store;
+use vault::{Credentials, FileVault};
 
 #[derive(Clone)]
 pub struct App {
     pub engine: Arc<Engine>,
     pub store: Arc<Store>,
     pub auth: Arc<dyn Auth>,
+    pub vault: Arc<dyn Credentials>,
     /// Turns true when the server is going down.
     pub stopping: watch::Receiver<bool>,
 }
@@ -39,13 +42,17 @@ pub async fn serve(
     std::fs::create_dir_all(&config.data)?;
     let store = Store::open(&config.data.join("wickit.db")).map_err(io::Error::other)?;
     let store = Arc::new(store);
-    let engine = Arc::new(Engine::new(config.providers(), &store, config.linger));
+    let vault = FileVault::open(&config.data.join("vault.json"), &config.key_file);
+    let vault: Arc<dyn Credentials> = Arc::new(vault.map_err(io::Error::other)?);
+    let providers = config.providers(&vault);
+    let engine = Arc::new(Engine::new(providers, &store, config.linger));
     let tasks = engine.start();
     let (stopping_tx, stopping) = watch::channel(false);
     let app = App {
         engine,
         store: store.clone(),
         auth: config.auth.build(),
+        vault,
         stopping: stopping.clone(),
     };
     let router: Router = api::router(app, &config.web);

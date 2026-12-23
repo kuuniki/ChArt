@@ -29,6 +29,7 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
+use wickit_core::date;
 use wickit_server::{auth::Mode, clock, config::Config, providers::Backoff, serve};
 
 /// What a fake sends to everyone connected.
@@ -216,8 +217,8 @@ async fn coinbase_candles(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     let (start, end) = (
-        clock::iso_to_ms(&q.start).unwrap() / 1000,
-        clock::iso_to_ms(&q.end).unwrap() / 1000,
+        date::parse_ms(&q.start).unwrap() / 1000,
+        date::parse_ms(&q.end).unwrap() / 1000,
     );
     let step = q.granularity;
     if (end - start) / step >= 300 {
@@ -346,16 +347,32 @@ pub fn config(auth: Mode) -> Config {
         coinbase_ws: "ws://127.0.0.1:1".into(),
         kraken_rest: "http://127.0.0.1:1".into(),
         kraken_ws: "ws://127.0.0.1:1".into(),
+        alpaca: [
+            "http://127.0.0.1:1",
+            "http://127.0.0.1:1",
+            "ws://127.0.0.1:1",
+        ]
+        .map(str::to_owned),
+        oanda: ["http://127.0.0.1:1", "http://127.0.0.1:1"].map(str::to_owned),
+        key_file: PathBuf::new(),
         linger: Duration::from_millis(300),
         backoff: Backoff::new(Duration::from_millis(100), Duration::from_millis(400)),
     }
 }
 
 impl Server {
-    pub async fn start(mut config: Config) -> Self {
+    pub async fn start(config: Config) -> Self {
+        Self::start_with(config, |_| ()).await
+    }
+
+    /// `prepare` may put files into the data folder.
+    pub async fn start_with(mut config: Config, prepare: impl FnOnce(&std::path::Path)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         config.data = dir.path().join("data");
+        std::fs::create_dir_all(&config.data).unwrap();
+        prepare(&config.data);
         config.web = dir.path().join("web");
+        config.key_file = config.data.join("vault.key");
         std::fs::create_dir_all(config.web.join("assets")).unwrap();
         std::fs::write(config.web.join("index.html"), "<!doctype html>page").unwrap();
         std::fs::write(config.web.join("sw.js"), "// worker").unwrap();
@@ -400,6 +417,21 @@ impl Server {
         let response = reqwest::get(self.url(path)).await.unwrap();
         let status = response.status().as_u16();
         (status, response.json().await.unwrap())
+    }
+
+    /// A request from our own page.
+    pub async fn call(&self, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+        let request = reqwest::Client::new()
+            .request(method.parse().unwrap(), self.url(path))
+            .header("origin", format!("http://{}", self.addr));
+        let request = match body {
+            Some(body) => request.json(&body),
+            None => request,
+        };
+        let response = request.send().await.unwrap();
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap();
+        (status, serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
     pub async fn candles(&self, query: &str) -> (Vec<Value>, bool) {

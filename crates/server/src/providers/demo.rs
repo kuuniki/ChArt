@@ -143,6 +143,8 @@ impl Default for Demo {
     fn default() -> Self {
         Self {
             info: ProviderInfo {
+                hours: super::Hours::Always,
+                volume: super::Volume::Exchange,
                 id: "demo",
                 name: "Demo data",
                 notes: "Made-up prices for trying out the interface. Not a real market.",

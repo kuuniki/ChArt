@@ -8,7 +8,8 @@ use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{
     filter::Targets, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _,
 };
-use wickit_server::{config::Config, serve};
+use wickit_core::date;
+use wickit_server::{clock, config::Config, serve};
 
 fn main() -> ExitCode {
     let level = env::var("WICKIT_LOG")
@@ -23,6 +24,10 @@ fn main() -> ExitCode {
         .with(fmt::layer().with_target(false).with_ansi(false))
         .with(filter)
         .init();
+    if let Some(ms) = env::var("WICKIT_NOW").ok().and_then(|t| date::parse_ms(&t)) {
+        tracing::warn!("the clock was set to WICKIT_NOW, for tests only");
+        clock::start_at(ms);
+    }
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(why) => {

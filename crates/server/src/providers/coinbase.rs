@@ -8,7 +8,7 @@ use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
-use wickit_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe, date};
 
 use super::{
     Backoff, LiveEvent, Provider, ProviderInfo, Result, State, Sub, SymbolInfo,
@@ -122,6 +122,8 @@ impl Coinbase {
     pub fn new(rest: String, ws: String, backoff: Backoff) -> Self {
         Self {
             info: ProviderInfo {
+                hours: super::Hours::Always,
+                volume: super::Volume::Exchange,
                 id: "coinbase",
                 name: "Coinbase",
                 notes: "Live trades and full history. Prices are from Coinbase Exchange only.",
@@ -149,9 +151,9 @@ impl Coinbase {
         let size = tf.secs().to_string();
         let query = [
             ("granularity", size.as_str()),
-            ("start", &clock::to_iso(start)),
+            ("start", &date::iso(start)),
             // Both ends are inclusive.
-            ("end", &clock::to_iso(end - tf.secs())),
+            ("end", &date::iso(end - tf.secs())),
         ];
         let mut bars = self
             .http
@@ -401,7 +403,7 @@ fn translate(message: Incoming) -> Option<LiveEvent> {
             trade_id,
         } => Some(LiveEvent::Trade {
             native: product_id,
-            time: clock::iso_to_ms(&time)?,
+            time: date::parse_ms(&time)?,
             price: positive(&price)?,
             size: positive(&size)?,
             id: trade_id,

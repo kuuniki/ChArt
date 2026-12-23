@@ -1,4 +1,4 @@
-use std::{path::Path as FilePath, sync::Arc};
+use std::{collections::BTreeMap, path::Path as FilePath, sync::Arc};
 
 use axum::{
     Extension, Json, Router,
@@ -7,7 +7,7 @@ use axum::{
     http::{HeaderName, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{any, get},
+    routing::{any, get, post, put},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue};
@@ -17,10 +17,13 @@ use wickit_core::{Bar, Timeframe};
 use crate::{
     App, assets,
     auth::{self, Identity},
-    engine::history::HistoryError,
-    providers::{ProviderError, SymbolInfo},
+    clock,
+    engine::{Source, history::HistoryError},
+    providers::{Hours, ProviderError, SymbolInfo, TestReport, Volume},
     store::{Put, Versioned},
-    symbols, ws,
+    symbols,
+    vault::{KeyForm, KeyStatus, Secrets, VaultError},
+    ws,
 };
 
 const STATE_KEYS: [&str; 3] = ["workspace", "watchlist", "prefs"];
@@ -61,6 +64,13 @@ impl From<rusqlite::Error> for Error {
     }
 }
 
+impl From<VaultError> for Error {
+    fn from(e: VaultError) -> Self {
+        tracing::error!(error = %e, "saved keys failed");
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+    }
+}
+
 type Result<T> = std::result::Result<T, Error>;
 
 pub fn router(app: App, web: &FilePath) -> Router {
@@ -79,6 +89,9 @@ pub fn router(app: App, web: &FilePath) -> Router {
                 // Room for the wrapper, so an oversized value gets our own message.
                 .layer(DefaultBodyLimit::max(MAX_STATE + 64 * 1024)),
         )
+        .route("/api/keys", get(keys))
+        .route("/api/keys/{provider}", put(save_keys).delete(remove_keys))
+        .route("/api/keys/{provider}/test", post(test_keys))
         .route("/api/{*rest}", any(no_such_call))
         .layer(header(header::CACHE_CONTROL, "no-store"));
     Router::new()
@@ -142,6 +155,13 @@ struct ProviderView {
     name: &'static str,
     notes: &'static str,
     status: crate::providers::State,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    /// Which days and hours its markets trade.
+    hours: Hours,
+    volume: Volume,
+    /// `None` for sources that work without keys.
+    keys: Option<bool>,
 }
 
 async fn providers(State(app): State<App>) -> Json<Vec<ProviderView>> {
@@ -151,15 +171,25 @@ async fn providers(State(app): State<App>) -> Json<Vec<ProviderView>> {
             .iter()
             .map(|s| {
                 let info = s.hub.info();
+                let (status, message) = s.hub.state();
+                let needs_keys = s.hub.provider.key_form().is_some();
                 ProviderView {
                     id: info.id,
                     name: info.name,
                     notes: info.notes,
-                    status: s.hub.state(),
+                    status,
+                    message,
+                    hours: info.hours,
+                    volume: info.volume,
+                    keys: needs_keys.then(|| app.vault.status(info.id).configured),
                 }
             })
             .collect(),
     )
+}
+
+fn usable(app: &App, source: &Source) -> bool {
+    source.hub.provider.key_form().is_none() || app.vault.status(source.hub.info().id).configured
 }
 
 #[derive(Deserialize)]
@@ -178,6 +208,8 @@ async fn find_symbols(
         .engine
         .sources
         .iter()
+        // Without keys, none of these could be opened.
+        .filter(|s| usable(&app, s))
         .map(|s| s.catalog.list())
         .collect();
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
@@ -198,6 +230,9 @@ struct Candles {
     tf: Timeframe,
     bars: Vec<Bar>,
     more: bool,
+    /// From this bar on, the volume is not all of the market's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    partial_from: Option<i64>,
 }
 
 async fn candles(
@@ -237,6 +272,10 @@ async fn candles(
                     StatusCode::SERVICE_UNAVAILABLE,
                     format!("{name} is asking us to slow down. Try again in a moment."),
                 ),
+                // The page offers the way to Settings for this status.
+                HistoryError::Provider(ProviderError::Denied(why)) => {
+                    Error::new(StatusCode::FAILED_DEPENDENCY, why)
+                }
                 HistoryError::Provider(_) => Error::new(
                     StatusCode::BAD_GATEWAY,
                     format!("{name} could not be reached. Try again in a moment."),
@@ -248,6 +287,7 @@ async fn candles(
         tf,
         bars: page.bars,
         more: page.more,
+        partial_from: page.partial_from,
     }))
 }
 
@@ -298,4 +338,81 @@ async fn write_state(
         }
         Put::Conflict(current) => (StatusCode::CONFLICT, Json(current)).into_response(),
     })
+}
+
+#[derive(Serialize)]
+struct KeysView {
+    provider: &'static str,
+    name: &'static str,
+    #[serde(flatten)]
+    form: KeyForm,
+    #[serde(flatten)]
+    status: KeyStatus,
+}
+
+/// Which keys can be entered and which are saved. The values themselves never leave the server.
+async fn keys(State(app): State<App>) -> Json<Vec<KeysView>> {
+    let sources = app.engine.sources.iter();
+    Json(
+        sources
+            .filter_map(|s| {
+                let (provider, info) = (&s.hub.provider, s.hub.info());
+                Some(KeysView {
+                    provider: info.id,
+                    name: info.name,
+                    form: provider.key_form()?,
+                    status: app.vault.status(info.id),
+                })
+            })
+            .collect(),
+    )
+}
+
+fn keyed<'a>(app: &'a App, id: &str) -> Result<&'a Source> {
+    let mut sources = app.engine.sources.iter();
+    sources
+        .find(|s| s.hub.info().id == id && s.hub.provider.key_form().is_some())
+        .ok_or_else(|| Error::new(StatusCode::NOT_FOUND, "This source uses no keys."))
+}
+
+#[derive(Deserialize)]
+struct NewKeys {
+    fields: BTreeMap<String, String>,
+}
+
+/// Tries the keys and saves them only when they work.
+async fn save_keys(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    body: std::result::Result<Json<NewKeys>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<TestReport>> {
+    let source = keyed(&app, &id)?;
+    // The rejection would quote the text it did not understand.
+    let Json(body) = body.map_err(|_| Error::bad("Keys need JSON with fields."))?;
+    let secrets = Secrets::new(body.fields);
+    let provider = &source.hub.provider;
+    let report = provider.test(Some(&secrets)).await;
+    if report.ok {
+        let id = provider.info().id;
+        let vault = app.vault.clone();
+        tokio::task::spawn_blocking(move || vault.set(id, &secrets, clock::now()))
+            .await
+            .map_err(|_| Error::new(StatusCode::INTERNAL_SERVER_ERROR, "Saving failed."))??;
+        tracing::info!(provider = id, "keys saved");
+    }
+    Ok(Json(report))
+}
+
+async fn test_keys(State(app): State<App>, Path(id): Path<String>) -> Result<Json<TestReport>> {
+    Ok(Json(keyed(&app, &id)?.hub.provider.test(None).await))
+}
+
+async fn remove_keys(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
+    let id = keyed(&app, &id)?.hub.info().id;
+    let vault = app.vault.clone();
+    tokio::task::spawn_blocking(move || vault.remove(id))
+        .await
+        .map_err(|_| Error::new(StatusCode::INTERNAL_SERVER_ERROR, "Removing failed."))??;
+    tracing::info!(provider = id, "keys removed");
+    Ok(StatusCode::NO_CONTENT)
 }

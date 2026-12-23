@@ -116,7 +116,8 @@ impl Engine {
         let client = Arc::new(Outbox::new(id));
         self.clients.all.lock().unwrap().insert(id, client.clone());
         for source in &self.sources {
-            client.status(source.hub.info().id, source.hub.state());
+            let (state, message) = source.hub.state();
+            client.status(source.hub.info().id, state, message);
         }
         client
     }

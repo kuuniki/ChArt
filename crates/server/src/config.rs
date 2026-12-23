@@ -4,10 +4,13 @@ use crate::{
     auth::Mode,
     providers::{
         Backoff, Provider,
+        alpaca::{self, Alpaca},
         coinbase::{self, Coinbase},
         demo::Demo,
         kraken::{self, Kraken},
+        oanda::{self, Oanda},
     },
+    vault::Credentials,
 };
 
 #[derive(Debug, Clone)]
@@ -21,6 +24,12 @@ pub struct Config {
     pub coinbase_ws: String,
     pub kraken_rest: String,
     pub kraken_ws: String,
+    /// Prices, paper trading, live prices.
+    pub alpaca: [String; 3],
+    /// Requests, live prices.
+    pub oanda: [String; 2],
+    /// Unlocks the saved keys of the data services.
+    pub key_file: PathBuf,
     /// How long an upstream subscription outlives its last viewer.
     pub linger: Duration,
     pub backoff: Backoff,
@@ -49,9 +58,11 @@ impl Config {
             }
             _ => return Err("WICKIT_AUTH must be tailscale or open".into()),
         };
+        let data = PathBuf::from(or("WICKIT_DATA", "./data"));
         Ok(Self {
             bind,
-            data: or("WICKIT_DATA", "./data").into(),
+            key_file: get("WICKIT_KEY_FILE").map_or_else(|| data.join("vault.key"), PathBuf::from),
+            data,
             web: or("WICKIT_WEB", "./web/dist").into(),
             auth,
             demo: on("WICKIT_DEMO"),
@@ -59,12 +70,21 @@ impl Config {
             coinbase_ws: url("WICKIT_COINBASE_WS", coinbase::WS),
             kraken_rest: url("WICKIT_KRAKEN_REST", kraken::REST),
             kraken_ws: url("WICKIT_KRAKEN_WS", kraken::WS),
+            alpaca: [
+                url("WICKIT_ALPACA_DATA", alpaca::DATA),
+                url("WICKIT_ALPACA_PAPER", alpaca::PAPER),
+                url("WICKIT_ALPACA_WS", alpaca::WS),
+            ],
+            oanda: [
+                url("WICKIT_OANDA_REST", oanda::REST),
+                url("WICKIT_OANDA_STREAM", oanda::STREAM),
+            ],
             linger: Duration::from_secs(30),
             backoff: Backoff::new(Duration::from_secs(1), Duration::from_secs(60)),
         })
     }
 
-    pub fn providers(&self) -> Vec<Arc<dyn Provider>> {
+    pub fn providers(&self, vault: &Arc<dyn Credentials>) -> Vec<Arc<dyn Provider>> {
         let mut all: Vec<Arc<dyn Provider>> = Vec::new();
         if self.demo {
             all.push(Arc::new(Demo::default()));
@@ -79,6 +99,16 @@ impl Config {
             self.kraken_ws.clone(),
             self.backoff.clone(),
         )));
+        all.push(Arc::new(Alpaca::new(
+            self.alpaca.clone(),
+            vault.clone(),
+            self.backoff.clone(),
+        )));
+        all.push(Arc::new(Oanda::new(
+            self.oanda.clone(),
+            vault.clone(),
+            self.backoff.clone(),
+        )));
         all
     }
 }
@@ -86,6 +116,7 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vault::MemoryVault;
 
     fn config(pairs: &[(&str, &str)]) -> Result<Config, String> {
         Config::from(|key| {
@@ -102,7 +133,9 @@ mod tests {
         assert_eq!(c.bind.to_string(), "127.0.0.1:8095");
         assert_eq!(c.auth, Mode::Tailscale);
         assert!(!c.demo);
-        assert_eq!(c.providers().len(), 2);
+        assert_eq!(c.key_file, PathBuf::from("./data/vault.key"));
+        let vault: Arc<dyn Credentials> = Arc::new(MemoryVault::default());
+        assert_eq!(c.providers(&vault).len(), 4);
     }
 
     #[test]

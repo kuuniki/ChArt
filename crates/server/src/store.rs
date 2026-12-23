@@ -178,6 +178,20 @@ impl Store {
         Ok(Some(Segment { bars, start }))
     }
 
+    /// Drops all bars of a symbol. They are loaded again when needed.
+    pub fn forget(&self, symbol: &str) -> Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        for table in ["bars", "ranges"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE series_id IN (SELECT id FROM series WHERE symbol = ?)"),
+                [symbol],
+            )?;
+        }
+        tx.execute("DELETE FROM series WHERE symbol = ?", [symbol])?;
+        tx.commit()
+    }
+
     pub fn state(&self, key: &str) -> Result<Versioned> {
         read_state(&self.db.lock().unwrap(), key)
     }

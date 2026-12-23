@@ -1,8 +1,10 @@
 //! The live tail of one (symbol, native timeframe). Pure: time comes in as an argument.
+//!
+//! Bars are ordered and compared by their labels; when a bar ends is asked of the calendar.
 
 use std::collections::{BTreeMap, VecDeque};
 
-use wickit_core::{Bar, Timeframe};
+use wickit_core::{Bar, Calendar, Timeframe};
 
 const MIN_GAP_MS: i64 = 200;
 /// How long after its end a bar stays open for stragglers.
@@ -39,6 +41,7 @@ struct Target {
 #[derive(Debug)]
 pub struct Live {
     base: Timeframe,
+    calendar: Calendar,
     /// How many closed bars to hold: enough for the current and previous bar of any target.
     keep: usize,
     closed: VecDeque<Bar>,
@@ -64,9 +67,10 @@ fn same(a: &Bar, b: &Bar) -> bool {
 }
 
 impl Live {
-    pub fn new(base: Timeframe, keep: usize) -> Self {
+    pub fn new(base: Timeframe, keep: usize, calendar: Calendar) -> Self {
         Self {
             base,
+            calendar,
             keep,
             closed: VecDeque::new(),
             forming: None,
@@ -91,7 +95,7 @@ impl Live {
         let current = self
             .newest()
             .filter(|_| self.ready(tf))
-            .map(|b| tf.bucket(b.t));
+            .map(|b| self.label(tf, b.t));
         self.targets.insert(
             tf,
             Target {
@@ -100,6 +104,23 @@ impl Live {
                 ..Target::default()
             },
         );
+    }
+
+    /// Label of the `tf` bar that one of our own bars belongs to.
+    fn label(&self, tf: Timeframe, t: i64) -> i64 {
+        self.calendar.rebucket(self.base, tf, t)
+    }
+
+    /// Milliseconds at which the bar labelled `label` ends.
+    fn end_ms(&self, tf: Timeframe, label: i64) -> i64 {
+        self.calendar.span(tf, label).1 * 1000
+    }
+
+    /// Whether everything that belongs to the `tf` bar labelled `label` is held.
+    fn covers(&self, tf: Timeframe, label: i64) -> bool {
+        self.closed
+            .front()
+            .is_some_and(|b| b.t <= label || self.label(tf, b.t) < label)
     }
 
     pub fn remove_target(&mut self, tf: Timeframe) {
@@ -140,7 +161,7 @@ impl Live {
                 .map(|tf| (tf, Target::default()))
                 .collect(),
             finished: std::mem::take(&mut self.finished),
-            ..Self::new(self.base, self.keep)
+            ..Self::new(self.base, self.keep, self.calendar.clone())
         };
     }
 
@@ -187,7 +208,7 @@ impl Live {
         self.closed.clear();
         let mut forming = None;
         for bar in bars {
-            if (bar.t + step) * 1000 <= now_ms {
+            if self.end_ms(self.base, bar.t) <= now_ms {
                 self.closed.push_back(*bar);
             } else {
                 forming = Some(*bar);
@@ -210,13 +231,13 @@ impl Live {
         }
 
         let newest = self.newest().map(|b| b.t);
-        let first = self.closed.front().map(|b| b.t);
         let tfs: Vec<Timeframe> = self.targets.keys().copied().collect();
         for tf in tfs {
-            let current = newest.map(|t| tf.bucket(t));
+            let current = newest.map(|t| self.label(tf, t));
             if let Some(start) = current {
-                let previous = start - tf.secs();
-                if first.is_some_and(|t| t <= previous)
+                let labels = self.closed.iter().rev().map(|b| self.label(tf, b.t));
+                if let Some(previous) = labels.into_iter().find(|label| *label < start)
+                    && self.covers(tf, previous)
                     && let Some(bar) = self.fold(tf, previous)
                 {
                     out.push(Update {
@@ -263,7 +284,7 @@ impl Live {
 
     /// Adds a trade to the forming bar. Returns true when it opened a new one.
     fn apply(&mut self, trade: &Trade, now_ms: i64) -> bool {
-        let start = self.base.bucket(trade.time.div_euclid(1000));
+        let start = self.calendar.bucket(self.base, trade.time.div_euclid(1000));
         if start < self.closed_through {
             return false;
         }
@@ -311,7 +332,9 @@ impl Live {
         let step = self.base.secs();
         let done: Vec<Bar> = page
             .iter()
-            .filter(|b| (b.t + step) * 1000 <= now_ms && self.forming.is_none_or(|f| b.t < f.t))
+            .filter(|b| {
+                self.end_ms(self.base, b.t) <= now_ms && self.forming.is_none_or(|f| b.t < f.t)
+            })
             .copied()
             .collect();
         self.correct(&done, last_word, out);
@@ -342,7 +365,6 @@ impl Live {
         while self.closed.len() > self.keep {
             self.closed.pop_front();
         }
-        let first = self.closed.front().map_or(i64::MAX, |b| b.t);
         let tfs: Vec<Timeframe> = self.targets.keys().copied().collect();
         for tf in tfs {
             if !self.ready(tf) {
@@ -350,7 +372,7 @@ impl Live {
             }
             let mut last = None;
             for t in &changed {
-                let start = tf.bucket(*t);
+                let start = self.label(tf, *t);
                 if last == Some(start) {
                     continue;
                 }
@@ -359,7 +381,7 @@ impl Live {
                 if target.current == Some(start) {
                     target.dirty = true;
                 } else if start < target.done
-                    && first <= start
+                    && self.covers(tf, start)
                     && let Some(bar) = self.fold(tf, start)
                 {
                     out.push(Update {
@@ -376,7 +398,7 @@ impl Live {
     pub fn tick(&mut self, now_ms: i64, out: &mut Vec<Update>) {
         if self.synced
             && let Some(f) = self.forming
-            && now_ms >= (f.t + self.base.secs()) * 1000 + GRACE_MS
+            && now_ms >= self.end_ms(self.base, f.t) + GRACE_MS
         {
             self.close_forming(now_ms);
         }
@@ -384,8 +406,7 @@ impl Live {
             let Some(current) = self.targets[&tf].current else {
                 continue;
             };
-            let end = tf.next_bucket(current);
-            if self.synced && now_ms >= end * 1000 + GRACE_MS {
+            if self.synced && now_ms >= self.end_ms(tf, current) + GRACE_MS {
                 self.finish(tf, current, out);
                 continue;
             }
@@ -425,7 +446,7 @@ impl Live {
             if !self.ready(tf) {
                 continue;
             }
-            let start = tf.bucket(newest.t);
+            let start = self.label(tf, newest.t);
             if let Some(current) = self.targets[&tf].current
                 && current < start
             {
@@ -451,7 +472,7 @@ impl Live {
         let target = self.targets.get_mut(&tf).unwrap();
         target.current = None;
         target.dirty = false;
-        target.done = tf.next_bucket(start);
+        target.done = start + tf.secs();
     }
 
     fn close_forming(&mut self, now_ms: i64) {
@@ -486,7 +507,7 @@ impl Live {
     fn fold(&self, tf: Timeframe, start: i64) -> Option<Bar> {
         let mut out: Option<Bar> = None;
         for bar in self.closed.iter().chain(&self.forming) {
-            if tf.bucket(bar.t) != start {
+            if self.label(tf, bar.t) != start {
                 continue;
             }
             match &mut out {
@@ -516,7 +537,7 @@ mod tests {
     }
 
     fn synced(base: Timeframe, targets: &[Timeframe], page: &[Bar], now: i64) -> Live {
-        let mut live = Live::new(base, 24);
+        let mut live = Live::new(base, 24, Calendar::Utc);
         for tf in targets {
             live.add_target(*tf);
         }
@@ -531,7 +552,7 @@ mod tests {
 
     #[test]
     fn nothing_is_sent_before_the_first_sync() {
-        let mut live = Live::new(M1, 24);
+        let mut live = Live::new(M1, 24, Calendar::Utc);
         live.add_target(M1);
         let mut out = Vec::new();
         live.trade(trade(1, T0 + 5, 10.0), (T0 + 5) * 1000, &mut out);
@@ -541,7 +562,7 @@ mod tests {
 
     #[test]
     fn trades_during_a_sync_are_replayed_on_top() {
-        let mut live = Live::new(M1, 24);
+        let mut live = Live::new(M1, 24, Calendar::Utc);
         live.add_target(M1);
         let mut out = Vec::new();
         live.trade(trade(1, T0 + 1, 99.0), (T0 + 1) * 1000, &mut out);
@@ -730,7 +751,7 @@ mod tests {
 
     #[test]
     fn authoritative_bars_replace_and_roll() {
-        let mut live = Live::new(M5, 24);
+        let mut live = Live::new(M5, 24, Calendar::Utc);
         live.add_target(M5);
         live.add_target(M30);
         let mut out = Vec::new();

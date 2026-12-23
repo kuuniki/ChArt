@@ -8,7 +8,7 @@ use std::{
 use tokio::{sync::Mutex, time::Instant};
 
 use crate::{
-    providers::{Provider, SymbolInfo, plausible_native},
+    providers::{Provider, ProviderError, SymbolInfo, plausible_native},
     store::Store,
 };
 
@@ -52,27 +52,42 @@ impl Catalog {
         {
             *self.list.write().unwrap() = Arc::new(list);
         }
+        let mut keys = self.provider.key_changes();
         loop {
-            let wait = if self.refresh().await { REFRESH } else { RETRY };
-            tokio::time::sleep(wait).await;
+            let wait = self.refresh().await;
+            let changed = async {
+                if let Some(keys) = &mut keys
+                    && keys.changed().await.is_ok()
+                {
+                    return;
+                }
+                std::future::pending().await
+            };
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = changed => {}
+            }
         }
     }
 
-    async fn refresh(&self) -> bool {
+    /// Returns when to try again.
+    async fn refresh(&self) -> Duration {
         let mut last = self.refreshing.lock().await;
         self.fetch(&mut last).await
     }
 
-    async fn fetch(&self, last: &mut Option<Instant>) -> bool {
+    async fn fetch(&self, last: &mut Option<Instant>) -> Duration {
         let id = self.provider.info().id;
         let result = self.provider.symbols().await;
         *last = Some(Instant::now());
         let list = match result {
             Ok(list) if !list.is_empty() => list,
-            Ok(_) => return false,
+            Ok(_) => return RETRY,
+            // Only other keys can change this answer.
+            Err(ProviderError::Denied(_)) => return REFRESH,
             Err(e) => {
                 tracing::warn!(provider = id, error = %e, "symbol list failed");
-                return false;
+                return RETRY;
             }
         };
         tracing::info!(provider = id, count = list.len(), "symbol list loaded");
@@ -84,7 +99,7 @@ impl Catalog {
             }
         }
         *self.list.write().unwrap() = Arc::new(list);
-        true
+        REFRESH
     }
 
     /// Whether `native` is listed. Without any list, every plausible name gets a chance.
@@ -102,8 +117,8 @@ impl Catalog {
             // A dead exchange must not hold up requests for the others.
             let _ = tokio::time::timeout(PATIENCE, load).await;
         }
-        let list = self.list();
-        list.is_empty() || list.iter().any(|s| s.native() == native)
+        let (list, listed) = (self.list(), self.provider.listed(native));
+        list.is_empty() || list.iter().any(|s| s.native() == listed)
     }
 }
 

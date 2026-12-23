@@ -23,6 +23,8 @@ enum Message<'a> {
         tf: Timeframe,
         bar: Bar,
         closed: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        partial: bool,
     },
     Quote {
         symbol: &'a str,
@@ -32,6 +34,14 @@ enum Message<'a> {
     Status {
         provider: &'a str,
         state: State,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<&'a str>,
+    },
+    /// Something about one symbol. Without a message, an earlier one no longer applies.
+    Notice {
+        symbol: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<&'a str>,
     },
     Resync {
         symbol: &'a str,
@@ -50,15 +60,16 @@ enum Message<'a> {
 #[derive(Default)]
 struct SeriesOut {
     resync: bool,
-    closed: Vec<Bar>,
-    forming: Option<Bar>,
+    closed: Vec<(Bar, bool)>,
+    forming: Option<(Bar, bool)>,
 }
 
 #[derive(Default)]
 struct Pending {
     series: HashMap<(Arc<str>, Timeframe), SeriesOut>,
     quotes: HashMap<Arc<str>, (f64, f64)>,
-    status: HashMap<&'static str, State>,
+    status: HashMap<&'static str, (State, Option<String>)>,
+    notices: HashMap<Arc<str>, Option<String>>,
     saved: HashMap<String, i64>,
     errors: VecDeque<String>,
     pong: bool,
@@ -84,18 +95,19 @@ impl Outbox {
         self.notify.notify_one();
     }
 
-    pub fn bar(&self, symbol: &Arc<str>, update: &Update) {
+    /// `partial`: the volume is not all of the market's.
+    pub fn bar(&self, symbol: &Arc<str>, update: &Update, partial: bool) {
         self.with(|p| {
             let out = p.series.entry((symbol.clone(), update.tf)).or_default();
             if !update.closed {
-                out.forming = Some(update.bar);
+                out.forming = Some((update.bar, partial));
                 return;
             }
-            if out.forming.is_some_and(|f| f.t <= update.bar.t) {
+            if out.forming.is_some_and(|(f, _)| f.t <= update.bar.t) {
                 out.forming = None;
             }
-            out.closed.retain(|b| b.t != update.bar.t);
-            out.closed.push(update.bar);
+            out.closed.retain(|(b, _)| b.t != update.bar.t);
+            out.closed.push((update.bar, partial));
             if out.closed.len() > MAX_CLOSED {
                 out.closed.clear();
                 out.resync = true;
@@ -121,9 +133,15 @@ impl Outbox {
         });
     }
 
-    pub fn status(&self, provider: &'static str, state: State) {
+    pub fn status(&self, provider: &'static str, state: State, message: Option<String>) {
         self.with(|p| {
-            p.status.insert(provider, state);
+            p.status.insert(provider, (state, message));
+        });
+    }
+
+    pub fn notice(&self, symbol: &Arc<str>, message: Option<String>) {
+        self.with(|p| {
+            p.notices.insert(symbol.clone(), message);
         });
     }
 
@@ -165,10 +183,17 @@ fn render(p: &Pending) -> Vec<String> {
     if p.pong {
         push(Message::Pong);
     }
-    for (provider, state) in &p.status {
+    for (provider, (state, message)) in &p.status {
         push(Message::Status {
             provider,
             state: *state,
+            message: message.as_deref(),
+        });
+    }
+    for (symbol, message) in &p.notices {
+        push(Message::Notice {
+            symbol,
+            message: message.as_deref(),
         });
     }
     for message in &p.errors {
@@ -179,20 +204,14 @@ fn render(p: &Pending) -> Vec<String> {
         if series.resync {
             push(Message::Resync { symbol, tf });
         }
-        for bar in &series.closed {
-            push(Message::Bar {
-                symbol,
-                tf,
-                bar: *bar,
-                closed: true,
-            });
-        }
-        if let Some(bar) = series.forming {
+        let closed = series.closed.iter().map(|bar| (*bar, true));
+        for ((bar, partial), closed) in closed.chain(series.forming.map(|bar| (bar, false))) {
             push(Message::Bar {
                 symbol,
                 tf,
                 bar,
-                closed: false,
+                closed,
+                partial,
             });
         }
     }
@@ -226,7 +245,7 @@ mod tests {
         let outbox = Outbox::new(1);
         let symbol: Arc<str> = "demo:BTC-USD".into();
         for t in 0..1000 {
-            outbox.bar(&symbol, &update(t, false));
+            outbox.bar(&symbol, &update(t, false), false);
             outbox.quote(&symbol, t as f64, 1.0);
         }
         let messages = outbox.next().await;
@@ -244,7 +263,7 @@ mod tests {
         let outbox = Outbox::new(1);
         let symbol: Arc<str> = "demo:BTC-USD".into();
         for t in 0..20 {
-            outbox.bar(&symbol, &update(t * 60, true));
+            outbox.bar(&symbol, &update(t * 60, true), false);
         }
         let messages = outbox.next().await;
         assert!(messages[0].contains("resync"));
@@ -255,8 +274,8 @@ mod tests {
     async fn a_close_drops_the_stale_forming_bar() {
         let outbox = Outbox::new(1);
         let symbol: Arc<str> = "demo:BTC-USD".into();
-        outbox.bar(&symbol, &update(60, false));
-        outbox.bar(&symbol, &update(60, true));
+        outbox.bar(&symbol, &update(60, false), false);
+        outbox.bar(&symbol, &update(60, true), false);
         let messages = outbox.next().await;
         assert_eq!(messages.len(), 1);
         assert!(messages[0].contains("\"closed\":true"));

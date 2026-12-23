@@ -5,14 +5,23 @@ use std::{collections::BTreeSet, fmt};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
-use wickit_core::{Bar, Timeframe};
+use wickit_core::{Bar, Calendar, Timeframe};
 
+use crate::{
+    clock,
+    vault::{KeyForm, Secrets},
+};
+
+pub mod alpaca;
 pub mod coinbase;
 pub mod demo;
+mod drive;
+mod forex;
 mod http;
 pub mod kraken;
 mod limiter;
 mod names;
+pub mod oanda;
 mod socket;
 
 pub use socket::Backoff;
@@ -27,6 +36,8 @@ pub struct ProviderInfo {
     pub page: usize,
     /// True when history reaches back to the listing. False when only the newest `page` bars exist.
     pub deep: bool,
+    pub hours: Hours,
+    pub volume: Volume,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -93,6 +104,92 @@ pub enum LiveEvent {
     Status {
         state: State,
     },
+    /// Something the user should know, in their words. `native: None` concerns the whole source.
+    /// Without a message, an earlier one no longer applies.
+    Notice {
+        native: Option<String>,
+        message: Option<String>,
+    },
+}
+
+/// Which calendar the page counts down with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hours {
+    Always,
+    UsStocks,
+    Forex,
+}
+
+/// What the volume of a source is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Volume {
+    /// Traded amounts at one exchange.
+    Exchange,
+    /// The whole market, except for the newest bars.
+    Delayed,
+    /// Price changes, not traded amounts.
+    Ticks,
+}
+
+/// How much of the market the volume of one bar counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Coverage {
+    /// Everything that this source ever shows.
+    Full,
+    /// Full up to 15 minutes ago, one exchange after that.
+    Mixed,
+    /// One exchange with a few percent of the market's volume.
+    IexOnly,
+}
+
+impl Coverage {
+    pub const fn is_partial(self) -> bool {
+        !matches!(self, Self::Full)
+    }
+}
+
+/// The result of testing keys, in words for the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TestReport {
+    pub ok: bool,
+    pub message: String,
+}
+
+impl TestReport {
+    pub fn good(message: impl Into<String>) -> Self {
+        Self {
+            ok: true,
+            message: message.into(),
+        }
+    }
+
+    pub fn bad(message: impl Into<String>) -> Self {
+        Self {
+            ok: false,
+            message: message.into(),
+        }
+    }
+
+    fn from_error(service: &str, e: &ProviderError) -> Self {
+        Self::bad(match e {
+            ProviderError::Denied(why) => why.clone(),
+            ProviderError::Unreachable(why) => {
+                format!(
+                    "{service} cannot be reached ({why}). Check the server's internet connection."
+                )
+            }
+            ProviderError::Busy => {
+                format!("{service} says there were too many requests. Try again in a minute.")
+            }
+            ProviderError::UnknownSymbol => format!("{service} did not know the test symbol."),
+            ProviderError::Unexpected(why) => {
+                format!("{service} gave an answer Wickit does not understand ({why}).")
+            }
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +199,8 @@ pub enum ProviderError {
     /// The exchange asked us to slow down and kept doing so.
     Busy,
     UnknownSymbol,
+    /// Keys are missing or refused. The text is for the user.
+    Denied(String),
     /// An answer we could not make sense of.
     Unexpected(String),
 }
@@ -112,6 +211,7 @@ impl fmt::Display for ProviderError {
             Self::Unreachable(why) => write!(f, "unreachable: {why}"),
             Self::Busy => f.write_str("rate limited"),
             Self::UnknownSymbol => f.write_str("unknown symbol"),
+            Self::Denied(why) => f.write_str(why),
             Self::Unexpected(why) => write!(f, "unexpected answer: {why}"),
         }
     }
@@ -142,6 +242,68 @@ pub trait Provider: Send + Sync + 'static {
 
     /// Keeps one shared upstream connection matching `wanted` until `wanted` or `out` closes.
     async fn run(&self, wanted: watch::Receiver<BTreeSet<Sub>>, out: mpsc::Sender<LiveEvent>);
+
+    /// Where the bars of a symbol begin and end, and when its market is open.
+    fn calendar(&self, _native: &str) -> Calendar {
+        Calendar::Utc
+    }
+
+    /// Bars labelled before this will not change any more and may be stored.
+    fn settled_before(&self, _native: &str, tf: Timeframe) -> i64 {
+        // Exchanges may still revise a bar for a moment after it closed.
+        tf.bucket(clock::now() - 60)
+    }
+
+    fn coverage(&self, _native: &str, _tf: Timeframe, _label: i64) -> Coverage {
+        Coverage::Full
+    }
+
+    /// First trading date after the newest share split since `since`. Prices stored before it
+    /// were adjusted to the old share count and must be loaded again.
+    async fn split_since(&self, _native: &str, _since: i64) -> Result<Option<i64>> {
+        Ok(None)
+    }
+
+    /// The listed symbol behind a variant of it, such as the one with extended hours.
+    fn listed<'a>(&self, native: &'a str) -> &'a str {
+        native
+    }
+
+    /// `None` for sources that need no keys.
+    fn key_form(&self) -> Option<KeyForm> {
+        None
+    }
+
+    /// Ticks when its keys were changed.
+    fn key_changes(&self) -> Option<watch::Receiver<u64>> {
+        None
+    }
+
+    /// Tries the given keys without saving them, or the saved ones when `None`.
+    async fn test(&self, _keys: Option<&Secrets>) -> TestReport {
+        TestReport::good("This source needs no keys.")
+    }
+}
+
+/// Everything except weeks, which are always built from days.
+const NATIVE: [Timeframe; 8] = [
+    Timeframe::M1,
+    Timeframe::M5,
+    Timeframe::M15,
+    Timeframe::M30,
+    Timeframe::H1,
+    Timeframe::H2,
+    Timeframe::H4,
+    Timeframe::D1,
+];
+
+/// Names that go into URLs with keys attached.
+fn plain(native: &str) -> Result<()> {
+    if plausible_native(native) && !native.contains('/') {
+        Ok(())
+    } else {
+        Err(ProviderError::UnknownSymbol)
+    }
 }
 
 /// Guards what may end up in upstream URLs and messages.

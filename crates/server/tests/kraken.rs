@@ -2,14 +2,14 @@ mod common;
 
 use common::{Fake, Server, price};
 use serde_json::{Value, json};
-use wickit_core::Timeframe;
+use wickit_core::{Timeframe, date};
 use wickit_server::clock;
 
 fn ohlc(interval: i64, t: i64, close: f64, volume: f64) -> Value {
-    json!({"channel": "ohlc", "type": "update", "timestamp": clock::to_iso(t), "data": [{
+    json!({"channel": "ohlc", "type": "update", "timestamp": date::iso(t), "data": [{
         "symbol": "BTC/USD", "open": 50.0, "high": 9000.0, "low": 40.0, "close": close,
-        "trades": 3, "volume": volume, "vwap": 60.0, "interval_begin": clock::to_iso(t),
-        "interval": interval, "timestamp": clock::to_iso(t + interval * 60)}]})
+        "trades": 3, "volume": volume, "vwap": 60.0, "interval_begin": date::iso(t),
+        "interval": interval, "timestamp": date::iso(t + interval * 60)}]})
 }
 
 #[tokio::test]
@@ -78,7 +78,7 @@ async fn live_bars_wide_bars_and_a_disconnect() {
     );
 
     fake.send(json!({"channel": "trade", "type": "update", "data": [{"symbol": "BTC/USD", "side": "buy",
-        "price": 9999.0, "qty": 1.0, "ord_type": "limit", "trade_id": 77, "timestamp": clock::to_iso(clock::now())}]}));
+        "price": 9999.0, "qty": 1.0, "ord_type": "limit", "trade_id": 77, "timestamp": date::iso(clock::now())}]}));
     let daily = browser
         .until("the trade in 1D", |m| {
             m["tf"] == "1D" && m["bar"][4] == 9999.0

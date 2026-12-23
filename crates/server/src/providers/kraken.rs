@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
-use wickit_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe, date};
 
 use super::{
     Backoff, LiveEvent, Provider, ProviderError, ProviderInfo, Result, State, Sub, SymbolInfo,
@@ -157,6 +157,8 @@ impl Kraken {
     pub fn new(rest: String, ws: String, backoff: Backoff) -> Self {
         Self {
             info: ProviderInfo {
+                hours: super::Hours::Always,
+                volume: super::Volume::Exchange,
                 id: "kraken",
                 name: "Kraken",
                 notes: "Live bars. Kraken only hands out the newest 720 bars of each timeframe \
@@ -355,7 +357,7 @@ fn translate(channel: &str, snapshot: bool, data: Value) -> serde_json::Result<V
             }
             rows.into_iter()
                 .filter_map(|r| {
-                    let t = clock::iso_to_ms(&r.interval_begin)? / 1000;
+                    let t = date::parse_ms(&r.interval_begin)? / 1000;
                     let bar = Bar::new(t, r.open, r.high, r.low, r.close, r.volume);
                     // Silent intervals are left out, as in `bars`.
                     (bar.is_sane() && bar.v > 0.0).then_some(LiveEvent::Bar {
@@ -381,7 +383,7 @@ fn translate(channel: &str, snapshot: bool, data: Value) -> serde_json::Result<V
             .filter(|f| f.price > 0.0 && f.qty > 0.0)
             .filter_map(|f| {
                 Some(LiveEvent::Trade {
-                    time: clock::iso_to_ms(&f.timestamp)?,
+                    time: date::parse_ms(&f.timestamp)?,
                     native: f.symbol,
                     price: f.price,
                     size: f.qty,
@@ -676,7 +678,7 @@ mod tests {
         let rows: Vec<Value> = (0..10)
             .map(|i| {
                 json!({"symbol":"BTC/USD","open":1.0,"high":1.0,"low":1.0,"close":1.0,"volume":1.0,
-                    "interval_begin":clock::to_iso(i * 60),"interval":1})
+                    "interval_begin":date::iso(i * 60),"interval":1})
             })
             .collect();
         let got = translate("ohlc", true, Value::Array(rows)).unwrap();
