@@ -43,7 +43,7 @@ struct Lists {
 async fn list(State(app): State<App>) -> Result<Json<Lists>> {
     let log = app.store.call(|s| s.firings()).await?;
     Ok(Json(Lists {
-        alerts: app.alerts.list(),
+        alerts: app.alerts.list().await,
         log: log
             .into_iter()
             .filter_map(|json| RawValue::from_string(json).ok())

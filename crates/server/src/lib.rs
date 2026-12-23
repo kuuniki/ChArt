@@ -53,20 +53,21 @@ pub async fn serve(
     let providers = config.providers(&vault);
     let engine = Arc::new(Engine::new(providers, &store, config.linger));
     let mut tasks = engine.start();
+    let scripts = Arc::new(Scripts::new(store.clone(), &config.tradingview));
     let alerts = Alerts::open(
         engine.clone(),
         store.clone(),
+        scripts.clone(),
         vault.clone(),
         config.push.transport().map_err(io::Error::other)?,
         config.push_contact.clone(),
     );
-    let alerts = Arc::new(alerts.await.map_err(io::Error::other)?);
+    let alerts = Arc::new(alerts.await?);
     tasks.push(tokio::spawn(alerts.clone().run()));
     let post = alerts.clone();
     tasks.push(tokio::spawn(async move {
         post.post.run(|| post.announce()).await;
     }));
-    let scripts = Arc::new(Scripts::new(store.clone(), &config.tradingview));
     let (stopping_tx, stopping) = watch::channel(false);
     let app = App {
         engine,

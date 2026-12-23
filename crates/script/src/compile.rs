@@ -92,6 +92,8 @@ pub type Res<T> = Result<T, Problem>;
 /// Writing functions out can multiply. This is more than large scripts need.
 const MOST_NODES: usize = 600_000;
 const MOST_NESTED: usize = 60;
+/// How far expressions may go into each other, with the functions they call.
+const MOST_LEVELS: usize = 1000;
 
 /// Functions with more parts than this are written once and shared, when they can be.
 const SHARED_FROM: usize = 40;
@@ -102,6 +104,7 @@ struct Written {
     types: Vec<Ty>,
     body: Arc<Body>,
     result: Ty,
+    height: usize,
 }
 
 pub struct Compiler {
@@ -112,6 +115,9 @@ pub struct Compiler {
     changed: Rc<HashSet<Name>>,
     /// Inside something that does not run on every bar.
     pub deep: usize,
+    /// How far the expression being written is inside others, and the most there was.
+    level: usize,
+    peak: usize,
     inlining: Vec<*const Func>,
     count: usize,
     /// Parts that each function was written out to.
@@ -177,6 +183,8 @@ impl Compiler {
             locals: Vec::new(),
             changed: Rc::default(),
             deep: 0,
+            level: 0,
+            peak: 0,
             inlining: Vec::new(),
             count: 0,
             sizes: HashMap::new(),
@@ -777,12 +785,25 @@ impl Compiler {
         if self.count > MOST_NODES {
             return self.fail("This script is too large");
         }
+        self.level += 1;
+        self.reach(self.level)?;
         let line = std::mem::replace(&mut self.line, e.line);
         let made = self.inner_expr(e, name);
+        self.level -= 1;
         if made.is_ok() {
             self.line = line;
         }
         made
+    }
+
+    /// Running a script goes as deep as its parts are nested, and there must be room for that.
+    fn reach(&mut self, level: usize) -> Res<()> {
+        if level > MOST_LEVELS {
+            return self
+                .fail("This part is too long or nested too deeply. Split it into several lines");
+        }
+        self.peak = self.peak.max(level);
+        Ok(())
     }
 
     fn inner_expr(&mut self, e: &Expr, name: Option<&Name>) -> Res<Val> {
@@ -1549,10 +1570,10 @@ impl Compiler {
             .iter()
             .find(|b| Rc::ptr_eq(&b.of, f) && b.types == types);
         if let Some(b) = known {
-            return Ok(Val::series(
-                Node::Shared(b.body.clone(), args.into()),
-                b.result.clone(),
-            ));
+            let height = b.height;
+            let call = Val::series(Node::Shared(b.body.clone(), args.into()), b.result.clone());
+            self.reach(self.level + height)?;
+            return Ok(call);
         }
         let slots: Vec<u32> = types.iter().map(|_| self.slot()).collect();
         let binds = slots
@@ -1563,7 +1584,10 @@ impl Compiler {
         self.locals.push(names.zip(binds).collect());
         let mut nodes = Vec::new();
         self.deep += 1;
+        let peak = std::mem::replace(&mut self.peak, self.level);
         let made = self.stmts(&f.body, &mut nodes);
+        let height = self.peak - self.level;
+        self.peak = self.peak.max(peak);
         self.deep -= 1;
         let result = made?.ty;
         let body = Arc::new(Body { slots, nodes });
@@ -1572,6 +1596,7 @@ impl Compiler {
             types,
             body: body.clone(),
             result: result.clone(),
+            height,
         });
         Ok(Val::series(Node::Shared(body, args.into()), result))
     }

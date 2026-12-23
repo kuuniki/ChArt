@@ -29,6 +29,10 @@ impl Market for Fake {
         if !self.ready.get() {
             return Reading::Unavailable;
         }
+        if r.output == "high_up" {
+            // A signal on every bar that reaches 110.
+            return Reading::Value(f64::from(u8::from(candle.c >= 110.0)));
+        }
         assert_eq!((r.id.as_str(), r.output.as_str()), ("sma", "ma"));
         let mut series: Vec<Candle> = self
             .bars
@@ -50,6 +54,22 @@ impl Market for Fake {
         match d.id.as_str() {
             "gone" => Reading::Na,
             _ => Reading::Value(100.0 + ((candle.t - T0) / P - back as i64) as f64),
+        }
+    }
+
+    fn words(&self, _: &SeriesKey, r: &IndicatorRef, candle: &Candle) -> Words {
+        Words {
+            said: match r.id.as_str() {
+                "talks" => format!("I saw {}", candle.c),
+                _ => String::new(),
+            },
+            message: match r.id.as_str() {
+                "writes" => {
+                    r#"{{ticker}} at {{close}}, {{plot("Mean")}} {{plot_1}} {{plot_9}}"#.into()
+                }
+                _ => String::new(),
+            },
+            plots: vec![("First".into(), 1.0), ("Mean".into(), 2.5)],
         }
     }
 }
@@ -971,4 +991,76 @@ fn moving_the_line_over_the_price_is_not_a_crossing() {
     );
     e.pause("a");
     assert!(!e.restart("a", T0 + 1), "a paused alert stays paused");
+}
+
+fn signal(id: &str) -> Condition {
+    Condition::Compare {
+        op: Op::Appears,
+        left: Operand::Indicator(IndicatorRef {
+            id: id.into(),
+            params: [].into(),
+            output: "high_up".into(),
+            label: "Maker: High up".into(),
+        }),
+        right: level(0.0),
+    }
+}
+
+#[test]
+fn a_signal_fires_on_the_bars_that_have_it() {
+    let bars = vec![
+        bar(0, 100.0, 112.0, 99.0, 105.0, true),
+        bar(1, 105.0, 112.0, 99.0, 111.0, true),
+        bar(2, 111.0, 112.0, 99.0, 112.0, true),
+        bar(3, 112.0, 112.0, 99.0, 100.0, true),
+    ];
+    let m = Fake::new(bars.clone());
+    let run = |check| {
+        let mut e = engine(alert(signal("plain"), check, Repeat::OncePerBar), T0);
+        let mut seen = Vec::new();
+        for b in &bars {
+            let out = e.live(&key(), b, b.closes_at, b.closes_at, &m);
+            seen.extend(out.firings.iter().map(|f| (f.candle.t - T0) / P));
+        }
+        seen
+    };
+    assert_eq!(run(Check::BarClose), [1, 2]);
+    // The price was there within bars 0 and 3 as well.
+    assert_eq!(run(Check::Intrabar), [0, 1, 2, 3]);
+}
+
+#[test]
+fn a_signal_says_what_its_author_wrote() {
+    let body = |id: &str, message: &str| {
+        let b = bar(0, 100.0, 112.0, 99.0, 111.0, true);
+        let mut a = alert(signal(id), Check::BarClose, Repeat::Once);
+        a.message = message.into();
+        let mut e = engine(a, T0);
+        let out = e.live(&key(), &b, b.closes_at, b.closes_at, &Fake::new(vec![b]));
+        out.firings[0].body.clone()
+    };
+    assert_eq!(body("plain", ""), "Maker: High up appeared, price 111");
+    assert_eq!(body("talks", ""), "I saw 111");
+    assert_eq!(body("writes", ""), "BTC-USD at 111, 2.5 2.5 {{plot_9}}");
+    assert_eq!(body("writes", "Look at {{plot_0}}"), "Look at 1");
+}
+
+#[test]
+fn a_signal_needs_an_indicator() {
+    let mut a = alert(signal("plain"), Check::BarClose, Repeat::Once);
+    assert!(a.validate().is_ok());
+    let text = serde_json::to_string(&a.condition).unwrap();
+    assert!(text.contains(r#""op":"appears""#), "{text}");
+    a.condition = Condition::Compare {
+        op: Op::Appears,
+        left: price(),
+        right: level(0.0),
+    };
+    assert!(a.validate().is_err());
+    a.condition = Condition::Compare {
+        op: Op::Appears,
+        left: mean(),
+        right: level(5.0),
+    };
+    assert!(a.validate().is_err());
 }

@@ -82,6 +82,12 @@ struct New {
     id: Option<String>,
 }
 
+/// Tells the pages and the alerts.
+async fn changed(app: &App, id: &str) {
+    app.engine.clients.each(|c| c.scripts());
+    app.alerts.rewritten(id.to_owned()).await;
+}
+
 async fn add(
     State(app): State<App>,
     body: std::result::Result<Json<New>, JsonRejection>,
@@ -105,26 +111,26 @@ async fn add(
         Wanted::Link(new.link)
     };
     let added = app.scripts.add(wanted).await?;
-    app.engine.clients.each(|c| c.scripts());
+    changed(&app, &added.about.id).await;
     Ok(Json(json!({"script": added.about, "notes": added.notes})))
 }
 
 async fn remove(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    if app.scripts.remove(id).await? {
-        app.engine.clients.each(|c| c.scripts());
+    if app.scripts.remove(id.clone()).await? {
+        changed(&app, &id).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Undoes the removal of the last weeks.
 async fn restore(State(app): State<App>, Path(id): Path<String>) -> Result<StatusCode> {
-    if !app.scripts.restore(id).await? {
+    if !app.scripts.restore(id.clone()).await? {
         return Err(Error::new(
             StatusCode::NOT_FOUND,
             "This script is no longer kept. Bring it in again.",
         ));
     }
-    app.engine.clients.each(|c| c.scripts());
+    changed(&app, &id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

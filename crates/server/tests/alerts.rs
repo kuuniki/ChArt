@@ -332,3 +332,86 @@ async fn a_device_keeps_its_place_when_its_address_changes() {
     assert_eq!(devices[0]["name"], "iPhone");
     server.shut_down().await;
 }
+
+const HIGH_UP: &str = "//@version=5\nindicator('High up')\nplot(ta.sma(close, 3), 'Mean')\nalertcondition(close > 50000, 'High', '{{ticker}} is high: {{close}}')\n";
+
+async fn save_script(server: &Server, source: &str, id: Option<&str>) -> String {
+    let body = json!({"source": source, "id": id});
+    let (status, body) = server.call("POST", "/api/scripts", Some(body)).await;
+    assert_eq!(status, 200, "{body}");
+    body["script"]["id"].as_str().unwrap().to_owned()
+}
+
+fn on_signal(id: &str, script: &str, output: &str) -> Value {
+    json!({"id": id, "ticker": "BTC/USD", "symbol": SYMBOL, "tf": "1h", "check": "intrabar",
+        "repeat": {"type": "once"},
+        "condition": {"type": "compare", "op": "appears",
+            "left": {"type": "indicator", "id": script, "output": output, "label": "High up: High"},
+            "right": {"type": "level", "value": 0}}})
+}
+
+#[tokio::test]
+async fn an_alert_on_a_script_follows_its_code() {
+    let fake = Fake::coinbase().await;
+    let (config, _) = setup(&fake);
+    let server = Server::start(config).await;
+    let mut browser = server.browser().await;
+    let script = save_script(&server, HIGH_UP, None).await;
+
+    let path = "/api/alerts/x";
+    let line = on_signal("x", &script, "p0");
+    let (status, why) = server.call("PUT", path, Some(line)).await;
+    assert_eq!(
+        (status, &why["error"]),
+        (400, &json!("High up has no such signal.")),
+        "{why}"
+    );
+    let unknown = on_signal("x", "script:nothing", "a0");
+    let (status, why) = server.call("PUT", path, Some(unknown)).await;
+    assert_eq!(
+        (status, &why["error"]),
+        (400, &json!("This indicator was removed.")),
+        "{why}"
+    );
+
+    put(&server, on_signal("a", &script, "a0")).await;
+    watched(&fake).await;
+    trade(&fake, 1, LOW);
+    trade(&fake, 2, HIGH);
+    assert_eq!(fired(&mut browser).await["body"], "BTC/USD is high: 60000");
+
+    // Another signal before it: the alert stays with the one of the same name.
+    let more = HIGH_UP.replace(
+        "alertcondition",
+        "alertcondition(false, 'Never')\nalertcondition",
+    );
+    save_script(&server, &more, Some(&script)).await;
+    let output = |all: &Value| all["alerts"][0]["condition"]["left"]["output"].clone();
+    assert_eq!(output(&list(&server).await), "a1");
+    server.call("POST", "/api/alerts/a/on", None).await;
+    watched(&fake).await;
+    trade(&fake, 3, LOW);
+    trade(&fake, 4, HIGH);
+    assert_eq!(fired(&mut browser).await["body"], "BTC/USD is high: 60000");
+
+    // Without the script the alert says so, and works again when it is back.
+    server.call("POST", "/api/alerts/a/on", None).await;
+    let script_path = format!("/api/scripts/{script}");
+    server.call("DELETE", &script_path, None).await;
+    let all = list(&server).await;
+    assert_eq!(
+        all["alerts"][0]["problem"], "This indicator was removed.",
+        "{all}"
+    );
+    let (status, _) = server
+        .call("POST", &format!("{script_path}/restore"), None)
+        .await;
+    assert_eq!(status, 204);
+    let all = list(&server).await;
+    assert!(all["alerts"][0]["problem"].is_null(), "{all}");
+    watched(&fake).await;
+    trade(&fake, 5, LOW);
+    trade(&fake, 6, HIGH);
+    assert_eq!(fired(&mut browser).await["body"], "BTC/USD is high: 60000");
+    server.shut_down().await;
+}

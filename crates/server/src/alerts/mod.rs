@@ -3,9 +3,12 @@
 //!
 //! It is one more client of the live engine, next to the browsers. The rules themselves live in
 //! `crates/alerts`; its delivery contract says what must be saved before what is sent.
+//!
+//! Everything that looks at the rules or the bars does so in turn on the thread in [`worker`].
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
+    io,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -21,11 +24,13 @@ use wickit_alerts::{
 };
 use wickit_core::{Bar, Timeframe};
 use wickit_indicators::Market;
+use wickit_script::{Script, Symbol};
 
 use crate::{
     clock,
-    engine::{Engine, outbox::Outbox},
+    engine::{Engine, Hub, outbox::Outbox},
     providers::Hours,
+    scripts::{PREFIX, Scripts},
     store::Store,
     vault::Credentials,
 };
@@ -34,10 +39,12 @@ pub mod db;
 mod desk;
 mod lines;
 pub mod post;
+mod worker;
 
 use db::{SavedAlert, SavedFiring};
 use desk::{Desk, Track};
 use post::Post;
+use worker::Worker;
 
 const MOST: usize = 200;
 const TICK: Duration = Duration::from_secs(2);
@@ -75,8 +82,11 @@ struct Inner {
 pub struct Alerts {
     engine: Arc<Engine>,
     store: Arc<Store>,
+    scripts: Arc<Scripts>,
     pub post: Post,
-    inner: Mutex<Inner>,
+    worker: Worker,
+    /// Only for the worker; see [`Alerts::with`].
+    inner: Arc<Mutex<Inner>>,
     /// Which series are needed may have changed.
     changed: Notify,
     /// Held while states are read and written, so an older one never overwrites a newer one.
@@ -128,12 +138,14 @@ impl Alerts {
     pub async fn open(
         engine: Arc<Engine>,
         store: Arc<Store>,
+        scripts: Arc<Scripts>,
         vault: Arc<dyn Credentials>,
         transport: Arc<dyn Transport>,
         contact: String,
-    ) -> rusqlite::Result<Self> {
+    ) -> io::Result<Self> {
         let mut rules = AlertEngine::new(Config::default());
-        for saved in store.call(|s| s.alerts()).await? {
+        let all = store.call(|s| s.alerts()).await;
+        for saved in all.map_err(io::Error::other)? {
             let alert: Result<Alert, _> = serde_json::from_str(&saved.json);
             let state: Result<AlertState, _> = serde_json::from_str(&saved.state);
             let restored = match (alert, state) {
@@ -154,15 +166,24 @@ impl Alerts {
             post: Post::new(store.clone(), vault, transport, contact),
             engine,
             store,
-            inner: Mutex::new(Inner {
+            scripts,
+            worker: Worker::start()?,
+            inner: Arc::new(Mutex::new(Inner {
                 rules,
                 desk: Desk::default(),
                 feeds: HashMap::new(),
                 refused: HashMap::new(),
-            }),
+            })),
             changed: Notify::new(),
             saving: tokio::sync::Mutex::default(),
         })
+    }
+
+    /// Looks at the rules or changes them, when their thread gets to it.
+    async fn with<T: Send + 'static>(&self, f: impl FnOnce(&mut Inner) -> T + Send + 'static) -> T {
+        let inner = self.inner.clone();
+        let job = move || f(&mut inner.lock().unwrap());
+        self.worker.run(job).await.expect("the alert rules work")
     }
 
     /// Runs until the task is aborted.
@@ -179,24 +200,24 @@ impl Alerts {
                     for (symbol, tf, bars) in series {
                         let key = SeriesKey::new(&*symbol, tf.as_str());
                         if bars.resync {
-                            self.stale(&key);
+                            self.stale([key.clone()]).await;
                         }
                         let closed = bars.closed.into_iter().map(|(bar, _)| (bar, true));
                         for (bar, closed) in closed.chain(bars.forming.map(|(bar, _)| (bar, false))) {
-                            let outcome = self.live(&key, bar, closed);
-                            self.settle(&key, outcome).await;
+                            let series = key.clone();
+                            let outcome = self.with(move |inner| inner.live(&series, bar, closed)).await;
+                            self.settle(outcome).await;
                         }
                     }
                 }
                 Some(loaded) = rx.recv() => {
-                    let key = loaded.key.clone();
-                    let outcome = self.loaded(loaded);
-                    self.settle(&key, outcome).await;
+                    let outcome = self.with(|inner| inner.loaded(loaded)).await;
+                    self.settle(outcome).await;
                 }
                 () = self.changed.notified() => self.follow(&client, &tx).await,
                 _ = tick.tick() => self.follow(&client, &tx).await,
                 _ = save.tick() => {
-                    let expired = self.inner.lock().unwrap().rules.sweep(clock::now());
+                    let expired = self.with(|inner| inner.rules.sweep(clock::now())).await;
                     self.save_all().await;
                     if !expired.is_empty() {
                         self.announce();
@@ -208,8 +229,8 @@ impl Alerts {
 
     /// Watches exactly the series that active alerts need, and loads bars where some are missing.
     async fn follow(self: &Arc<Self>, client: &Arc<Outbox>, tx: &mpsc::Sender<Loaded>) {
-        let (gone, new) = {
-            let mut inner = self.inner.lock().unwrap();
+        self.fetch_scripts().await;
+        let look = |inner: &mut Inner| {
             let wanted = inner.rules.wanted();
             let gone: Vec<SeriesKey> = inner
                 .feeds
@@ -230,6 +251,7 @@ impl Alerts {
                 .collect();
             (gone, new)
         };
+        let (gone, new) = self.with(look).await;
         for key in gone {
             if let Ok(tf) = key.tf.parse() {
                 self.engine.unwatch(&key.symbol, tf, client);
@@ -239,16 +261,38 @@ impl Alerts {
             let watched = tokio::time::timeout(PATIENCE, self.watch(&key, client)).await;
             let slow = || Err(format!("{} cannot be looked up right now.", key.symbol));
             if let Err(why) = watched.unwrap_or_else(|_| slow()) {
-                let mut inner = self.inner.lock().unwrap();
-                let news = inner.refused.get(&key).is_none_or(|(old, _)| *old != why);
-                inner.refused.insert(key, (why, Instant::now() + RETRY * 3));
-                drop(inner);
-                if news {
+                let note = move |inner: &mut Inner| {
+                    let news = inner.refused.get(&key).is_none_or(|(old, _)| *old != why);
+                    inner.refused.insert(key, (why, Instant::now() + RETRY * 3));
+                    news
+                };
+                if self.with(note).await {
                     self.announce();
                 }
             }
         }
-        self.load(tx);
+        self.load(tx).await;
+    }
+
+    /// Gets the scripts that alerts need ready, and lets go of the others.
+    async fn fetch_scripts(&self) {
+        let look = |inner: &mut Inner| {
+            let all = inner.rules.iter();
+            let used: BTreeSet<String> = all.flat_map(|(a, _)| scripts_of(a)).collect();
+            let shelf = &mut inner.desk.shelf;
+            shelf.retain(|id, _| used.contains(id));
+            let missing = used.into_iter().filter(|id| !shelf.contains_key(id));
+            missing.collect::<Vec<_>>()
+        };
+        for id in self.with(look).await {
+            match self.scripts.ready(id.clone()).await {
+                Ok(script) => {
+                    self.with(move |inner| inner.desk.shelf.insert(id, script))
+                        .await;
+                }
+                Err(e) => tracing::error!(error = %e, "a script for an alert cannot be read"),
+            }
+        }
     }
 
     async fn watch(&self, key: &SeriesKey, client: &Arc<Outbox>) -> Result<(), String> {
@@ -260,85 +304,93 @@ impl Alerts {
         let name = drawings_key(&key.symbol);
         let drawn = self.store.call(move |s| s.state(&name)).await;
         let drawn = drawn.map_err(|e| format!("The database cannot be read: {e}."))?;
-        {
-            let mut inner = self.inner.lock().unwrap();
+        let track = Track::new(
+            tf,
+            hub.provider.calendar(&native),
+            self.symbol(&key.symbol, hub),
+        );
+        let (series, name) = (key.clone(), native.clone());
+        self.with(move |inner| {
             let text = drawn.value.map_or(String::new(), |v| v.get().to_owned());
-            let symbol = plain(&key.symbol).to_owned();
+            let symbol = plain(&series.symbol).to_owned();
             inner.desk.lines.insert(symbol, lines::read(&text));
-            let calendar = hub.provider.calendar(&native);
-            let track = Track::new(tf, calendar, market(hub.info().hours));
-            inner.desk.tracks.insert(key.clone(), track);
-            inner.refused.remove(key);
-            inner.feeds.insert(
-                key.clone(),
-                Feed {
-                    native: native.clone(),
-                    since: None,
-                    loading: false,
-                    try_at: Instant::now(),
-                    failures: 0,
-                    problem: None,
-                },
-            );
-            let since = needs(&inner.rules, key);
-            inner.feeds.get_mut(key).expect("just added").since = since;
-        }
+            inner.desk.tracks.insert(series.clone(), track);
+            inner.refused.remove(&series);
+            let feed = Feed {
+                native: name,
+                since: needs(&inner.rules, &series),
+                loading: false,
+                try_at: Instant::now(),
+                failures: 0,
+                problem: None,
+            };
+            inner.feeds.insert(series, feed);
+        })
+        .await;
         // After the feed exists, because the first bar comes at once.
         if hub.watch(&native, tf, client) {
             Ok(())
         } else {
-            let mut inner = self.inner.lock().unwrap();
-            inner.feeds.remove(key);
-            inner.desk.tracks.remove(key);
+            let series = key.clone();
+            self.with(move |inner| {
+                inner.feeds.remove(&series);
+                inner.desk.tracks.remove(&series);
+            })
+            .await;
             Err(format!("{} has no {tf} bars.", hub.info().name))
         }
     }
 
-    /// Starts loading bars for every series that has a gap.
-    fn load(self: &Arc<Self>, tx: &mpsc::Sender<Loaded>) {
-        let mut inner = self.inner.lock().unwrap();
-        let Inner {
-            rules, desk, feeds, ..
-        } = &mut *inner;
-        let (now, asked) = (Instant::now(), clock::now());
-        for (key, feed) in feeds {
-            if feed.loading || feed.try_at > now {
-                continue;
-            }
-            // Asked again while this one loads, it is loaded again.
-            let Some(since) = feed.since.take() else {
-                continue;
+    /// The symbol as scripts see it, just as on the chart.
+    fn symbol(&self, id: &str, hub: &Hub) -> Symbol {
+        let exchange = hub.info().name.to_owned();
+        let market = market(hub.info().hours);
+        let Some(info) = self.engine.about(id) else {
+            return Symbol {
+                exchange,
+                market,
+                ..Symbol::default()
             };
-            feed.loading = true;
-            let watching = rules.iter().filter(|(a, _)| a.series == *key);
-            let mut start = since;
-            let mut indicators = false;
-            for (alert, _) in watching {
-                let (left, right) = alert.condition.operands();
-                indicators |= [left, right]
-                    .into_iter()
-                    .any(|o| matches!(o, Operand::Indicator(_)));
-                let drawn = desk.lines.get(plain(&key.symbol)).into_iter().flatten();
-                let ids: Vec<&str> = alert.condition.drawings().map(|d| d.id.as_str()).collect();
-                let begins = drawn
-                    .filter(|l| ids.contains(&l.id.as_str()))
-                    .filter_map(lines::Line::since);
-                start = begins.fold(start, i64::min);
-            }
-            let tf = desk.tracks[key].tf;
-            let depth = Track::depth(tf, start, asked, indicators);
+        };
+        let share = matches!(&*info.kind, "stock" | "etf");
+        Symbol {
+            ticker: if share {
+                info.base.clone()
+            } else {
+                format!("{}{}", info.base, info.quote)
+            },
+            exchange,
+            kind: info.kind,
+            name: info.name,
+            currency: info.quote,
+            base: info.base,
+            tick: info.tick,
+            market,
+            ..Symbol::default()
+        }
+    }
+
+    /// Starts loading bars for every series that has a gap.
+    async fn load(self: &Arc<Self>, tx: &mpsc::Sender<Loaded>) {
+        let asked = clock::now();
+        for gap in self.with(move |inner| inner.gaps(asked)).await {
             let (alerts, tx) = (self.clone(), tx.clone());
-            let (key, native) = (key.clone(), feed.native.clone());
             tokio::spawn(async move {
+                let Gap {
+                    key,
+                    native,
+                    tf,
+                    since,
+                    depth,
+                } = gap;
                 let bars = alerts.history(&key, &native, tf, depth).await;
-                let _ = tx
-                    .send(Loaded {
-                        key,
-                        since,
-                        asked,
-                        bars,
-                    })
-                    .await;
+                let loaded = Loaded {
+                    key,
+                    since,
+                    asked,
+                    bars,
+                };
+                let _ = tx.send(loaded).await;
             });
         }
     }
@@ -358,17 +410,271 @@ impl Alerts {
         })
     }
 
-    fn loaded(&self, loaded: Loaded) -> Outcome {
+    /// Some bars of these series may have been missed.
+    async fn stale(&self, keys: impl IntoIterator<Item = SeriesKey> + Send + 'static) {
+        self.with(move |inner| {
+            for key in keys {
+                let since = needs(&inner.rules, &key);
+                if let (Some(feed), Some(since)) = (inner.feeds.get_mut(&key), since) {
+                    feed.want(since);
+                }
+            }
+        })
+        .await;
+    }
+
+    /// Saves what a step of the rules changed, then sends what it fired.
+    async fn settle(&self, outcome: Outcome) {
+        if let Some(HistoryNeed { series, since }) = outcome.needs_history {
+            self.with(move |inner| {
+                if let Some(feed) = inner.feeds.get_mut(&series) {
+                    feed.want(since);
+                }
+            })
+            .await;
+        }
+        for (alert, bar) in &outcome.missed {
+            tracing::info!(%alert, bar, "an alert was missed long ago and is not sent");
+        }
+        if self.with(|inner| inner.desk.news()).await {
+            self.announce();
+        }
+        if outcome.persist.is_empty() && outcome.firings.is_empty() {
+            return;
+        }
+        if self.save(outcome.persist, &outcome.firings).await && !outcome.firings.is_empty() {
+            for firing in &outcome.firings {
+                tracing::info!(alert = %firing.alert_id, title = %firing.title, "alert fired");
+                self.engine.clients.each(|c| c.fired(firing));
+            }
+            self.announce();
+            self.post.wake();
+        }
+    }
+
+    async fn save(&self, ids: BTreeSet<String>, firings: &[Firing]) -> bool {
+        let _turn = self.saving.lock().await;
+        let read = move |inner: &mut Inner| {
+            let known = ids.into_iter().filter_map(|id| {
+                let (alert, state) = inner.rules.get(&id)?;
+                Some(SavedAlert {
+                    json: serde_json::to_string(alert).ok()?,
+                    state: serde_json::to_string(state).ok()?,
+                    id,
+                })
+            });
+            known.collect::<Vec<_>>()
+        };
+        let alerts = self.with(read).await;
+        let fired = firings.iter().filter_map(|f| {
+            Some(SavedFiring {
+                id: f.id.clone(),
+                at: f.event_at,
+                json: serde_json::to_string(f).ok()?,
+            })
+        });
+        let (fired, now): (Vec<_>, _) = (fired.collect(), clock::now());
+        let saved = self
+            .store
+            .call(move |s| s.save_alerts(&alerts, &fired, now))
+            .await;
+        if let Err(e) = &saved {
+            tracing::error!(error = %e, "alerts could not be saved");
+        }
+        saved.is_ok()
+    }
+
+    /// How far each alert has looked, so that a restart does not have to look again.
+    pub async fn save_all(&self) {
+        let ids = self
+            .with(|inner| inner.rules.iter().map(|(a, _)| a.id.clone()).collect())
+            .await;
+        self.save(ids, &[]).await;
+    }
+
+    /// Every open page reads the list again.
+    pub fn announce(&self) {
+        self.engine.clients.each(Outbox::alerts);
+    }
+
+    // What the page can ask for.
+
+    pub async fn list(&self) -> Vec<View> {
+        self.with(|inner| inner.views()).await
+    }
+
+    /// Makes an alert or changes one. A changed rule starts watching from now.
+    pub async fn put(&self, mut alert: Alert) -> Result<(), String> {
+        alert.validate().map_err(|why| why.to_string())?;
+        let tf: Timeframe = alert
+            .series
+            .tf
+            .parse()
+            .map_err(|_| format!("There is no timeframe {}.", alert.series.tf))?;
+        let (hub, _) = self.engine.resolve(&alert.series.symbol).await?;
+        if tf.base(hub.info().native).is_none() {
+            return Err(format!("{} has no {tf} bars.", hub.info().name));
+        }
+        alert.tick = self.engine.about(&alert.series.symbol).map(|s| s.tick);
+        let mut read = BTreeMap::new();
+        for id in scripts_of(&alert) {
+            let script = self.scripts.ready(id.clone()).await;
+            read.insert(id, script.map_err(|e| e.to_string())?);
+        }
+        let ids = [alert.id.clone()].into();
+        let put = move |inner: &mut Inner| {
+            inner.desk.shelf.extend(read);
+            desk::check(&inner.desk.shelf, &alert, tf)?;
+            if inner.rules.get(&alert.id).is_none() && inner.rules.iter().count() >= MOST {
+                return Err(format!(
+                    "There can be at most {MOST} alerts. Delete some first."
+                ));
+            }
+            let made = inner.rules.upsert(alert, clock::now());
+            made.map(|_| ()).map_err(|why| why.to_string())
+        };
+        self.with(put).await?;
+        self.touched(ids).await
+    }
+
+    /// Switches an alert on, also one that has fired, or off.
+    pub async fn switch(&self, id: &str, on: bool) -> Result<(), String> {
+        let name = id.to_owned();
+        let turn = move |inner: &mut Inner| {
+            if on {
+                inner.rules.rearm(&name, clock::now())
+            } else {
+                inner.rules.pause(&name)
+            }
+        };
+        if !self.with(turn).await {
+            return Err("This alert no longer exists.".into());
+        }
+        self.touched([id.to_owned()].into()).await
+    }
+
+    pub async fn remove(&self, id: &str) -> Result<(), String> {
+        let _turn = self.saving.lock().await;
+        let name = id.to_owned();
+        self.with(move |inner| inner.rules.remove(&name)).await;
+        let name = id.to_owned();
+        let removed = self.store.call(move |s| s.remove_alert(&name)).await;
+        self.changed.notify_one();
+        self.announce();
+        removed.map_err(|e| format!("The alert could not be deleted: {e}."))
+    }
+
+    /// Saves alerts that changed and sees to it that they get their bars.
+    async fn touched(&self, ids: BTreeSet<String>) -> Result<(), String> {
+        let saved = self.save(ids.clone(), &[]).await;
+        // An alert that joins a series that is already watched may need older bars.
+        let look = move |inner: &mut Inner| {
+            let found = ids.iter().filter_map(|id| inner.rules.get(id));
+            found
+                .map(|(a, _)| a.series.clone())
+                .collect::<BTreeSet<_>>()
+        };
+        let keys = self.with(look).await;
+        self.stale(keys).await;
+        self.changed.notify_one();
+        self.announce();
+        if saved {
+            Ok(())
+        } else {
+            Err("The alert could not be saved. Check the free disk space on the server.".into())
+        }
+    }
+
+    /// The drawings of a symbol were saved. Alerts follow their line; one that moved starts over.
+    pub async fn drawn(&self, state_key: &str, document: &str) {
+        let Some(symbol) = state_key.strip_prefix("draw:") else {
+            return;
+        };
+        let (symbol, new) = (symbol.to_owned(), lines::read(document));
+        let touched = self.with(move |inner| inner.redraw(&symbol, new)).await;
+        if !touched.is_empty() {
+            // If they cannot be saved now, they are saved within a minute.
+            let _ = self.touched(touched).await;
+        }
+    }
+
+    /// The code of a script was brought in, changed, removed or brought back. Alerts on it go on
+    /// from now with what is there.
+    pub async fn rewritten(&self, id: String) {
+        let script = match self.scripts.ready(id.clone()).await {
+            Ok(script) => script,
+            Err(e) => {
+                tracing::error!(error = %e, "a script for an alert cannot be read");
+                return;
+            }
+        };
+        let touched = self.with(move |inner| inner.rewrite(&id, script)).await;
+        if !touched.is_empty() {
+            let _ = self.touched(touched).await;
+        }
+    }
+}
+
+/// A stretch of bars that is missing.
+struct Gap {
+    key: SeriesKey,
+    native: String,
+    tf: Timeframe,
+    since: i64,
+    depth: usize,
+}
+
+impl Inner {
+    /// What to load now. The feeds are marked as loading.
+    fn gaps(&mut self, asked: i64) -> Vec<Gap> {
+        let Self {
+            rules, desk, feeds, ..
+        } = self;
+        let now = Instant::now();
+        let mut gaps = Vec::new();
+        for (key, feed) in feeds {
+            if feed.loading || feed.try_at > now {
+                continue;
+            }
+            // Asked again while this one loads, it is loaded again.
+            let Some(since) = feed.since.take() else {
+                continue;
+            };
+            feed.loading = true;
+            let watching = rules.iter().filter(|(a, _)| a.series == *key);
+            let mut start = since;
+            let mut indicators = false;
+            for (alert, _) in watching {
+                indicators |= alert.condition.indicators().next().is_some();
+                let drawn = desk.lines.get(plain(&key.symbol)).into_iter().flatten();
+                let ids: Vec<&str> = alert.condition.drawings().map(|d| d.id.as_str()).collect();
+                let begins = drawn
+                    .filter(|l| ids.contains(&l.id.as_str()))
+                    .filter_map(lines::Line::since);
+                start = begins.fold(start, i64::min);
+            }
+            let tf = desk.tracks[key].tf;
+            gaps.push(Gap {
+                key: key.clone(),
+                native: feed.native.clone(),
+                tf,
+                since,
+                depth: Track::depth(tf, start, asked, indicators),
+            });
+        }
+        gaps
+    }
+
+    fn loaded(&mut self, loaded: Loaded) -> Outcome {
         let Loaded {
             key,
             since,
             asked,
             bars,
         } = loaded;
-        let mut inner = self.inner.lock().unwrap();
-        let Inner {
+        let Self {
             rules, desk, feeds, ..
-        } = &mut *inner;
+        } = self;
         let (Some(feed), Some(track)) = (feeds.get_mut(&key), desk.tracks.get_mut(&key)) else {
             return Outcome::default();
         };
@@ -393,9 +699,8 @@ impl Alerts {
         }
     }
 
-    fn live(&self, key: &SeriesKey, bar: Bar, closed: bool) -> Outcome {
-        let mut inner = self.inner.lock().unwrap();
-        let Inner { rules, desk, .. } = &mut *inner;
+    fn live(&mut self, key: &SeriesKey, bar: Bar, closed: bool) -> Outcome {
+        let Self { rules, desk, .. } = self;
         let now = clock::now();
         let Some(track) = desk.tracks.get_mut(key) else {
             return Outcome::default();
@@ -405,96 +710,12 @@ impl Alerts {
         rules.live(key, &candle, now, now, desk)
     }
 
-    /// Some bars may have been missed.
-    fn stale(&self, key: &SeriesKey) {
-        let mut inner = self.inner.lock().unwrap();
-        let since = needs(&inner.rules, key);
-        if let (Some(feed), Some(since)) = (inner.feeds.get_mut(key), since) {
-            feed.want(since);
-        }
-    }
-
-    /// Saves what a step of the rules changed, then sends what it fired.
-    async fn settle(&self, key: &SeriesKey, outcome: Outcome) {
-        if let Some(HistoryNeed { since, .. }) = outcome.needs_history {
-            let mut inner = self.inner.lock().unwrap();
-            if let Some(feed) = inner.feeds.get_mut(key) {
-                feed.want(since);
-            }
-        }
-        for (alert, bar) in &outcome.missed {
-            tracing::info!(%alert, bar, "an alert was missed long ago and is not sent");
-        }
-        if outcome.persist.is_empty() && outcome.firings.is_empty() {
-            return;
-        }
-        if self.save(&outcome.persist, &outcome.firings).await && !outcome.firings.is_empty() {
-            for firing in &outcome.firings {
-                tracing::info!(alert = %firing.alert_id, title = %firing.title, "alert fired");
-                self.engine.clients.each(|c| c.fired(firing));
-            }
-            self.announce();
-            self.post.wake();
-        }
-    }
-
-    async fn save(&self, ids: &BTreeSet<String>, firings: &[Firing]) -> bool {
-        let _turn = self.saving.lock().await;
-        let alerts: Vec<SavedAlert> = {
-            let inner = self.inner.lock().unwrap();
-            let known = ids
-                .iter()
-                .filter_map(|id| Some((id, inner.rules.get(id)?)))
-                .filter_map(|(id, (alert, state))| {
-                    Some(SavedAlert {
-                        id: id.clone(),
-                        json: serde_json::to_string(alert).ok()?,
-                        state: serde_json::to_string(state).ok()?,
-                    })
-                });
-            known.collect()
-        };
-        let fired = firings.iter().filter_map(|f| {
-            Some(SavedFiring {
-                id: f.id.clone(),
-                at: f.event_at,
-                json: serde_json::to_string(f).ok()?,
-            })
-        });
-        let (fired, now): (Vec<_>, _) = (fired.collect(), clock::now());
-        let saved = self
-            .store
-            .call(move |s| s.save_alerts(&alerts, &fired, now))
-            .await;
-        if let Err(e) = &saved {
-            tracing::error!(error = %e, "alerts could not be saved");
-        }
-        saved.is_ok()
-    }
-
-    /// How far each alert has looked, so that a restart does not have to look again.
-    pub async fn save_all(&self) {
-        let ids = {
-            let inner = self.inner.lock().unwrap();
-            inner.rules.iter().map(|(a, _)| a.id.clone()).collect()
-        };
-        self.save(&ids, &[]).await;
-    }
-
-    /// Every open page reads the list again.
-    pub fn announce(&self) {
-        self.engine.clients.each(Outbox::alerts);
-    }
-
-    // What the page can ask for.
-
-    pub fn list(&self) -> Vec<View> {
-        let inner = self.inner.lock().unwrap();
+    fn views(&self) -> Vec<View> {
         let view = |(alert, state): (&Alert, &AlertState)| {
-            let refused = inner.refused.get(&alert.series).map(|(why, _)| why);
-            let late = inner.feeds.get(&alert.series);
+            let refused = self.refused.get(&alert.series).map(|(why, _)| why);
+            let late = self.feeds.get(&alert.series);
             let gone = alert.condition.drawings().any(|d| {
-                let lines = inner.desk.lines.get(plain(&alert.series.symbol));
+                let lines = self.desk.lines.get(plain(&alert.series.symbol));
                 lines.is_some_and(|all| all.iter().all(|l| l.id != d.id))
             });
             let problem = if state.status != Status::Active {
@@ -505,6 +726,7 @@ impl Alerts {
                 refused
                     .or_else(|| late.and_then(|f| f.problem.as_ref()))
                     .cloned()
+                    .or_else(|| self.desk.trouble(alert))
             };
             View {
                 alert: alert.clone(),
@@ -514,132 +736,105 @@ impl Alerts {
                 problem,
             }
         };
-        inner.rules.iter().map(view).collect()
+        self.rules.iter().map(view).collect()
     }
 
-    /// Makes an alert or changes one. A changed rule starts watching from now.
-    pub async fn put(&self, mut alert: Alert) -> Result<(), String> {
-        alert.validate().map_err(|why| why.to_string())?;
-        let tf: Timeframe = alert
-            .series
-            .tf
-            .parse()
-            .map_err(|_| format!("There is no timeframe {}.", alert.series.tf))?;
-        let (hub, _) = self.engine.resolve(&alert.series.symbol).await?;
-        if tf.base(hub.info().native).is_none() {
-            return Err(format!("{} has no {tf} bars.", hub.info().name));
-        }
-        alert.tick = self.engine.tick(&alert.series.symbol);
-        let (left, right) = alert.condition.operands();
-        for operand in [left, right] {
-            if let Operand::Indicator(r) = operand {
-                Track::check(r, tf)?;
-            }
-        }
-        let id = alert.id.clone();
-        {
-            let mut inner = self.inner.lock().unwrap();
-            if inner.rules.get(&id).is_none() && inner.rules.iter().count() >= MOST {
-                return Err(format!(
-                    "There can be at most {MOST} alerts. Delete some first."
-                ));
-            }
-            inner
-                .rules
-                .upsert(alert, clock::now())
-                .map_err(|why| why.to_string())?;
-        }
-        self.touched(&id).await
-    }
-
-    /// Switches an alert on, also one that has fired, or off.
-    pub async fn switch(&self, id: &str, on: bool) -> Result<(), String> {
-        let found = {
-            let mut inner = self.inner.lock().unwrap();
-            if on {
-                inner.rules.rearm(id, clock::now())
-            } else {
-                inner.rules.pause(id)
-            }
+    /// Returns the alerts whose line is another one now. They start over.
+    fn redraw(&mut self, symbol: &str, new: Vec<lines::Line>) -> BTreeSet<String> {
+        let Some(old) = self.desk.lines.get(symbol) else {
+            return BTreeSet::new();
         };
-        if !found {
-            return Err("This alert no longer exists.".into());
-        }
-        self.touched(id).await
+        let find = |all: &[lines::Line], id: &str| all.iter().find(|l| l.id == id).cloned();
+        let moved = self
+            .rules
+            .iter()
+            .filter(|(a, _)| plain(&a.series.symbol) == symbol)
+            .filter(|(a, _)| {
+                let mut drawings = a.condition.drawings();
+                drawings.any(|d| find(old, &d.id) != find(&new, &d.id))
+            })
+            .map(|(a, _)| a.id.clone())
+            .collect();
+        self.desk.lines.insert(symbol.to_owned(), new);
+        self.restart(&moved);
+        moved
     }
 
-    pub async fn remove(&self, id: &str) -> Result<(), String> {
-        let _turn = self.saving.lock().await;
-        self.inner.lock().unwrap().rules.remove(id);
-        let name = id.to_owned();
-        let removed = self.store.call(move |s| s.remove_alert(&name)).await;
-        self.changed.notify_one();
-        self.announce();
-        removed.map_err(|e| format!("The alert could not be deleted: {e}."))
-    }
-
-    async fn touched(&self, id: &str) -> Result<(), String> {
-        let saved = self.save(&[id.to_owned()].into(), &[]).await;
-        // An alert that joins a series that is already watched may need older bars.
-        let key = {
-            let inner = self.inner.lock().unwrap();
-            inner.rules.get(id).map(|(a, _)| a.series.clone())
-        };
-        if let Some(key) = key {
-            self.stale(&key);
+    /// The same for alerts on a script that is another one now.
+    fn rewrite(&mut self, id: &str, script: Result<Script, String>) -> BTreeSet<String> {
+        let using: BTreeSet<String> = self
+            .rules
+            .iter()
+            .filter(|(a, _)| scripts_of(a).any(|s| s == id))
+            .map(|(a, _)| a.id.clone())
+            .collect();
+        if using.is_empty() {
+            return using;
         }
-        self.changed.notify_one();
-        self.announce();
-        if saved {
-            Ok(())
-        } else {
-            Err("The alert could not be saved. Check the free disk space on the server.".into())
-        }
-    }
-
-    /// The drawings of a symbol were saved. Alerts follow their line; one that moved starts over.
-    pub async fn drawn(&self, state_key: &str, document: &str) {
-        let Some(symbol) = state_key.strip_prefix("draw:") else {
-            return;
-        };
-        let new = lines::read(document);
-        let touched: BTreeSet<String> = {
-            let mut inner = self.inner.lock().unwrap();
-            let Some(old) = inner.desk.lines.get(symbol) else {
-                return;
-            };
-            let find = |all: &[lines::Line], id: &str| all.iter().find(|l| l.id == id).cloned();
-            let moved: Vec<String> = inner
-                .rules
-                .iter()
-                .filter(|(a, _)| plain(&a.series.symbol) == symbol)
-                .filter(|(a, _)| {
-                    let mut drawings = a.condition.drawings();
-                    drawings.any(|d| find(old, &d.id) != find(&new, &d.id))
-                })
-                .map(|(a, _)| a.id.clone())
-                .collect();
-            inner.desk.lines.insert(symbol.to_owned(), new);
-            let now = clock::now();
-            for id in &moved {
-                inner.rules.restart(id, now);
+        let old = self.desk.shelf.insert(id.to_owned(), script.clone());
+        if let (Some(Ok(old)), Ok(new)) = (old, script) {
+            let renamed = renamed(&old, &new);
+            for name in &using {
+                let Some((alert, state)) = self.rules.get(name) else {
+                    continue;
+                };
+                let (mut alert, state) = (alert.clone(), state.clone());
+                for operand in alert.condition.operands_mut() {
+                    if let Operand::Indicator(r) = operand
+                        && r.id == id
+                        && let Some(output) = renamed.get(&*r.output)
+                    {
+                        (*output).clone_into(&mut r.output);
+                    }
+                }
+                if let Err(why) = self.rules.restore(alert, state) {
+                    tracing::error!(alert = %name, %why, "an alert cannot follow its script");
+                }
             }
-            moved.into_iter().collect()
-        };
-        if !touched.is_empty() {
-            self.save(&touched, &[]).await;
-            let keys: Vec<SeriesKey> = {
-                let inner = self.inner.lock().unwrap();
-                let found = touched.iter().filter_map(|id| inner.rules.get(id));
-                found.map(|(a, _)| a.series.clone()).collect()
-            };
-            for key in keys {
-                self.stale(&key);
-            }
-            self.changed.notify_one();
-            self.announce();
+        }
+        for track in self.desk.tracks.values_mut() {
+            track.forget(id);
+        }
+        self.restart(&using);
+        using
+    }
+
+    fn restart(&mut self, ids: &BTreeSet<String>) {
+        let now = clock::now();
+        for id in ids {
+            self.rules.restart(id, now);
         }
     }
+}
+
+/// The scripts that an alert depends on.
+fn scripts_of(alert: &Alert) -> impl Iterator<Item = String> {
+    let ids = alert.condition.indicators().map(|r| r.id.clone());
+    ids.filter(|id| id.starts_with(PREFIX))
+}
+
+/// The lines of a script are counted, so one more in the middle moves the others. Their names tell
+/// which is which. An alert must not quietly watch another line than before.
+fn renamed(old: &Script, new: &Script) -> HashMap<&'static str, &'static str> {
+    let (before, after) = (old.meta().outputs, new.meta().outputs);
+    let mut moved = HashMap::new();
+    for o in before {
+        if after.iter().any(|n| n.id == o.id && n.name == o.name) {
+            continue;
+        }
+        let mut found = after.iter().filter(|n| n.name == o.name);
+        match (found.next(), found.next()) {
+            (Some(one), None) => {
+                moved.insert(o.id, one.id);
+            }
+            // As many as before: only the name is another one.
+            (None, _) if before.len() == after.len() => {}
+            _ => {
+                moved.insert(o.id, "gone");
+            }
+        }
+    }
+    moved
 }
 
 fn needs(rules: &AlertEngine, key: &SeriesKey) -> Option<i64> {

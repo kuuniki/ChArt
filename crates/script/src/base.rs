@@ -371,6 +371,9 @@ pub const TABLE: Table = &[
         |_, _, _| V::text("pointfigure="),
     ),
     ("alert(message,freq?):v", |st, _, a| {
+        if st.open && a.get(1).is_some_and(|f| f.str() == "once_per_bar_close") {
+            return V::Na;
+        }
         if !st.inner && st.said.len() < 20 {
             let said = text::show(st, &a[0]);
             st.said.push(said);

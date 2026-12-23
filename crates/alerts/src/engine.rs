@@ -37,6 +37,22 @@ pub trait Market {
         candle: &Candle,
         back: usize,
     ) -> Reading;
+
+    /// What a signal that `candle` has just been found to have says about itself.
+    fn words(&self, _series: &SeriesKey, _signal: &IndicatorRef, _candle: &Candle) -> Words {
+        Words::default()
+    }
+}
+
+/// Texts that belong to a signal.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Words {
+    /// Made by the indicator for this bar.
+    pub said: String,
+    /// What its author wrote for the signal, with placeholders.
+    pub message: String,
+    /// The lines of the indicator, for `{{plot_0}}` and `{{plot("Name")}}`.
+    pub plots: Vec<(String, f64)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -457,9 +473,20 @@ struct Hit {
     direction: Option<Direction>,
 }
 
+impl Hit {
+    /// The bar as it was at that moment.
+    fn probe(&self, candle: &Candle) -> Candle {
+        Candle {
+            c: self.price,
+            ..*candle
+        }
+    }
+}
+
 /// A firing before it gets its id and text.
 struct Found {
     hit: Hit,
+    words: Words,
     candle: Candle,
     event_at: i64,
     late: bool,
@@ -561,8 +588,13 @@ impl<M: Market> Step<'_, M> {
         }
         let late = self.late && self.now - event_at > self.config.max_live_age;
         let count = found.as_ref().map_or(1, |f| f.count + 1);
+        let words = alert.condition.signal().map(|signal| {
+            let probe = hit.probe(candle);
+            self.market.words(&alert.series, signal, &probe)
+        });
         *found = Some(Found {
             hit,
+            words: words.unwrap_or_default(),
             candle: *candle,
             event_at,
             late,
@@ -778,12 +810,14 @@ fn holds(op: Op, difference: f64) -> bool {
     match op {
         Op::Above => difference > 0.0,
         Op::Below => difference < 0.0,
+        Op::Appears => difference != 0.0,
     }
 }
 
 fn finish(entry: &mut Entry, found: Option<Found>, now: i64, out: &mut Outcome) {
     let Some(Found {
         hit,
+        words,
         candle,
         event_at,
         late,
@@ -816,7 +850,7 @@ fn finish(entry: &mut Entry, found: Option<Found>, now: i64, out: &mut Outcome) 
         late,
         count,
     };
-    firing.body = template::render(alert, &firing);
+    firing.body = template::render(alert, &firing, &words);
     if late {
         firing.body += &format!("\nSent late: this was {} ago.", ago(now - event_at));
     }

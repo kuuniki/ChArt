@@ -10,7 +10,11 @@ use std::{
 use tokio::task::JoinHandle;
 use wickit_core::Timeframe;
 
-use crate::{providers::Provider, store::Store, symbols::Catalog};
+use crate::{
+    providers::{Provider, SymbolInfo},
+    store::Store,
+    symbols::Catalog,
+};
 
 pub mod history;
 mod hub;
@@ -91,9 +95,9 @@ impl Engine {
         Err(format!("There is no symbol called {}.", printable(id)))
     }
 
-    pub fn tick(&self, id: &str) -> Option<f64> {
+    pub fn about(&self, id: &str) -> Option<SymbolInfo> {
         let (source, native) = self.locate(id)?;
-        source.catalog.tick(native)
+        source.catalog.about(native)
     }
 
     pub fn unwatch(&self, id: &str, tf: Timeframe, client: &Outbox) {

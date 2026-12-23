@@ -123,6 +123,8 @@ pub enum Direction {
 pub enum Op {
     Above,
     Below,
+    /// `left` is a signal, and the bar has it. `right` says nothing and is 0.
+    Appears,
 }
 
 /// `left` crosses, or is strictly above / below, `right`.
@@ -154,6 +156,33 @@ impl Condition {
     pub fn operands(&self) -> (&Operand, &Operand) {
         match self {
             Self::Cross { left, right, .. } | Self::Compare { left, right, .. } => (left, right),
+        }
+    }
+
+    pub fn operands_mut(&mut self) -> [&mut Operand; 2] {
+        match self {
+            Self::Cross { left, right, .. } | Self::Compare { left, right, .. } => [left, right],
+        }
+    }
+
+    /// The indicators it depends on.
+    pub fn indicators(&self) -> impl Iterator<Item = &IndicatorRef> {
+        let (left, right) = self.operands();
+        [left, right].into_iter().filter_map(|o| match o {
+            Operand::Indicator(r) => Some(r),
+            _ => None,
+        })
+    }
+
+    /// The signal that it waits for.
+    pub fn signal(&self) -> Option<&IndicatorRef> {
+        match self {
+            Self::Compare {
+                op: Op::Appears,
+                left: Operand::Indicator(r),
+                ..
+            } => Some(r),
+            _ => None,
         }
     }
 }
@@ -264,6 +293,13 @@ impl Alert {
         if left == right {
             return fail("Compare two different things.");
         }
+        if let Condition::Compare {
+            op: Op::Appears, ..
+        } = self.condition
+            && (self.condition.signal().is_none() || *right != Operand::Level { value: 0.0 })
+        {
+            return fail("Choose a signal of an indicator.");
+        }
         for operand in [left, right] {
             match operand {
                 Operand::Level { value } if !value.is_finite() => {
@@ -274,14 +310,14 @@ impl Alert {
                     if !sane(&r.id) || !sane(&r.output) || r.label.len() > 100 {
                         return fail("Choose an indicator and one of its lines.");
                     }
-                    if r.params.len() > 64 {
+                    if r.params.len() > 500 {
                         return fail("The indicator has too many settings.");
                     }
                     let bad = |(k, v): (&String, &ParamValue)| {
                         k.len() > 64
                             || match v {
                                 ParamValue::Number(n) => !n.is_finite(),
-                                ParamValue::Text(s) => s.len() > 200,
+                                ParamValue::Text(s) => s.len() > 2000,
                                 ParamValue::Bool(_) => false,
                             }
                     };

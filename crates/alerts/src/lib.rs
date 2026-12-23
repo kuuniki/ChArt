@@ -18,7 +18,7 @@ mod time;
 pub mod push;
 
 pub use engine::{
-    AlertEngine, AlertState, Config, Firing, HistoryNeed, Market, Outcome, Side, Status,
+    AlertEngine, AlertState, Config, Firing, HistoryNeed, Market, Outcome, Side, Status, Words,
 };
 pub use model::{
     Alert, Candle, Check, Condition, Direction, DrawingRef, IndicatorRef, InvalidAlert, Op,

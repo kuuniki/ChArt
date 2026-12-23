@@ -102,13 +102,11 @@ impl Catalog {
         REFRESH
     }
 
-    /// The smallest price step of a listed symbol.
-    pub fn tick(&self, native: &str) -> Option<f64> {
+    /// What the list says about a symbol.
+    pub fn about(&self, native: &str) -> Option<SymbolInfo> {
         let listed = self.provider.listed(native);
-        self.list()
-            .iter()
-            .find(|s| s.native() == listed)
-            .map(|s| s.tick)
+        let list = self.list();
+        list.iter().find(|s| s.native() == listed).cloned()
     }
 
     /// Whether `native` is listed. Without any list, every plausible name gets a chance.

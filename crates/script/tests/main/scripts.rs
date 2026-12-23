@@ -52,3 +52,66 @@ fn live_prices_lead_to_the_same_as_all_bars_at_once() {
         }
     }
 }
+
+/// A script comes from strangers. Whatever it looks like, it must not bring the server down.
+#[test]
+fn endless_code_is_refused() {
+    let chain = |n: usize| format!("plot(close{})", " + 1".repeat(n));
+    let calls = |functions: usize, more: usize| {
+        let mut code = "f0(x) => x + 1\n".to_owned();
+        for i in 1..functions {
+            let sum = " + 1".repeat(more);
+            code += &format!("f{i}(x) => f{}(x){sum}\n", i - 1);
+            // Called on its own first, so that it is already written when the next one needs it.
+            code += &format!("a{i} = f{i}(close)\n");
+        }
+        code + &format!("plot(f{}(close))", functions - 1)
+    };
+    let nested = |open: &str, close: &str, n: usize| {
+        format!("plot({}close{})", open.repeat(n), close.repeat(n))
+    };
+    let try_all = move || {
+        for (name, code, runs) in [
+            ("a long sum", chain(500), true),
+            ("a longer sum", chain(700), false),
+            ("an endless sum", chain(100_000), false),
+            (
+                "a long history",
+                format!("plot(close{})", "[1]".repeat(100_000)),
+                false,
+            ),
+            ("brackets", nested("(", ")", 100_000), false),
+            ("signs", nested("-", "", 100_000), false),
+            ("calls in calls", nested("math.abs(", ")", 100_000), false),
+            (
+                "types",
+                format!(
+                    "var {}float{} x = na\nplot(close)",
+                    "array<".repeat(100_000),
+                    ">".repeat(100_000)
+                ),
+                false,
+            ),
+            (
+                "lists of lists",
+                format!("var float{} x = na\nplot(close)", "[]".repeat(100_000)),
+                false,
+            ),
+            ("functions", calls(50, 1), true),
+            ("tall functions", calls(50, 100), false),
+            ("many tall functions", calls(300, 40), false),
+        ] {
+            let code = format!("//@version=5\nindicator('Endless')\n{code}\n");
+            let script = compile(&code, &Origin::default(), &Libraries::new());
+            assert_eq!(script.is_ok(), runs, "{name}: {:?}", script.err());
+            if let Ok(script) = script {
+                let mut it = script.instance(&Map::new(), Symbol::default()).unwrap();
+                it.compute(&bars()[..3]);
+                assert_eq!(it.error(), None, "{name}");
+            }
+        }
+    };
+    // As much as the server gives.
+    let thread = std::thread::Builder::new().stack_size(32 << 20);
+    thread.spawn(try_all).unwrap().join().unwrap();
+}

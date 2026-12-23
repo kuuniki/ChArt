@@ -111,6 +111,22 @@ impl Scripts {
         self.store.call(move |s| s.script(&id)).await
     }
 
+    /// A script that is ready to run, or why it is not, in words for the person who uses it.
+    pub async fn ready(&self, id: String) -> rusqlite::Result<Result<Script, String>> {
+        let Some(saved) = self.get(id).await? else {
+            return Ok(Err("This indicator was removed.".into()));
+        };
+        let origin = Origin {
+            id: saved.about.id,
+            name: saved.about.name,
+            author: saved.about.author,
+            link: saved.about.link,
+        };
+        let libraries = serde_json::from_str(&saved.libraries).unwrap_or_default();
+        let script = read(saved.source, origin, libraries).await;
+        Ok(script.map_err(|p| p.to_string()))
+    }
+
     pub async fn remove(&self, id: String) -> rusqlite::Result<bool> {
         let now = clock::now();
         self.store.call(move |s| s.remove_script(&id, now)).await

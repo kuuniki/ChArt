@@ -143,6 +143,8 @@ pub struct Module {
 
 /// Deeper nesting than anyone writes; protects the stack from hostile input.
 const DEEPEST: usize = 120;
+/// The same for `a + b + c + …`, where every sign adds one more level.
+const TALLEST: usize = 600;
 const LONGEST_CHOICE: usize = 30;
 
 pub fn module(tokens: Vec<Token>) -> Result<Module, Problem> {
@@ -151,6 +153,7 @@ pub fn module(tokens: Vec<Token>) -> Result<Module, Problem> {
         at: 0,
         depth: 0,
         nesting: 0,
+        tall: 0,
         changed: vec![HashSet::new()],
     };
     let mut body = Vec::new();
@@ -244,6 +247,8 @@ struct Parser {
     /// Depth of the statement being read.
     depth: u32,
     nesting: usize,
+    /// Levels in the part being read, up to here.
+    tall: usize,
     changed: Vec<HashSet<Name>>,
 }
 
@@ -354,6 +359,15 @@ impl Parser {
         self.fail(format!("Did not expect {found} here"))
     }
 
+    /// One more level on top of what was read last.
+    fn taller(&mut self) -> Result<(), Problem> {
+        self.tall += 1;
+        if self.tall > TALLEST {
+            return self.fail("This part of the code is too long. Split it into several lines");
+        }
+        Ok(())
+    }
+
     /// The lines under a header, or the rest of its own line.
     fn block(&mut self) -> Result<Block, Problem> {
         self.nesting += 1;
@@ -361,6 +375,7 @@ impl Parser {
             return self.fail("The code is nested too deeply");
         }
         let outer = self.depth;
+        let before = std::mem::take(&mut self.tall);
         let mut body = Vec::new();
         match *self.peek() {
             Tok::Line(depth) if depth > outer => {
@@ -380,6 +395,8 @@ impl Parser {
         }
         self.depth = outer;
         self.nesting -= 1;
+        self.taller()?;
+        self.tall = self.tall.max(before);
         Ok(Rc::new(body))
     }
 
@@ -506,6 +523,16 @@ impl Parser {
 
     /// `series float`, `array<float>`, `float[]`, `lib.Pivot`. The answer without a name is "any".
     fn type_ref(&mut self) -> Option<TypeRef> {
+        if self.nesting > DEEPEST {
+            return None;
+        }
+        self.nesting += 1;
+        let ty = self.type_parts();
+        self.nesting -= 1;
+        ty
+    }
+
+    fn type_parts(&mut self) -> Option<TypeRef> {
         while let Tok::Name(n) = self.peek() {
             // `series x` names no type; `float` may itself be a variable's name.
             if QUALIFIERS.contains(&&**n) && matches!(self.ahead(1), Tok::Name(_)) {
@@ -542,7 +569,12 @@ impl Parser {
                 return None;
             }
         }
+        let mut lists = 0;
         while self.is("[") && matches!(self.ahead(1), Tok::Op("]")) {
+            lists += 1;
+            if lists > DEEPEST {
+                return None;
+            }
             self.at += 2;
             ty = TypeRef {
                 name: "array".into(),
@@ -703,6 +735,7 @@ impl Parser {
         if self.nesting > DEEPEST {
             return self.fail("The code is nested too deeply");
         }
+        let before = std::mem::take(&mut self.tall);
         let line = self.line();
         let mut last = self.binary(0)?;
         let mut arms = Vec::new();
@@ -736,6 +769,8 @@ impl Parser {
             })
         };
         self.nesting -= 1;
+        self.taller()?;
+        self.tall = self.tall.max(before);
         Ok(done)
     }
 
@@ -748,18 +783,23 @@ impl Parser {
             &["+", "-"],
             &["*", "/", "%"],
         ];
+        let before = std::mem::take(&mut self.tall);
         let Some(ops) = LEVELS.get(level) else {
-            return self.unary();
+            let one = self.unary()?;
+            self.tall = self.tall.max(before);
+            return Ok(one);
         };
         let mut left = self.binary(level + 1)?;
         loop {
             let line = self.line();
             let found = ops.iter().find(|op| self.is(op) || self.word(op));
             let Some(op) = found else {
+                self.tall = self.tall.max(before);
                 return Ok(left);
             };
             self.at += 1;
             let right = self.binary(level + 1)?;
+            self.taller()?;
             left = Expr {
                 kind: Ex::Bin(op, Box::new(left), Box::new(right)),
                 line,
@@ -817,6 +857,7 @@ impl Parser {
             } else {
                 return Ok(e);
             };
+            self.taller()?;
             e = Expr { kind, line };
         }
     }

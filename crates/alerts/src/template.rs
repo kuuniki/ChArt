@@ -1,5 +1,5 @@
 use crate::{
-    engine::Firing,
+    engine::{Firing, Words},
     model::{Alert, Condition, Direction, Op, Operand, PriceField},
     time::iso_utc,
 };
@@ -92,11 +92,28 @@ pub(crate) fn ticker(alert: &Alert) -> &str {
     }
 }
 
+/// Which line `plot_3` or `plot("Name")` asks for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Plot<'a> {
+    At(usize),
+    Named(&'a str),
+}
+
+fn plot(name: &str) -> Option<Plot<'_>> {
+    let rest = name.strip_prefix("plot")?;
+    if let Some(n) = rest.strip_prefix('_') {
+        return n.parse().ok().map(Plot::At);
+    }
+    let quoted = rest.trim().strip_prefix('(')?.strip_suffix(')')?.trim();
+    let within = |q| quoted.strip_prefix(q)?.strip_suffix(q);
+    within('"').or_else(|| within('\'')).map(Plot::Named)
+}
+
 /// Placeholders in `message` that would be left as typed, for a warning in the editor.
 pub fn unknown_placeholders(message: &str) -> Vec<String> {
     let mut unknown = Vec::new();
     expand(message, |name| {
-        let known = PLACEHOLDERS.contains(&name);
+        let known = PLACEHOLDERS.contains(&name) || plot(name).is_some();
         if !known {
             unknown.push(name.to_owned());
         }
@@ -129,6 +146,11 @@ pub(crate) fn describe(alert: &Alert) -> String {
             left,
             right,
         } => ("is below", left, right),
+        Condition::Compare {
+            op: Op::Appears,
+            left,
+            ..
+        } => return format!("{} appeared", operand(left, alert.tick)),
     };
     format!(
         "{} {verb} {}",
@@ -157,8 +179,17 @@ fn operand(operand: &Operand, tick: Option<f64>) -> String {
     }
 }
 
-pub(crate) fn render(alert: &Alert, firing: &Firing) -> String {
-    if alert.message.trim().is_empty() {
+pub(crate) fn render(alert: &Alert, firing: &Firing, words: &Words) -> String {
+    let own = alert.message.trim();
+    if own.is_empty() && !words.said.is_empty() {
+        return words.said.clone();
+    }
+    let template = if own.is_empty() {
+        words.message.trim()
+    } else {
+        own
+    };
+    if template.is_empty() {
         let (left, right) = alert.condition.operands();
         let close = Operand::Price {
             field: PriceField::Close,
@@ -185,7 +216,15 @@ pub(crate) fn render(alert: &Alert, firing: &Firing) -> String {
         } => format_number(x),
         _ => price(x),
     };
-    expand(&alert.message, |name| {
+    let line = |name: &str| match plot(name)? {
+        Plot::At(0) if words.plots.is_empty() => Some(value(firing.left, left)),
+        Plot::At(n) => words.plots.get(n).map(|(_, x)| plain(*x, alert.tick, 2)),
+        Plot::Named(n) => {
+            let found = words.plots.iter().find(|(name, _)| name == n);
+            found.map(|(_, x)| plain(*x, alert.tick, 2))
+        }
+    };
+    expand(template, |name| {
         let exchange = alert.series.symbol.split_once(':').map_or("", |(e, _)| e);
         Some(match name {
             "ticker" => ticker(alert).into(),
@@ -200,11 +239,11 @@ pub(crate) fn render(alert: &Alert, firing: &Firing) -> String {
             "close" => price(firing.candle.c),
             "volume" => format_number(firing.candle.v),
             "price" => price(firing.price),
-            "value" | "plot_0" => value(firing.left, left),
+            "value" => value(firing.left, left),
             "level" => value(firing.right, right),
             "time" => iso_utc(firing.candle.t),
             "timenow" => iso_utc(firing.fired_at),
-            _ => return None,
+            _ => return line(name),
         })
     })
 }
@@ -262,5 +301,11 @@ mod tests {
         });
         assert_eq!(out, "{{b}} 2 {{c}} {{");
         assert_eq!(unknown_placeholders("{{close}} {{nope}}"), ["nope"]);
+        assert_eq!(unknown_placeholders("{{plot_3}} {{plot('RSI')}}").len(), 0);
+        assert_eq!(
+            plot("plot(\"Up or down\")"),
+            Some(Plot::Named("Up or down"))
+        );
+        assert_eq!([plot("plot_"), plot("plot(x)"), plot("plots")], [None; 3]);
     }
 }
