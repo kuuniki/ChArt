@@ -13,7 +13,9 @@ name = "wickit-server"
 path = "src/main.rs"
 
 [dependencies]
+wickit-alerts = { workspace = true }
 wickit-core = { workspace = true }
+wickit-indicators = { workspace = true }
 serde = { workspace = true }
 serde_json = { version = "1", features = ["raw_value"] }
 async-trait = "0.1"
@@ -28,6 +30,7 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc",
 fastrand = "2"
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"] }
 base64 = "0.22"
+sha2 = "0.11"
 zeroize = "1"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "registry", "std"] }

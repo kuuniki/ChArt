@@ -2,7 +2,7 @@
 
 use std::{
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -89,7 +89,12 @@ impl Store {
         db.pragma_update(None, "cache_size", -4096)?;
         db.pragma_update(None, "journal_size_limit", 8 * 1024 * 1024)?;
         db.execute_batch(SCHEMA)?;
+        db.execute_batch(crate::alerts::db::SCHEMA)?;
         Ok(Self { db: Mutex::new(db) })
+    }
+
+    pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
+        self.db.lock().unwrap()
     }
 
     /// Runs `f` on a blocking thread.

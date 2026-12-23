@@ -14,6 +14,8 @@ use serde_json::{json, value::RawValue};
 use tower_http::{compression::CompressionLayer, set_header::SetResponseHeaderLayer};
 use wickit_core::{Bar, Timeframe, date::DAY};
 
+mod alerts;
+
 use crate::{
     App, assets,
     auth::{self, Identity},
@@ -93,6 +95,7 @@ pub fn router(app: App, web: &FilePath) -> Router {
         .route("/api/keys", get(keys))
         .route("/api/keys/{provider}", put(save_keys).delete(remove_keys))
         .route("/api/keys/{provider}/test", post(test_keys))
+        .merge(alerts::routes())
         .route("/api/{*rest}", any(no_such_call))
         .layer(header(header::CACHE_CONTROL, "no-store"));
     Router::new()
@@ -372,13 +375,16 @@ async fn write_state(
         return Err(too_big());
     }
     let name = key.clone();
+    let json: Arc<str> = write.value.get().into();
+    let text = json.clone();
     let put = app
         .store
-        .call(move |s| s.put_state(&name, write.rev, write.value.get()))
+        .call(move |s| s.put_state(&name, write.rev, &text))
         .await?;
     Ok(match put {
         Put::Saved(rev) => {
             app.engine.clients.each(|c| c.saved(&key, rev));
+            app.alerts.drawn(&key, &json).await;
             Json(json!({"rev": rev})).into_response()
         }
         Put::Conflict(current) => (StatusCode::CONFLICT, Json(current)).into_response(),

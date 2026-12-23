@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/indicators", "crates/indicators-wasm", "crates/server"]
+members = ["crates/alerts", "crates/core", "crates/indicators", "crates/indicators-wasm", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ rust-version = "1.90"
 publish = false
 
 [workspace.dependencies]
+wickit-alerts = { path = "crates/alerts" }
 wickit-core = { path = "crates/core" }
 wickit-indicators = { path = "crates/indicators" }
 serde = { version = "1", features = ["derive"] }

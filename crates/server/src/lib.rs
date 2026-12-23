@@ -1,5 +1,6 @@
 //! Wickit server: web app, API, live feeds and storage in one process.
 
+pub mod alerts;
 pub mod api;
 mod assets;
 pub mod auth;
@@ -17,6 +18,7 @@ use std::{io, sync::Arc, time::Duration};
 use axum::Router;
 use tokio::{net::TcpListener, sync::watch};
 
+use alerts::Alerts;
 use auth::Auth;
 use config::Config;
 use engine::Engine;
@@ -26,6 +28,7 @@ use vault::{Credentials, FileVault};
 #[derive(Clone)]
 pub struct App {
     pub engine: Arc<Engine>,
+    pub alerts: Arc<Alerts>,
     pub store: Arc<Store>,
     pub auth: Arc<dyn Auth>,
     pub vault: Arc<dyn Credentials>,
@@ -46,10 +49,24 @@ pub async fn serve(
     let vault: Arc<dyn Credentials> = Arc::new(vault.map_err(io::Error::other)?);
     let providers = config.providers(&vault);
     let engine = Arc::new(Engine::new(providers, &store, config.linger));
-    let tasks = engine.start();
+    let mut tasks = engine.start();
+    let alerts = Alerts::open(
+        engine.clone(),
+        store.clone(),
+        vault.clone(),
+        config.push.transport().map_err(io::Error::other)?,
+        config.push_contact.clone(),
+    );
+    let alerts = Arc::new(alerts.await.map_err(io::Error::other)?);
+    tasks.push(tokio::spawn(alerts.clone().run()));
+    let post = alerts.clone();
+    tasks.push(tokio::spawn(async move {
+        post.post.run(|| post.announce()).await;
+    }));
     let (stopping_tx, stopping) = watch::channel(false);
     let app = App {
         engine,
+        alerts: alerts.clone(),
         store: store.clone(),
         auth: config.auth.build(),
         vault,
@@ -77,6 +94,7 @@ pub async fn serve(
     for task in tasks {
         task.abort();
     }
+    alerts.save_all().await;
     if let Err(e) = store.call(Store::checkpoint).await {
         tracing::error!(error = %e, "final checkpoint failed");
     }

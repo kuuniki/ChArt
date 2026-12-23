@@ -7,6 +7,7 @@ use std::{
 
 use serde::Serialize;
 use tokio::sync::Notify;
+use wickit_alerts::Firing;
 use wickit_core::{Bar, Timeframe};
 
 use super::live::Update;
@@ -51,17 +52,23 @@ enum Message<'a> {
         key: &'a str,
         rev: i64,
     },
+    /// The list of alerts changed.
+    Alerts,
+    Fired {
+        firing: &'a Firing,
+    },
     Error {
         message: &'a str,
     },
     Pong,
 }
 
+/// Bars of one series, each with whether its volume is partial.
 #[derive(Default)]
-struct SeriesOut {
-    resync: bool,
-    closed: Vec<(Bar, bool)>,
-    forming: Option<(Bar, bool)>,
+pub struct SeriesOut {
+    pub resync: bool,
+    pub closed: Vec<(Bar, bool)>,
+    pub forming: Option<(Bar, bool)>,
 }
 
 #[derive(Default)]
@@ -71,6 +78,8 @@ struct Pending {
     status: HashMap<&'static str, (State, Option<String>)>,
     notices: HashMap<Arc<str>, Option<String>>,
     saved: HashMap<String, i64>,
+    alerts: bool,
+    fired: VecDeque<Firing>,
     errors: VecDeque<String>,
     pong: bool,
 }
@@ -151,6 +160,19 @@ impl Outbox {
         });
     }
 
+    pub fn alerts(&self) {
+        self.with(|p| p.alerts = true);
+    }
+
+    pub fn fired(&self, firing: &Firing) {
+        self.with(|p| {
+            if p.fired.len() == MAX_ERRORS {
+                p.fired.pop_front();
+            }
+            p.fired.push_back(firing.clone());
+        });
+    }
+
     pub fn error(&self, message: String) {
         self.with(|p| {
             if p.errors.len() == MAX_ERRORS {
@@ -162,6 +184,19 @@ impl Outbox {
 
     pub fn pong(&self) {
         self.with(|p| p.pong = true);
+    }
+
+    /// Waits for bars and returns them as they are, for a client inside the server. Everything else
+    /// is dropped.
+    pub async fn series(&self) -> Vec<(Arc<str>, Timeframe, SeriesOut)> {
+        loop {
+            let pending = std::mem::take(&mut *self.pending.lock().unwrap());
+            if !pending.series.is_empty() {
+                let bars = pending.series.into_iter();
+                return bars.map(|((symbol, tf), out)| (symbol, tf, out)).collect();
+            }
+            self.notify.notified().await;
+        }
     }
 
     /// Waits for something to send and returns it as JSON messages.
@@ -195,6 +230,12 @@ fn render(p: &Pending) -> Vec<String> {
             symbol,
             message: message.as_deref(),
         });
+    }
+    if p.alerts {
+        push(Message::Alerts);
+    }
+    for firing in &p.fired {
+        push(Message::Fired { firing });
     }
     for message in &p.errors {
         push(Message::Error { message });

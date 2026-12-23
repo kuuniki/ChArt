@@ -1,6 +1,9 @@
-use std::{env, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+use std::{env, fmt, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+
+use wickit_alerts::push::{ReqwestTransport, Transport};
 
 use crate::{
+    alerts::post,
     auth::Mode,
     providers::{
         Backoff, Provider,
@@ -33,6 +36,29 @@ pub struct Config {
     /// How long an upstream subscription outlives its last viewer.
     pub linger: Duration,
     pub backoff: Backoff,
+    /// How notifications leave the server.
+    pub push: PushVia,
+    /// `mailto:` or https address that push services may write to.
+    pub push_contact: String,
+}
+
+/// Tests and pictures put something of their own in place of the internet.
+#[derive(Clone, Default)]
+pub struct PushVia(pub Option<Arc<dyn Transport>>);
+
+impl fmt::Debug for PushVia {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.0.is_some() { "own" } else { "internet" })
+    }
+}
+
+impl PushVia {
+    pub fn transport(&self) -> Result<Arc<dyn Transport>, reqwest::Error> {
+        Ok(match &self.0 {
+            Some(own) => own.clone(),
+            None => Arc::new(ReqwestTransport::new()?),
+        })
+    }
 }
 
 impl Config {
@@ -80,6 +106,8 @@ impl Config {
                 url("WICKIT_OANDA_STREAM", oanda::STREAM),
             ],
             linger: Duration::from_secs(30),
+            push: PushVia::default(),
+            push_contact: or("WICKIT_PUSH_CONTACT", post::CONTACT),
             backoff: Backoff::new(Duration::from_secs(1), Duration::from_secs(60)),
         })
     }

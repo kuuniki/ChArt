@@ -29,8 +29,15 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
+use wickit_alerts::push::{BoxFuture, Request, Response as PushAnswer, Transport};
 use wickit_core::date;
-use wickit_server::{auth::Mode, clock, config::Config, providers::Backoff, serve};
+use wickit_server::{
+    auth::Mode,
+    clock,
+    config::{Config, PushVia},
+    providers::Backoff,
+    serve,
+};
 
 /// What a fake sends to everyone connected.
 #[derive(Clone)]
@@ -328,6 +335,35 @@ fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
 }
 
 /// A running Wickit.
+/// Takes the place of Apple's and Google's notification services.
+#[derive(Default)]
+pub struct FakePush {
+    /// Addresses that something was sent to.
+    pub sent: Mutex<Vec<String>>,
+    /// 0 means that it works.
+    pub answer: Mutex<u16>,
+}
+
+impl Transport for FakePush {
+    fn post(&self, request: Request) -> BoxFuture<'_, Result<PushAnswer, String>> {
+        self.sent.lock().unwrap().push(request.url);
+        let status = match *self.answer.lock().unwrap() {
+            0 => 201,
+            other => other,
+        };
+        Box::pin(async move {
+            Ok(PushAnswer {
+                status,
+                ..PushAnswer::default()
+            })
+        })
+    }
+
+    fn sleep(&self, _: Duration) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+}
+
 pub struct Server {
     pub addr: SocketAddr,
     pub dir: tempfile::TempDir,
@@ -357,6 +393,8 @@ pub fn config(auth: Mode) -> Config {
         key_file: PathBuf::new(),
         linger: Duration::from_millis(300),
         backoff: Backoff::new(Duration::from_millis(100), Duration::from_millis(400)),
+        push: PushVia(Some(Arc::new(FakePush::default()))),
+        push_contact: "mailto:test@example.com".into(),
     }
 }
 
@@ -449,13 +487,19 @@ impl Server {
             .unwrap()
     }
 
-    pub async fn shut_down(mut self) {
+    pub async fn shut_down(self) {
+        self.shut_down_keeping(|_| ()).await;
+    }
+
+    /// `keep` can copy files from the data folder before it goes.
+    pub async fn shut_down_keeping(mut self, keep: impl FnOnce(&std::path::Path)) {
         self.stop.take().unwrap().send(()).unwrap();
         tokio::time::timeout(Duration::from_secs(3), self.task)
             .await
             .expect("shuts down quickly")
             .unwrap()
             .unwrap();
+        keep(&self.dir.path().join("data"));
     }
 }
 
