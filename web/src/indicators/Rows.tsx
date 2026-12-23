@@ -3,15 +3,18 @@ import { useLayoutEffect } from 'preact/hooks'
 import type { ChartController, Reading } from '../chart/controller'
 import { formatPrice, formatVolume } from '../lib/format'
 import type { ChartConfig } from '../lib/workspace'
-import { changeIndicator, removeIndicator } from '../state/app'
-import { isPhone, overlay } from '../state/ui'
-import { Icon } from '../ui/Icon'
+import { changeIndicator, removeIndicator, selectChart, updateChart } from '../state/app'
+import { isPhone, overlay, shortScreen } from '../state/ui'
+import { Glyph, Icon } from '../ui/Icon'
 import { labelOf, type IndicatorConfig } from './config'
 import type { Indicators } from './engine'
 import type { Meta } from './types'
 
 export const formatValue = (value: number, meta: Meta, tick: number): string =>
   meta.format === 'price' ? formatPrice(value, tick) : meta.format === 'volume' ? formatVolume(value) : value.toFixed(2)
+
+/** Height of one line of names. */
+const ROW = 20
 
 /** Names, current values and buttons of a chart's indicators, over the pane each one is drawn in. */
 export function IndicatorRows({
@@ -36,20 +39,55 @@ export function IndicatorRows({
   // New rows start empty; the next frame fills them.
   useLayoutEffect(() => ctl.readSoon())
   const main = known.filter((k) => !k.box)
+  // The names stay inside the candle pane, whatever its height.
+  const top = isPhone.value && !shortScreen.value ? 44 : 25
+  const candles = boxes[0]?.height ?? Infinity
+  const room = Math.max(1, Math.floor((candles - top - 4) / ROW))
+  const foldable = !dense && main.length > 1
+  const lines = main.length + (foldable ? 1 : 0)
+  const shown = config.folded && foldable ? [] : lines > room ? main.slice(0, Math.max(0, room - 1)) : main
+  const left = main.length - shown.length
+  const last = boxes.at(-1)
   return (
     <div ref={root} class={dense ? 'indicator-rows dense' : 'indicator-rows'}>
       {main.length > 0 && (
-        <div class="rows-main">
-          {main.map((k) => (
+        <div class="rows-main" style={{ top: `${top}px` }}>
+          {(dense ? main : shown).map((k) => (
             <Row key={k.c.id} chart={config.id} c={k.c} meta={k.meta} />
           ))}
+          {foldable && (
+            <div class="fold">
+              <button
+                type="button"
+                aria-expanded={!config.folded}
+                title={config.folded ? 'Show the indicator names' : 'Hide the indicator names'}
+                aria-label={config.folded ? `Show ${main.length} indicator names` : 'Hide the indicator names'}
+                onClick={() => updateChart(config.id, { folded: !config.folded })}
+              >
+                <Glyph shape="chevron" />
+                {config.folded && main.length}
+              </button>
+              {left > 0 && !config.folded && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectChart(config.id)
+                    overlay.value = { kind: 'indicators' }
+                  }}
+                >
+                  {left} more
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {known.map(
         (k) =>
           k.box &&
           k.box.height > 24 && (
-            <div key={k.c.id} class="rows-pane" style={{ top: `${k.box.top}px` }}>
+            // The chart library's logo stands at the bottom left of the last pane; a low one has no room for both.
+            <div key={k.c.id} class="rows-pane" data-logo={k.box === last && k.box.height < 60} style={{ top: `${k.box.top}px` }}>
               <Row chart={config.id} c={k.c} meta={k.meta} />
             </div>
           ),

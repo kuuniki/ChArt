@@ -6,6 +6,13 @@ phoneQuery.addEventListener('change', (e) => {
   isPhone.value = e.matches
 })
 
+/** A phone on its side. */
+const shortQuery = matchMedia('(max-height: 500px) and (pointer: coarse)')
+export const shortScreen = signal(shortQuery.matches)
+shortQuery.addEventListener('change', (e) => {
+  shortScreen.value = e.matches
+})
+
 export type Screen = 'chart' | 'watchlist' | 'layouts' | 'settings'
 export const screen = signal<Screen>('chart')
 

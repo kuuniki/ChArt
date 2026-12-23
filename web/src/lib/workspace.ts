@@ -24,6 +24,8 @@ export interface ChartConfig {
   split: Record<string, number>
   /** Volume bars under the candles. */
   volume: boolean
+  /** The names of the indicators over the candles are folded away. */
+  folded: boolean
 }
 
 export interface Links {
@@ -117,6 +119,7 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
             Object.entries(obj(c['split'])).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0),
           ),
           volume: c['volume'] !== false,
+          folded: c['folded'] === true,
         }),
       )
     const link = obj(l['link'])
@@ -165,6 +168,7 @@ export function fillCharts(layout: Layout, symbols: readonly string[]): Layout {
       indicators,
       split: { ...charts[0]?.split },
       volume: charts[0]?.volume ?? true,
+      folded: charts[0]?.folded ?? false,
     })
   }
   return { ...layout, charts }

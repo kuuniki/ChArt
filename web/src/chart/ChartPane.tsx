@@ -208,7 +208,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} />}
       </div>
       {phone && ctl && (
-        <div class="tool-row">
+        <div class="phone-bar">
           <button
             type="button"
             class="tool"
@@ -217,10 +217,13 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             }}
           >
             <Icon name="bar-chart" />
-            Indicators
+            <span>Indicators</span>
           </button>
           <span class="spacer" />
           <ScaleButtons ctl={ctl} config={config} />
+          <div class="phone-chips" role="radiogroup" aria-label="Timeframe">
+            <TimeframeChips tf={tf} pick={(t) => updateChart(id, { tf: t })} />
+          </div>
         </div>
       )}
     </section>

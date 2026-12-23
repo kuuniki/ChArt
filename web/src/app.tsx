@@ -1,7 +1,7 @@
 import { computed, effect } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import { CANDLES } from './chart/colors'
-import { ChartPane, TimeframeChips } from './chart/ChartPane'
+import { ChartPane } from './chart/ChartPane'
 import { socket } from './data/socket'
 import {
   activeChart,
@@ -18,7 +18,6 @@ import {
   toggleLink,
   toggleRail,
   trackQuotes,
-  updateChart,
 } from './state/app'
 import { IndicatorPicker } from './indicators/Picker'
 import { IndicatorSettings } from './indicators/SettingsSheet'
@@ -268,9 +267,6 @@ function Phone() {
       </div>
       <div class="phone-chart" hidden={at !== 'chart'}>
         <ChartPane key={`${layout.value.id}/${chart.id}`} config={chart} slot={0} hidden={false} />
-        <div class="phone-chips" role="radiogroup" aria-label="Timeframe">
-          <TimeframeChips tf={chart.tf} pick={(tf) => updateChart(chart.id, { tf })} />
-        </div>
       </div>
       {at === 'watchlist' && <Watchlist />}
       {at === 'layouts' && <LayoutsScreen />}
