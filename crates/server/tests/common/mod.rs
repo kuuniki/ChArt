@@ -64,8 +64,7 @@ pub struct FakeState {
     /// Added to the volume of every bar, to tell answers apart.
     pub extra: f64,
     pub fail_rest: bool,
-    /// Kraken: allow only one ohlc interval per symbol.
-    pub single_interval: bool,
+    /// Kraken: the one interval that each symbol has.
     pub ohlc: Vec<(String, i64)>,
 }
 
@@ -91,7 +90,6 @@ impl Fake {
             silence: (0, 0),
             extra: 0.0,
             fail_rest: false,
-            single_interval: false,
             ohlc: Vec::new(),
         }));
         let ctx = Ctx {
@@ -316,11 +314,9 @@ fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
             continue;
         }
         if channel == "ohlc" {
-            if state.single_interval && state.ohlc.iter().any(|(s, _)| *s == name) {
-                out.push(
-                    json!({"method": "subscribe", "success": false, "symbol": symbol,
-                    "error": "Already subscribed to one ohlc interval on this symbol"}),
-                );
+            if state.ohlc.iter().any(|(s, _)| *s == name) {
+                out.push(json!({"method": "subscribe", "success": false,
+                    "error": "Already subscribed to one ohlc interval on this symbol"}));
                 continue;
             }
             state.ohlc.push((name, interval));

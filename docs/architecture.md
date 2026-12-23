@@ -56,6 +56,7 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
 * **Kraken**: REST `/0/public/AssetPairs`, `/0/public/OHLC?pair=&interval=` (max 720 newest bars; `since` does
   NOT reach further back, so older bars exist only if our store already has them). WS v2 `wss://ws.kraken.com/v2`,
   channels `ohlc` (interval minutes) and `ticker`. `ohlc` gives authoritative bars: emit `Bar`.
+  One `ohlc` interval per symbol: Kraken refuses a second one without naming the symbol. The first timeframe gets it, the others are built from `trade`.
 * **Coinbase Exchange**: REST `https://api.exchange.coinbase.com/products`, `/products/{id}/candles?granularity=&start=&end=`
   (max 300 bars, response is NEWEST FIRST as `[time, low, high, open, close, volume]`; native 60,300,900,3600,21600,86400;
   empty intervals are omitted). WS `wss://ws-feed.exchange.coinbase.com`, channels `matches`, `ticker_batch`, `heartbeat`.

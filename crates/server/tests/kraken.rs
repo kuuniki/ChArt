@@ -44,10 +44,9 @@ async fn history_ends_where_kraken_ends() {
 #[tokio::test]
 async fn live_bars_wide_bars_and_a_disconnect() {
     let fake = Fake::kraken().await;
-    fake.with(|s| s.single_interval = true);
     let server = Server::with_kraken(&fake).await;
     let mut browser = server.browser().await;
-    // 2h is folded from 1h. 1D is refused by the exchange and falls back to trades.
+    // 2h is folded from 1h. The exchange gives one interval per symbol, so 1D is built from trades.
     browser.sub("kraken:BTC/USD", "1h").await;
     browser
         .until("1h", |m| m["tf"] == "1h" && m["closed"] == false)
@@ -63,6 +62,11 @@ async fn live_bars_wide_bars_and_a_disconnect() {
         s.received.iter().any(|m| m["params"]["channel"] == "trade")
     })
     .await;
+    // One more that is built from trades that are already coming in.
+    browser.sub("kraken:BTC/USD", "5m").await;
+    browser
+        .until("5m", |m| m["tf"] == "5m" && m["closed"] == false)
+        .await;
     assert_eq!(fake.with(|s| s.connections), 1);
 
     let hour = Timeframe::H1.bucket(clock::now());
