@@ -293,13 +293,24 @@ impl Parser {
             return Ok(());
         }
         let found = self.shown();
-        self.fail(format!("Expected {op} but found {found}"))
+        self.fail(format!("Expected “{op}” but found {found}"))
+    }
+
+    /// Something after a value inside of brackets that neither goes on nor ends them. When that
+    /// stands on a later line, the mistake is on the one before.
+    fn open_end<T>(&self, close: &str) -> Result<T, Problem> {
+        let before = self.at.checked_sub(1).map_or(1, |k| self.tokens[k].line);
+        if before < self.line() || matches!(self.peek(), Tok::Line(_) | Tok::End) {
+            return Err(Problem::at(before, format!("A “{close}” is missing here")));
+        }
+        let found = self.shown();
+        self.fail(format!("Expected “,” or “{close}” but found {found}"))
     }
 
     fn shown(&self) -> String {
         match self.peek() {
-            Tok::Name(n) => n.to_string(),
-            Tok::Op(o) => (*o).into(),
+            Tok::Name(n) => format!("“{n}”"),
+            Tok::Op(o) => format!("“{o}”"),
             Tok::Int(n) => n.to_string(),
             Tok::Num(n) => n.to_string(),
             Tok::Text(_) => "a text".into(),
@@ -841,8 +852,8 @@ impl Parser {
             };
             let value = self.expr()?;
             args.push(Arg { name, value });
-            if !self.is(")") {
-                self.need(",")?;
+            if !self.is(")") && !self.eat(",") {
+                return self.open_end(")");
             }
         }
         Ok(args)
@@ -858,7 +869,9 @@ impl Parser {
             Tok::Op("(") => {
                 self.at += 1;
                 let inner = self.expr()?;
-                self.need(")")?;
+                if !self.eat(")") {
+                    return self.open_end(")");
+                }
                 return Ok(inner);
             }
             Tok::Op("[") => {
@@ -866,8 +879,8 @@ impl Parser {
                 let mut items = Vec::new();
                 while !self.eat("]") {
                     items.push(self.expr()?);
-                    if !self.is("]") {
-                        self.need(",")?;
+                    if !self.is("]") && !self.eat(",") {
+                        return self.open_end("]");
                     }
                 }
                 return Ok(Expr {

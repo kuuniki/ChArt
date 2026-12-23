@@ -25,6 +25,7 @@ import { isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, show
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
 import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
 import { alerts, moveAlert } from '../state/alerts'
+import { needScripts } from '../state/scripts'
 import { GridThumb } from '../ui/GridPicker'
 import { Glyph, Icon } from '../ui/Icon'
 import { canAlert } from '../alerts/draft'
@@ -129,6 +130,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   useEffect(() => {
     if (some) void loadIndicators()
   }, [some])
+  useEffect(() => needScripts(config.indicators.map((i) => i.kind)), [config.indicators])
   useEffect(() => {
     if (ctl && lib) ctl.setIndicators(lib, config.indicators, config.split)
   }, [ctl, lib, config.indicators, config.split])

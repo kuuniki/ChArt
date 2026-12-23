@@ -6,6 +6,7 @@ import type { ProviderInfo } from '../lib/types'
 import { COLOR_SETS } from '../lib/workspace'
 import { account, prefs, saveState, setPrefs } from '../state/app'
 import { Notifications } from '../alerts/Notifications'
+import { fetching, setFetching } from '../state/scripts'
 import { settingsPart } from '../state/ui'
 import { Keys, useKeyForms } from './Keys'
 
@@ -42,12 +43,13 @@ export function SettingsBody() {
   const sources = useRef<HTMLElement>(null)
   const ready = forms !== null
   const notifications = useRef<HTMLElement>(null)
+  const imports = useRef<HTMLElement>(null)
   const part = settingsPart.value
   useLayoutEffect(() => {
     // The part before it has its full height only once the forms are there.
     if (!part || (part === 'sources' && !ready)) return
     settingsPart.value = null
-    ;(part === 'sources' ? sources : notifications).current?.scrollIntoView()
+    ;({ sources, notifications, scripts: imports })[part].current?.scrollIntoView()
   }, [ready, part])
   const offset = -new Date().getTimezoneOffset()
   const hours = `UTC${offset < 0 ? '\u2212' : '+'}${Math.floor(Math.abs(offset) / 60)}${offset % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`
@@ -82,6 +84,16 @@ export function SettingsBody() {
       <section class="group" ref={notifications}>
         <h2>Alerts</h2>
         <Notifications />
+      </section>
+      <section class="group" ref={imports}>
+        <h2>Indicators from TradingView</h2>
+        <button type="button" class="switch-row" role="switch" aria-checked={fetching.value} onClick={() => void setFetching(!fetching.value)}>
+          <span>
+            Get scripts by link or name
+            <small>Wickit asks tradingview.com only when you paste a link or search. Switch this off before other people use your Wickit.</small>
+          </span>
+          <i class="switch" />
+        </button>
       </section>
       <section class="group" ref={sources}>
         <h2>Data sources</h2>

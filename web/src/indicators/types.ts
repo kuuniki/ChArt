@@ -190,4 +190,31 @@ export interface Code {
   libraries: Record<string, string>
 }
 
+/** A script that is kept on the server, without its code. */
+export interface ScriptInfo {
+  id: string
+  name: string
+  short: string
+  author: string
+  link: string
+  licence: string
+  version: string
+  /** When its code was saved, in seconds. */
+  made: number
+}
+
+/** A script on TradingView. */
+export interface FoundScript {
+  part: string
+  name: string
+  author: string
+  link: string
+  likes: number
+  /** Its code can be read. */
+  open: boolean
+}
+
+/** What to bring in: from an address, from a list of results, or as pasted code. */
+export type Wanted = { link: string } | { part: string; author: string; link: string } | { source: string; id?: string }
+
 export type Learned = { meta: Meta; notes: string[] } | { line: number; problem: string }

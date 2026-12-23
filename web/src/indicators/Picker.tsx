@@ -3,15 +3,15 @@ import { infoOf } from '../data/market'
 import { symbolParts } from '../lib/format'
 import { gridCount } from '../lib/workspace'
 import { activeChart, addIndicator, changeIndicator, copyIndicators, layout, removeIndicator, updateChart } from '../state/app'
+import { isScript, loadScripts, nameOf, removeScript, scripts, showScript, troubles } from '../state/scripts'
 import { isPhone, overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
-import { labelOf } from './config'
+import { labelOf, type IndicatorConfig } from './config'
 import { indicators, indicatorsError, loadIndicators } from './engine'
-import type { Group, Meta } from './types'
+import type { Group } from './types'
 
 const GROUPS: [Group, string][] = [
-  ['script', 'From TradingView'],
   ['averages', 'Moving averages'],
   ['bands', 'Bands and channels'],
   ['trend', 'Trend'],
@@ -21,13 +21,11 @@ const GROUPS: [Group, string][] = [
   ['volume', 'Volume'],
 ]
 
-const matches = (m: Meta, query: string): boolean => {
-  const text = `${m.name} ${m.short} ${m.credit ? `${m.credit.author} tradingview` : m.id}`.toLowerCase()
-  return query
+const matches = (text: string, query: string): boolean =>
+  query
     .toLowerCase()
     .split(/\s+/)
-    .every((word) => text.includes(word))
-}
+    .every((word) => text.toLowerCase().includes(word))
 
 export function IndicatorPicker() {
   const [query, setQuery] = useState('')
@@ -37,8 +35,16 @@ export function IndicatorPicker() {
   const close = () => {
     overlay.value = null
   }
-  useEffect(() => void loadIndicators(), [])
-  const found = lib?.list.filter((m) => matches(m, query.trim())) ?? []
+  const bring = (text: string) => {
+    overlay.value = { kind: 'import', text }
+  }
+  useEffect(() => {
+    void loadIndicators()
+    if (!scripts.peek()) void loadScripts()
+  }, [])
+  const words = query.trim()
+  const found = lib?.list.filter((m) => m.group !== 'script' && matches(`${m.name} ${m.short} ${m.id}`, words)) ?? []
+  const brought = scripts.value?.filter((s) => matches(`${s.name} ${s.short} ${s.author} tradingview`, words)) ?? []
   const count = (kind: string) => chart.indicators.filter((i) => i.kind === kind).length
 
   return (
@@ -58,7 +64,9 @@ export function IndicatorPicker() {
           value={query}
           onInput={(e) => setQuery(e.currentTarget.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && query.trim() && found[0]) addIndicator(chart.id, found[0])
+            if (e.key !== 'Enter' || !words) return
+            if (brought[0]) void showScript(brought[0].id)
+            else if (found[0]) addIndicator(chart.id, found[0])
           }}
         />
         <button type="button" class="text-button" onClick={close}>
@@ -76,7 +84,7 @@ export function IndicatorPicker() {
             )}
           </div>
         )}
-        {lib && !query.trim() && (
+        {lib && !words && (
           <section>
             <h3>
               On {base}
@@ -85,7 +93,7 @@ export function IndicatorPicker() {
             <ul>
               {chart.indicators.map((c) => {
                 const meta = lib.find(c.kind)
-                if (!meta) return null
+                if (!meta) return isScript(c.kind) ? <Absent key={c.id} chart={chart.id} c={c} /> : null
                 const label = labelOf(meta, c)
                 return (
                   <li class="mine" key={c.id} data-off={c.off}>
@@ -148,6 +156,36 @@ export function IndicatorPicker() {
             )}
           </section>
         )}
+        {lib && (brought.length > 0 || !words) && (
+          <section>
+            <h3>From TradingView</h3>
+            <ul>
+              {brought.map((s) => (
+                <li class="mine" key={s.id}>
+                  <button type="button" class="add-row two" onClick={() => void showScript(s.id)}>
+                    <span>
+                      <b>{s.name}</b>
+                      <small>{s.author ? `By ${s.author}` : 'Your own code'}</small>
+                    </span>
+                    <small>{count(s.id) > 0 && <em>{count(s.id)} on chart</em>}</small>
+                    <Icon name="plus" size={16} />
+                  </button>
+                  <button type="button" class="square" title="Remove from Wickit" aria-label={`Remove ${s.name} from Wickit`} onClick={() => void removeScript(s)}>
+                    <Icon name="wastebasket" />
+                  </button>
+                </li>
+              ))}
+              {!words && (
+                <li>
+                  <button type="button" class="add-row" onClick={() => bring('')}>
+                    <Icon name="link" />
+                    <span>Add one by its link or name</span>
+                  </button>
+                </li>
+              )}
+            </ul>
+          </section>
+        )}
         {GROUPS.map(([group, title]) => {
           const list = found.filter((m) => m.group === group)
           return (
@@ -169,8 +207,36 @@ export function IndicatorPicker() {
             )
           )
         })}
-        {lib && found.length === 0 && <p class="empty">No indicator matches “{query.trim()}”.</p>}
+        {lib && words && (
+          <section>
+            <h3>{found.length + brought.length === 0 ? `Wickit has no indicator called “${words}” yet` : 'Something else?'}</h3>
+            <button type="button" class="add-row" onClick={() => bring(words)}>
+              <Icon name="link" />
+              <span>Look for “{words}” on TradingView</span>
+            </button>
+          </section>
+        )}
       </div>
     </Modal>
+  )
+}
+
+/** One on the chart whose script is still on its way, or gone. */
+function Absent({ chart, c }: { chart: string; c: IndicatorConfig }) {
+  // Read so that a name that arrives later is shown.
+  void scripts.value
+  const { name } = nameOf(c.kind)
+  return (
+    <li class="mine">
+      <span class="mine-name">
+        <span class="absent">
+          <b>{name}</b>
+          <small>{troubles.value[c.kind] ?? 'Loading'}</small>
+        </span>
+      </span>
+      <button type="button" class="square" title="Remove" aria-label={`Remove ${name}`} onClick={() => removeIndicator(chart, c.id, name)}>
+        <Icon name="wastebasket" />
+      </button>
+    </li>
   )
 }

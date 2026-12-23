@@ -11,6 +11,7 @@ export type ServerMessage =
   | { type: 'state'; key: string; rev: number }
   | { type: 'error'; message: string }
   | { type: 'alerts' }
+  | { type: 'scripts' }
   | { type: 'fired'; firing: Firing }
   | { type: 'pong' }
 

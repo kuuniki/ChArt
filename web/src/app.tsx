@@ -20,14 +20,18 @@ import {
   toggleSide,
   trackQuotes,
 } from './state/app'
+import { CodeSheet } from './indicators/CodeSheet'
+import { ImportSheet } from './indicators/Import'
 import { IndicatorPicker } from './indicators/Picker'
 import { IndicatorSettings } from './indicators/SettingsSheet'
 import { startAlerts } from './state/alerts'
 import { activeLayer, aimedPrice } from './state/drawings'
-import { covered, gridAnchor, hideToast, isPhone, openSearch, openSettings, overlay, screen, toast, type Screen } from './state/ui'
+import { startScripts } from './state/scripts'
+import { covered, gridAnchor, isPhone, openSearch, openSettings, modals, overlay, screen, type Screen } from './state/ui'
 import { DrawBar } from './draw/ui/DrawBar'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
+import { Toasts } from './ui/Toasts'
 import type { IconName } from './ui/icon-names'
 import { Glyph, Icon, Mark } from './ui/Icon'
 import { layoutMenu, LayoutsScreen, LINKS, newLayoutPrompt } from './ui/Layouts'
@@ -86,7 +90,9 @@ export function App() {
   const b = boot.value
   const ready = b.phase === 'ready'
   useEffect(() => {
-    if (ready) startAlerts()
+    if (!ready) return
+    startAlerts()
+    startScripts()
   }, [ready])
   if (b.phase === 'loading') {
     return (
@@ -117,7 +123,6 @@ export function App() {
 
 function Overlays() {
   const o = overlay.value
-  const t = toast.value
   const close = () => {
     overlay.value = null
   }
@@ -127,6 +132,8 @@ function Overlays() {
       {o?.kind === 'ask' && <Ask ask={o} />}
       {o?.kind === 'indicators' && <IndicatorPicker />}
       {o?.kind === 'indicator' && <IndicatorSettings key={o.id} chart={o.chart} id={o.id} back={o.back} />}
+      {o?.kind === 'import' && <ImportSheet text={o.text} />}
+      {o?.kind === 'code' && <CodeSheet key={o.id ?? 'new'} id={o.id} />}
       {o?.kind === 'alert' && (
         <AlertSheet key={o.id ?? 'new'} id={o.id} {...(o.id === null ? { price: o.price, line: o.line } : {})} />
       )}
@@ -142,24 +149,7 @@ function Overlays() {
         </Modal>
       )}
       <MenuHost />
-      <div class="toast-area" aria-live="polite">
-        {t && (
-          <div class="toast" key={t.id}>
-            <span>{t.text}</span>
-            {t.action && (
-              <button
-                type="button"
-                onClick={() => {
-                  t.action!.run()
-                  hideToast()
-                }}
-              >
-                {t.action.label}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {modals.value.length === 0 && <Toasts />}
     </>
   )
 }

@@ -33,6 +33,10 @@ export type Overlay =
   | { kind: 'indicators' }
   /** `back` returns to the list the person came from. */
   | { kind: 'indicator'; chart: string; id: string; back: boolean }
+  /** Bring in an indicator from TradingView, by its link or its name. */
+  | { kind: 'import'; text: string }
+  /** The code of a script: a new one, or one to edit. */
+  | { kind: 'code'; id: string | null }
   /** An alert to edit, or a new one that starts with these. */
   | { kind: 'alert'; id: string } | { kind: 'alert'; id: null; price?: number; line?: string }
   | { kind: 'ask'; title: string; label: string; value: string; action: string; done: (text: string) => void }
@@ -43,7 +47,7 @@ export const gridAnchor = signal<HTMLElement | null>(null)
 export const covered = computed(() => overlay.value !== null || menu.value !== null || gridAnchor.value !== null)
 
 /** The part of Settings to scroll to when it opens. */
-export type SettingsPart = 'sources' | 'notifications'
+export type SettingsPart = 'sources' | 'notifications' | 'scripts'
 export const settingsPart = signal<SettingsPart | null>(null)
 
 export function openSettings(part: SettingsPart | null = null): void {
@@ -69,6 +73,9 @@ export const pointAnchor = (x: number, y: number): Anchor => ({ getBoundingClien
 export function openMenu(anchor: Anchor, label: string, items: MenuItem[]): void {
   menu.value = { anchor, items, label }
 }
+
+/** Open dialogs, the topmost last. Nothing outside it can be seen or pressed, so messages have to be inside. */
+export const modals = signal<readonly object[]>([])
 
 export interface Toast {
   id: number

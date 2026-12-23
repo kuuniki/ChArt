@@ -86,7 +86,7 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
       <div class="settings">
         {credit && (
           <p class="fine credit">
-            By {credit.author || 'an unknown author'}
+            {credit.author ? `By ${credit.author}` : credit.link ? 'By an unknown author' : 'Your own code'}
             {credit.licence && `, ${credit.licence}`}
             {/^https:\/\//.test(credit.link) && (
               <>
@@ -145,6 +145,20 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
         )}
         {meta.cumulative && (
           <p class="fine">This adds up from the first bar that is loaded, so its height differs between charts. Its shape is what counts.</p>
+        )}
+        {meta.group === 'script' && (
+          <section class="group">
+            <h2>Code</h2>
+            <button
+              type="button"
+              class="button quiet"
+              onClick={() => {
+                overlay.value = { kind: 'code', id: meta.id }
+              }}
+            >
+              See or change the code
+            </button>
+          </section>
         )}
         {status && status.notes.length > 0 && (
           <section class="group">

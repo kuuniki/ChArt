@@ -63,7 +63,7 @@ async fn read(State(app): State<App>, Path(id): Path<String>) -> Result<Json<Val
         RawValue::from_string(saved.libraries).map_err(|e| Error::bad(e.to_string()))?;
     let a = saved.about;
     Ok(Json(json!({
-        "id": a.id, "name": a.name, "author": a.author, "link": a.link,
+        "id": a.id, "name": a.name, "author": a.author, "link": a.link, "made": a.made,
         "source": saved.source, "libraries": libraries,
     })))
 }

@@ -6,6 +6,7 @@ import { countsTicks } from '../data/market'
 import type { Series } from '../data/series'
 import type { ChartConfig } from '../lib/workspace'
 import { changeIndicator, removeIndicator, selectChart, updateChart } from '../state/app'
+import { isScript, nameOf, REMOVED, scripts, troubles } from '../state/scripts'
 import { isPhone, overlay, shortScreen } from '../state/ui'
 import { Glyph, Icon } from '../ui/Icon'
 import { labelOf, type IndicatorConfig } from './config'
@@ -50,7 +51,7 @@ export function IndicatorRows({
   const volume = countsTicks(config.symbol) ? 'ticks' : series?.partial.value ? 'partial' : ''
   const known = config.indicators.flatMap((c) => {
     const meta = lib.find(c.kind)
-    return meta ? [{ c, meta, box: boxes.find((b) => b.id === c.id) }] : []
+    return meta || isScript(c.kind) ? [{ c, meta, box: boxes.find((b) => b.id === c.id) }] : []
   })
   const main = known.filter((k) => !k.box)
   // The names stay inside the candle pane, whatever its height.
@@ -72,7 +73,7 @@ export function IndicatorRows({
       {main.length > 0 && (
         <div class="rows-main" style={{ top: `${top}px` }}>
           {(dense ? main : shown).map((k) => (
-            <Row key={k.c.id} chart={config.id} c={k.c} meta={k.meta} volume={volume} />
+            k.meta ? <Row key={k.c.id} chart={config.id} c={k.c} meta={k.meta} volume={volume} /> : <Absent key={k.c.id} chart={config.id} c={k.c} />
           ))}
           {foldable && (
             <div class="fold">
@@ -104,12 +105,46 @@ export function IndicatorRows({
       {known.map(
         (k) =>
           k.box &&
+          k.meta &&
           k.box.height > 24 && (
             // The chart library's logo stands at the bottom left of the last pane; a low one has no room for both.
             <div key={k.c.id} class="rows-pane" data-logo={k.box === last && k.box.height < 60} style={{ top: `${k.box.top}px` }}>
               <Row chart={config.id} c={k.c} meta={k.meta} volume={volume} />
             </div>
           ),
+      )}
+    </div>
+  )
+}
+
+/** A script that is still on its way, or gone. */
+function Absent({ chart, c }: { chart: string; c: IndicatorConfig }) {
+  // Read so that a name that arrives later is shown.
+  void scripts.value
+  const name = nameOf(c.kind).short
+  const why = troubles.value[c.kind]
+  const open = () => {
+    selectChart(chart)
+    overlay.value = { kind: 'indicators' }
+  }
+  return (
+    <div class="indicator-row" data-off={c.off}>
+      <button type="button" class="indicator-name" data-long={name.length > 16} title={why ?? 'Loading'} onClick={open}>
+        {name}
+      </button>
+      {why ? (
+        <button type="button" class="indicator-error" title={why} onClick={open}>
+          {why === REMOVED ? 'removed' : 'not loaded'}
+        </button>
+      ) : (
+        <small class="indicator-volume">loading</small>
+      )}
+      {!isPhone.value && (
+        <span class="indicator-buttons">
+          <button type="button" title="Remove" aria-label={`Remove ${name}`} onClick={() => removeIndicator(chart, c.id, name)}>
+            <Icon name="wastebasket" size={16} />
+          </button>
+        </span>
       )}
     </div>
   )

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
-import { isPhone, type Anchor } from '../state/ui'
+import { isPhone, modals, type Anchor } from '../state/ui'
+import { Toasts } from './Toasts'
 
 interface Props {
   class: string
@@ -23,6 +24,7 @@ export function Modal({ class: name, label, anchor, close, children }: Props) {
     const el = ref.current!
     const before = document.activeElement
     el.showModal()
+    modals.value = [...modals.peek(), ref]
     if (anchor && !isPhone.peek()) {
       const a = anchor.getBoundingClientRect()
       const w = el.offsetWidth
@@ -32,6 +34,7 @@ export function Modal({ class: name, label, anchor, close, children }: Props) {
       el.style.top = `${below ? a.bottom + 6 : Math.max(8, a.top - h - 6)}px`
     }
     return () => {
+      modals.value = modals.peek().filter((m) => m !== ref)
       if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true })
     }
   }, [])
@@ -53,6 +56,7 @@ export function Modal({ class: name, label, anchor, close, children }: Props) {
       }}
     >
       {children}
+      {modals.value.at(-1) === ref && <Toasts />}
     </dialog>
   )
 }
