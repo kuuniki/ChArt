@@ -413,6 +413,9 @@ async fn forex_days_end_at_five_in_new_york() {
         .await;
     let close = price("XAU_USD", t("2026-03-10T21:00:00Z"));
     assert!((quote["open24h"].as_f64().unwrap() - close).abs() < 0.01);
+    // A symbol that the watchlist already streams gets a chart.
+    browser.sub("oanda:XAU_USD", "1h").await;
+    bar(&mut browser, "oanda:XAU_USD", |_| true).await;
 }
 
 #[tokio::test]

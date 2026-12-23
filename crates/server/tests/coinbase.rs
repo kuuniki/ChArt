@@ -183,6 +183,31 @@ async fn live_trades_gaps_and_reconnects() {
     .await;
 }
 
+/// The source confirms a symbol once, however many timeframes follow.
+#[tokio::test]
+async fn a_timeframe_opened_later_is_live_too() {
+    let fake = Fake::coinbase().await;
+    let server = Server::with_coinbase(&fake).await;
+    let mut page = server.browser().await;
+    early_in_a_minute().await;
+    let now = clock::now();
+    page.sub("coinbase:BTC-USD", "1m").await;
+    page.until("bars at 1m", |m| m["type"] == "bar").await;
+    fake.send(trade(100, now, 5000.0));
+    page.until("the trade", |m| m["bar"][4] == 5000.0).await;
+
+    for tf in ["5m", "4h"] {
+        page.sub("coinbase:BTC-USD", tf).await;
+        page.until("bars there", |m| m["type"] == "bar" && m["tf"] == tf)
+            .await;
+    }
+    fake.send(trade(101, now, 5001.0));
+    page.until("the next trade", |m| {
+        m["tf"] == "5m" && m["bar"][4] == 5001.0
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn quotes_and_lingering_subscriptions() {
     let fake = Fake::coinbase().await;

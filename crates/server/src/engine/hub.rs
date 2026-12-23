@@ -61,6 +61,9 @@ struct Inner {
     message: Option<String>,
     /// The same for single symbols.
     notices: HashMap<String, String>,
+    /// Streams that started since the source went live. A source says so once per symbol, or not at
+    /// all when a chart comes back at once, so a new series cannot count on hearing it again.
+    started: BTreeSet<Sub>,
     series: HashMap<(String, Timeframe), Series>,
     quotes: HashMap<String, Quote>,
 }
@@ -100,6 +103,7 @@ impl Hub {
                 state: State::Idle,
                 message: None,
                 notices: HashMap::new(),
+                started: BTreeSet::new(),
                 series: HashMap::new(),
                 quotes: HashMap::new(),
             }),
@@ -141,7 +145,12 @@ impl Hub {
             return false;
         };
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut guard = self.inner.lock().unwrap();
+            let inner = &mut *guard;
+            let running = [None, Some(base)].into_iter().any(|tf| {
+                let native = native.to_owned();
+                inner.started.contains(&Sub { native, tf })
+            });
             let series = inner
                 .series
                 .entry((native.to_owned(), base))
@@ -154,7 +163,7 @@ impl Hub {
                     ),
                     watchers: HashMap::new(),
                     idle_since: None,
-                    sync_at: None,
+                    sync_at: running.then(Instant::now),
                     synced_at: None,
                     failures: 0,
                     announce: false,
@@ -179,7 +188,7 @@ impl Hub {
             if let Some(message) = inner.notices.get(native) {
                 client.notice(&self.feed.symbol(native).into(), Some(message.clone()));
             }
-            self.publish(&inner);
+            self.publish(inner);
         }
         self.wake.notify_one();
         true
@@ -344,6 +353,7 @@ impl Hub {
                         }
                     }
                 }
+                inner.started.insert(Sub { native, tf });
             }
             LiveEvent::Status { state } => {
                 if inner.state == state {
@@ -353,6 +363,7 @@ impl Hub {
                 if state == State::Live {
                     inner.message = None;
                 } else {
+                    inner.started.clear();
                     for series in inner.series.values_mut() {
                         series.epoch += 1;
                         series.sync_at = None;
