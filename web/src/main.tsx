@@ -1,6 +1,7 @@
 import '@fontsource-variable/atkinson-hyperlegible-next/wght.css'
 import './styles/tokens.css'
 import './styles/app.css'
+import './draw/draw.css'
 import { render } from 'preact'
 import { App } from './app'
 

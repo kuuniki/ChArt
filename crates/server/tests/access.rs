@@ -114,6 +114,29 @@ async fn state_syncs_and_conflicts() {
     assert_eq!(put("prefs", sized(256 * 1024), &origin).await.0, 413);
     assert_eq!(put("prefs", sized(600 * 1024), &origin).await.0, 413);
     assert_eq!(put("prefs", sized(256 * 1024 - 2), &origin).await.0, 200);
+
+    // Every symbol has a document for its drawings, and only symbols that can exist.
+    let source = server.get("/api/providers").await.1[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let body = json!({"rev": 0, "value": {"drawings": []}}).to_string();
+    let draw = format!("draw%3A{source}%3ABTC%2FUSD");
+    assert_eq!(put(&draw, body.clone(), &origin).await.0, 200);
+    let note = browser
+        .until("the drawings", |m| {
+            m["key"] != "prefs" && m["type"] == "state"
+        })
+        .await;
+    assert_eq!(note["key"], format!("draw:{source}:BTC/USD"));
+    for bad in [
+        "draw%3A",
+        "draw%3Anobody%3ABTC-USD",
+        &format!("draw%3A{source}"),
+        &format!("draw%3A{source}%3A..%2F..%2Fx%20y"),
+    ] {
+        assert_eq!(put(bad, body.clone(), &origin).await.0, 404, "{bad}");
+    }
 }
 
 #[tokio::test]

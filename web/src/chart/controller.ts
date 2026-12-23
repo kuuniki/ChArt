@@ -20,9 +20,11 @@ import { signal } from '@preact/signals'
 import { barsNeeded, type IndicatorConfig } from '../indicators/config'
 import type { Indicators } from '../indicators/engine'
 import { IndicatorLayer } from '../indicators/layer'
+import { DrawingLayer, type DrawingLayerOptions } from '../draw/index'
 import { plainId } from '../data/market'
 import type { Series } from '../data/series'
 import { lowerBound } from '../lib/bars'
+import { forexDay } from '../lib/newyork'
 import { formatAxisMark, formatPrice, formatStamp, guessTick, type Zone } from '../lib/format'
 import { cancelFrame, onFrame } from '../lib/frame'
 import { isDaily, tfSeconds } from '../lib/timeframe'
@@ -67,6 +69,7 @@ export class ChartController {
   onReading: (r: Reading) => void = () => {}
   onSplit: (split: Record<string, number>) => void = () => {}
   readonly layer: IndicatorLayer
+  readonly drawings: DrawingLayer
 
   private readonly host: HTMLElement
   private readonly scale = new ZonedTimeScale()
@@ -97,7 +100,7 @@ export class ChartController {
   private partialDown = ''
   private wanted: { lib: Indicators; configs: readonly IndicatorConfig[]; split: Record<string, number> } | null = null
 
-  constructor(host: HTMLElement, look: Look) {
+  constructor(host: HTMLElement, look: Look, drawing: Pick<DrawingLayerOptions, 'tool' | 'magnet' | 'say'>) {
     this.host = host
     this.look = look
     this.chart = createChartEx<Time, ZonedTimeScale>(host, this.scale, {
@@ -135,6 +138,16 @@ export class ChartController {
     })
     this.volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } })
     this.layer = new IndicatorLayer(this.chart, this.candles, host)
+    this.drawings = new DrawingLayer({
+      ...drawing,
+      chart: this.chart,
+      series: this.candles,
+      host,
+      bars: () => this.series?.bars ?? [],
+      tfSeconds: () => tfSeconds(this.series?.tf ?? '1h'),
+      formatTime: (t) => formatStamp(t, this.look.zone, this.scale.daily),
+      align: (t) => (this.look.market === 'forex' ? forexDay(t) : t),
+    })
     this.applyLook(look)
 
     this.chart.timeScale().subscribeVisibleLogicalRangeChange(this.onRange)
@@ -280,6 +293,7 @@ export class ChartController {
     cancelFrame(this.readScale)
     cancelFrame(this.readSplit)
     this.stopSeries()
+    this.drawings.destroy()
     this.layer.destroy()
     for (const fn of this.undo) fn()
     this.chart.remove()

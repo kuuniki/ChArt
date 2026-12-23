@@ -47,9 +47,9 @@ export const api = {
     if (before !== null) query.set('before', String(before))
     return call<CandlesResponse>(`/api/candles?${query}`, signal ? { signal } : {})
   },
-  getState: (key: string) => call<Stored>(`/api/state/${key}`),
+  getState: (key: string) => call<Stored>(`/api/state/${encodeURIComponent(key)}`),
   putState: (key: string, rev: number, value: unknown, keepalive = false) =>
-    call<{ rev: number }>(`/api/state/${key}`, {
+    call<{ rev: number }>(`/api/state/${encodeURIComponent(key)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rev, value }),

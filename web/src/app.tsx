@@ -15,13 +15,16 @@ import {
   selectLayout,
   shownCharts,
   start,
+  toggleDraw,
   toggleLink,
   toggleRail,
   trackQuotes,
 } from './state/app'
 import { IndicatorPicker } from './indicators/Picker'
 import { IndicatorSettings } from './indicators/SettingsSheet'
+import { activeLayer } from './state/drawings'
 import { covered, gridAnchor, hideToast, isPhone, openSearch, openSettings, overlay, screen, toast, type Screen } from './state/ui'
+import { DrawBar } from './draw/ui/DrawBar'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
 import type { IconName } from './ui/icon-names'
@@ -42,8 +45,12 @@ effect(() => {
 })
 
 function onKey(e: KeyboardEvent): void {
-  if (covered.peek() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.target instanceof HTMLInputElement) return
+  if (covered.peek() || e.defaultPrevented) return
+  if (activeLayer.peek()?.key(e)) return e.preventDefault()
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+  // The browser closes an open panel on Escape, and nothing behind it.
+  if (document.querySelector(':popover-open')) return
   if (e.key === 'Escape' && maximised.peek()) maximised.value = null
   else if (e.key === '/') {
     e.preventDefault()
@@ -167,7 +174,7 @@ function Grid() {
 function Desktop() {
   const l = layout.value
   return (
-    <div class="desktop" data-rail={device.value.rail} data-solo={l.grid === '1' || maximised.value !== null}>
+    <div class="desktop" data-rail={device.value.rail} data-draw={device.value.draw} data-solo={l.grid === '1' || maximised.value !== null}>
       <header class="topbar">
         <button
           type="button"
@@ -211,6 +218,16 @@ function Desktop() {
         <Status />
         <button
           type="button"
+          class="draw-toggle"
+          aria-pressed={device.value.draw}
+          title={device.value.draw ? 'Hide the drawing tools' : 'Show the drawing tools'}
+          onClick={toggleDraw}
+        >
+          <Icon name="pencil" />
+          Draw
+        </button>
+        <button
+          type="button"
           class="grid-button"
           title="Charts on screen"
           onClick={(e) => {
@@ -243,6 +260,7 @@ function Desktop() {
           <Watchlist />
         </aside>
       )}
+      {device.value.draw && activeLayer.value && <DrawBar layer={activeLayer.value} />}
       <Grid />
     </div>
   )

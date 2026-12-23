@@ -13,6 +13,7 @@
 | Keys | Entered in Settings, tested before they are saved, encrypted on the NAS, never sent back to a browser |
 | Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
 | Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
+| Drawings | Belong to the symbol, not to the chart or layout, and sync between devices. "Ext" and regular hours share them |
 | Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
 
 ## Data and licence limits

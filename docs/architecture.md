@@ -93,7 +93,7 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 * `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind}]`, best match first (exact base, then major quotes USD/USDT/EUR)
 * `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
-* `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset); `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`.
+* `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`.
   Keys: `workspace`, `watchlist`, `prefs`. Max 256 KB each.
 * Errors: `{error: "plain sentence"}` with a fitting status.
 * `GET /healthz` → `ok`, no auth.
@@ -134,6 +134,21 @@ so a new indicator needs no web code.
 * A chart saves `indicators` (`{id, kind, settings, styles, off}`, only what differs from the defaults), `split` (pane heights) and `volume`.
   A kind this version does not know is kept and skipped.
 
+## Drawings
+
+`web/src/draw/` is one layer per chart (`DrawingLayer`, a chart primitive) over one store per symbol (`DrawingStore`).
+Charts of the same symbol share the store, so a line drawn on one appears on the others while it is being dragged.
+
+* A drawing is a kind, one to three points of time and price (a brush has more), a colour, a width and a line style. The times are
+  real times, not bar numbers: on another timeframe a point sits on the bar that contains it. Daily forex bars are labelled with
+  the trading date, so `Camera.align` maps a time to its trading day (17:00 New York) first.
+* `tools.ts` turns a drawing into lines, areas and labels, `scene.ts` places those on the screen and finds what is under the
+  pointer, `render.ts` paints. None of them knows about the page, which is why they can be tested without one.
+* Saved under the state key `draw:<symbol id>`, merged by drawing id when two devices edit at once. A drawing of a kind this
+  version does not know is kept and saved back, never dropped. At most 500 drawings and 240 KB per symbol.
+* The picked tool and the magnet are shared by all charts: the next press on any chart draws there.
+* On a touch screen the aiming point sits above the finger; a second finger cancels the gesture so the chart can be pinched.
+
 ## Interface
 
 Name: Wickit. Dark only. Tokens in `web/src/styles/tokens.css`:
@@ -146,9 +161,10 @@ It is the only decorative element.
 
 * **Desktop**: top bar 48 px (name, saved layout tabs, grid picker, link toggles for symbol / timeframe / crosshair, settings);
   watchlist rail left, 264 px, collapsible; chart grid fills the rest. Active chart has a beeswax outline.
+  A column of drawing tools stands left of the charts and can be hidden; the buttons of the selected drawing float over its chart.
   Chart header: symbol button, last price and change, timeframe chips (collapse to one button when narrow), countdown, maximise.
 * **Phone**: one chart at a time full width, swipe on the header (never on the chart) or dots to change chart;
-  a tool row (indicators, log scale, auto scale) and timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
+  a tool row (indicators, draw, log scale, auto scale; while drawing it holds the drawing tools instead) and timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
 * **Grids**: 1, 2 side by side, 2 stacked, 3, 4, 6, 8, 9, 12, 16. Shrinking a grid keeps the hidden charts' settings.
 * **States**: loading, empty, error with retry, feed offline, end of history. Text says what to do.
 * Lightweight Charts' TradingView attribution logo stays on (licence); in grids of 4+ show it on one chart and link in Settings.

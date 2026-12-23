@@ -20,9 +20,13 @@ import {
 } from '../state/app'
 import { indicators, loadIndicators } from '../indicators/engine'
 import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
-import { isPhone, openMenu, openSearch, openSettings, overlay } from '../state/ui'
+import { activeLayer, addLayer, drawingsOf, magnet, tool } from '../state/drawings'
+import { isPhone, openMenu, openSearch, openSettings, overlay, showToast } from '../state/ui'
+import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
+import { DrawStrip } from '../draw/ui/DrawStrip'
 import { GridThumb } from '../ui/GridPicker'
 import { Glyph, Icon } from '../ui/Icon'
+import type { DrawingLayer } from '../draw/index'
 import { CANDLES } from './colors'
 import { ChartController, type Look, type Reading } from './controller'
 
@@ -63,7 +67,12 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const look: Look = { colors, zone, log, logo, fontSize, linkCrosshair, volume, market }
 
   useLayoutEffect(() => {
-    const c = new ChartController(host.current!, look)
+    const c = new ChartController(host.current!, look, {
+      tool,
+      magnet,
+      say: (text, undo) => showToast(text, undo && { label: 'Undo', run: undo }),
+    })
+    const forget = addLayer(id, c.drawings)
     c.onReading = (r) => {
       showReading(r, legend.current, price.current)
       newest.value = r.last?.[4] ?? null
@@ -71,7 +80,10 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     }
     c.onSplit = (split) => updateChart(id, { split })
     setCtl(c)
-    return () => c.destroy()
+    return () => {
+      forget()
+      c.destroy()
+    }
   }, [])
 
   useEffect(() => {
@@ -83,6 +95,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     return () => pool.release(s)
   }, [ctl, feed, tf])
 
+  useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
   useEffect(() => ctl?.applyLook(look), [ctl, colors, zone, log, logo, fontSize, linkCrosshair, volume, market])
 
@@ -223,28 +236,58 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
           </span>
         </div>
         {ctl && lib && some && <IndicatorRows config={config} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
+        {!phone && ctl && <Editing layer={ctl.drawings} />}
         {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} />}
       </div>
       {phone && ctl && (
         <div class="phone-bar">
-          <button
-            type="button"
-            class="tool"
-            onClick={() => {
-              overlay.value = { kind: 'indicators' }
-            }}
-          >
-            <Icon name="bar-chart" />
-            <span>Indicators</span>
-          </button>
-          <span class="spacer" />
-          <ScaleButtons ctl={ctl} config={config} />
+          <PhoneRow ctl={ctl} config={config} />
           <div class="phone-chips" role="radiogroup" aria-label="Timeframe">
             <TimeframeChips tf={tf} pick={(t) => updateChart(id, { tf: t })} />
           </div>
         </div>
       )}
     </section>
+  )
+}
+
+/** Over the chart: the next step of a tool, or the buttons of the selected drawing. */
+function Editing({ layer }: { layer: DrawingLayer }) {
+  const kind = layer.tool.value
+  const d = layer.selected.value
+  if (kind) return activeLayer.value === layer ? <ToolHint layer={layer} kind={kind} float /> : null
+  return d && <DrawStrip layer={layer} d={d} float />
+}
+
+/** The phone's first row changes with what the finger is doing, so nothing covers the chart. */
+function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }) {
+  const layer = ctl.drawings
+  const drawing = useSignal(false)
+  const kind = layer.tool.value
+  const d = layer.selected.value
+  if (kind) return <ToolHint layer={layer} kind={kind} />
+  if (d) return <DrawStrip layer={layer} d={d} />
+  if (drawing.value) return <DrawRow layer={layer} close={() => (drawing.value = false)} />
+  return (
+    <>
+      <button
+        type="button"
+        class="tool"
+        aria-label="Indicators"
+        onClick={() => {
+          overlay.value = { kind: 'indicators' }
+        }}
+      >
+        <Icon name="bar-chart" />
+        <span>Indicators</span>
+      </button>
+      <button type="button" class="tool" aria-label="Draw" onClick={() => (drawing.value = true)}>
+        <Icon name="pencil" />
+        <span>Draw</span>
+      </button>
+      <span class="spacer" />
+      <ScaleButtons ctl={ctl} config={config} />
+    </>
   )
 }
 

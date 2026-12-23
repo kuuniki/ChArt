@@ -41,14 +41,27 @@ const cache = {
   write: (key: string, text: string) => localStorage.setItem(`wickit.doc.${key}`, text),
 }
 
-export const watchDoc = new SyncedDoc('watchlist', (raw) => migrateWatchlists(raw, DEFAULT_SYMBOLS), backend, cache)
+// Every document has its own shape; here they are only saved and fetched.
+const docs = signal<ReadonlyMap<string, SyncedDoc<any>>>(new Map())
+function makeDoc<T>(key: string, migrate: (raw: unknown) => T): SyncedDoc<T> {
+  const doc = new SyncedDoc(key, migrate, backend, cache)
+  docs.value = new Map(docs.peek()).set(key, doc)
+  return doc
+}
+/** A document that is only needed once something shows it. Fetches it at once. */
+export function openDoc<T>(key: string, migrate: (raw: unknown) => T): SyncedDoc<T> {
+  const doc = makeDoc(key, migrate)
+  void doc.pull().catch(() => {})
+  return doc
+}
+
+export const watchDoc = makeDoc('watchlist', (raw) => migrateWatchlists(raw, DEFAULT_SYMBOLS))
 const firstSymbols = (): string[] => watchDoc.value.peek().lists[0]?.symbols ?? DEFAULT_SYMBOLS
-export const workDoc = new SyncedDoc('workspace', (raw) => migrateWorkspace(raw, firstSymbols()), backend, cache)
-export const prefsDoc = new SyncedDoc('prefs', migratePrefs, backend, cache)
-const docs = { watchlist: watchDoc, workspace: workDoc, prefs: prefsDoc }
+export const workDoc = makeDoc('workspace', (raw) => migrateWorkspace(raw, firstSymbols()))
+export const prefsDoc = makeDoc('prefs', migratePrefs)
 
 export const saveState = computed(() => {
-  const all = [watchDoc.saving.value, workDoc.saving.value, prefsDoc.saving.value]
+  const all = [...docs.value.values()].map((d) => d.saving.value)
   return all.includes('failed') ? 'failed' : all.includes('saving') ? 'saving' : 'saved'
 })
 
@@ -58,10 +71,12 @@ interface Device {
   list: string
   chart: Record<string, string>
   rail: boolean
+  /** The drawing tools are open. */
+  draw: boolean
 }
 
 function readDevice(): Device {
-  const fallback: Device = { layout: '', list: '', chart: {}, rail: true }
+  const fallback: Device = { layout: '', list: '', chart: {}, rail: true, draw: !matchMedia('(max-width: 760px)').matches }
   try {
     const saved = JSON.parse(localStorage.getItem('wickit.device') ?? '{}') as Partial<Device>
     return { ...fallback, ...saved, chart: { ...saved.chart } }
@@ -122,6 +137,7 @@ export function selectLayout(id: string): void {
   })
 }
 
+export const toggleDraw = (): void => setDevice({ draw: !device.peek().draw })
 export const toggleRail = (): void => setDevice({ rail: !device.peek().rail })
 export const selectList = (id: string): void => setDevice({ list: id })
 
@@ -361,14 +377,14 @@ export async function start(): Promise<void> {
   if (!started) {
     started = true
     startMarket(
-      (key, rev) => docs[key as keyof typeof docs]?.noticed(rev),
+      (key, rev) => docs.peek().get(key)?.noticed(rev),
       () => {
-        for (const d of Object.values(docs)) void (d.dirty ? d.flush() : d.pull()).catch(() => {})
+        for (const d of docs.peek().values()) void (d.dirty ? d.flush() : d.pull()).catch(() => {})
       },
     )
     // Pages that iOS closes never run timers again, so unsaved work goes out as they hide.
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) for (const d of Object.values(docs)) void d.flush(true)
+      if (document.hidden) for (const d of docs.peek().values()) void d.flush(true)
     })
     void loadProviders()
   }

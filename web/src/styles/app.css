@@ -97,6 +97,7 @@ a {
 .text-button,
 .tab,
 .tf-button,
+.draw-toggle,
 .grid-button {
   height: var(--hit);
   padding: 0 10px;
@@ -134,6 +135,7 @@ a {
   .tab:hover,
   .tf-button:hover,
   .grid-button:hover,
+  .draw-toggle:hover,
   .symbol:hover,
   .list-name:hover {
     background: var(--lifted);
@@ -150,11 +152,16 @@ a {
 /* Desktop shell */
 .desktop {
   display: grid;
-  grid-template: var(--bar) minmax(0, 1fr) / 264px minmax(0, 1fr);
+  --rail: 264px;
+  --draw: 0px;
+  grid-template: var(--bar) minmax(0, 1fr) / var(--rail) var(--draw) minmax(0, 1fr);
   height: 100%;
 }
 .desktop[data-rail='false'] {
-  grid-template-columns: 0 minmax(0, 1fr);
+  --rail: 0px;
+}
+.desktop[data-draw='true'] {
+  --draw: 45px;
 }
 .topbar {
   grid-column: 1 / -1;
@@ -197,10 +204,14 @@ a {
   color: var(--beeswax);
   font-weight: 600;
 }
-.grid-button {
+.grid-button,
+.draw-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.draw-toggle[aria-pressed='true'] {
+  color: var(--beeswax);
 }
 .links {
   display: flex;
@@ -236,7 +247,7 @@ a {
 
 /* Chart grid */
 .grid {
-  grid-column: 2;
+  grid-column: 3;
   display: grid;
   gap: 1px;
   min-height: 0;
@@ -1803,6 +1814,11 @@ a.button {
   .toast-area {
     bottom: calc(76px + var(--bottom));
   }
+  /* Above the chart's own rows, which hold what is needed next. */
+  .phone:has(.phone-bar) ~ .toast-area,
+  .phone:has(.phone-bar) .toast-area {
+    bottom: calc(168px + var(--bottom));
+  }
   .toast button {
     height: 44px;
   }
@@ -1839,6 +1855,10 @@ a.button {
   }
   .phone-bar {
     flex-wrap: nowrap;
+  }
+  .phone:has(.phone-bar) .toast-area,
+  .phone:has(.phone-bar) ~ .toast-area {
+    bottom: calc(60px + var(--bottom));
   }
   .phone-bar .tool span,
   .phone-bar .spacer {

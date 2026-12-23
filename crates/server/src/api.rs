@@ -19,7 +19,7 @@ use crate::{
     auth::{self, Identity},
     clock,
     engine::{Source, history::HistoryError},
-    providers::{Hours, ProviderError, SymbolInfo, TestReport, Volume},
+    providers::{Hours, ProviderError, SymbolInfo, TestReport, Volume, plausible_native},
     store::{Put, Versioned},
     symbols,
     vault::{KeyForm, KeyStatus, Secrets, VaultError},
@@ -327,16 +327,24 @@ async fn candles(
     }))
 }
 
-fn state_key(key: &str) -> Result<&'static str> {
-    STATE_KEYS
-        .into_iter()
-        .find(|k| *k == key)
+/// The fixed documents, and one with the drawings of each symbol.
+fn state_key(app: &App, key: String) -> Result<String> {
+    let known = STATE_KEYS.contains(&key.as_str())
+        || key
+            .strip_prefix("draw:")
+            .and_then(|symbol| symbol.split_once(':'))
+            .is_some_and(|(source, native)| {
+                let mut sources = app.engine.sources.iter();
+                sources.any(|s| s.hub.info().id == source) && plausible_native(native)
+            });
+    known
+        .then_some(key)
         .ok_or_else(|| Error::new(StatusCode::NOT_FOUND, "There is no setting with this name."))
 }
 
 async fn read_state(State(app): State<App>, Path(key): Path<String>) -> Result<Json<Versioned>> {
-    let key = state_key(&key)?;
-    Ok(Json(app.store.call(move |s| s.state(key)).await?))
+    let key = state_key(&app, key)?;
+    Ok(Json(app.store.call(move |s| s.state(&key)).await?))
 }
 
 #[derive(Deserialize)]
@@ -350,7 +358,7 @@ async fn write_state(
     Path(key): Path<String>,
     body: std::result::Result<Bytes, axum::extract::rejection::BytesRejection>,
 ) -> Result<Response> {
-    let key = state_key(&key)?;
+    let key = state_key(&app, key)?;
     let too_big = || {
         Error::new(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -363,13 +371,14 @@ async fn write_state(
     if write.value.get().len() > MAX_STATE {
         return Err(too_big());
     }
+    let name = key.clone();
     let put = app
         .store
-        .call(move |s| s.put_state(key, write.rev, write.value.get()))
+        .call(move |s| s.put_state(&name, write.rev, write.value.get()))
         .await?;
     Ok(match put {
         Put::Saved(rev) => {
-            app.engine.clients.each(|c| c.saved(key, rev));
+            app.engine.clients.each(|c| c.saved(&key, rev));
             Json(json!({"rev": rev})).into_response()
         }
         Put::Conflict(current) => (StatusCode::CONFLICT, Json(current)).into_response(),
