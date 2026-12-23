@@ -1,13 +1,14 @@
 import type { RefObject } from 'preact'
 import { useLayoutEffect } from 'preact/hooks'
 import type { ChartController, Reading } from '../chart/controller'
-import { formatPrice, formatVolume } from '../lib/format'
-import { countsTicks } from '../data/market'
+import { formatPercent, formatPrice, formatVolume, symbolParts } from '../lib/format'
+import type { Rival } from '../chart/rivals'
+import { countsTicks, infoOf, pool } from '../data/market'
 import type { BarSource } from '../data/series'
 import type { ChartConfig } from '../lib/workspace'
-import { changeIndicator, removeIndicator, selectChart, updateChart } from '../state/app'
+import { changeIndicator, layout, removeIndicator, removeRival, selectChart, updateChart } from '../state/app'
 import { isScript, nameOf, REMOVED, scripts, troubles } from '../state/scripts'
-import { isPhone, overlay, shortScreen } from '../state/ui'
+import { isPhone, openMenu, overlay, shortScreen } from '../state/ui'
 import { Glyph, Icon } from '../ui/Icon'
 import { labelOf, type IndicatorConfig } from './config'
 import type { Indicators } from './engine'
@@ -33,6 +34,7 @@ const ROW = 20
 /** Names, current values and buttons of a chart's indicators, over the pane each one is drawn in. */
 export function IndicatorRows({
   config,
+  rivals,
   ctl,
   lib,
   root,
@@ -40,8 +42,10 @@ export function IndicatorRows({
   series,
 }: {
   config: ChartConfig
+  rivals: readonly Rival[]
   ctl: ChartController
-  lib: Indicators
+  /** Null until the first indicator is wanted. */
+  lib: Indicators | null
   root: RefObject<HTMLDivElement | null>
   /** Many small charts: names only, side by side. */
   dense: boolean
@@ -50,28 +54,32 @@ export function IndicatorRows({
   const boxes = ctl.layer.panes.value
   const volume = countsTicks(config.symbol) ? 'ticks' : series?.partial.value ? 'partial' : ''
   const known = config.indicators.flatMap((c) => {
-    const meta = lib.find(c.kind)
+    const meta = lib?.find(c.kind) ?? null
+    if (!lib) return []
     return meta || isScript(c.kind) ? [{ c, meta, box: boxes.find((b) => b.id === c.id) }] : []
   })
   const main = known.filter((k) => !k.box)
   // The names stay inside the candle pane, whatever its height.
   const top = isPhone.value && !shortScreen.value ? 44 : 25
   const candles = boxes[0]?.height ?? Infinity
-  const room = Math.max(1, Math.floor((candles - top - 4) / ROW))
+  const room = Math.max(1, Math.floor((candles - top - 4) / ROW) - rivals.length)
   const foldable = !dense && main.length > 1
   const lines = main.length + (foldable ? 1 : 0)
   const shown = config.folded && foldable ? [] : lines > room ? main.slice(0, Math.max(0, room - 1)) : main
   const left = main.length - shown.length
   const last = boxes.at(-1)
   useLayoutEffect(() => {
-    ctl.layer.head = top + (dense ? 1 : shown.length + (foldable ? 1 : 0)) * ROW + 4
+    ctl.layer.head = top + (dense ? 1 : rivals.length + shown.length + (foldable ? 1 : 0)) * ROW + 4
     // New rows start empty; the next frame fills them.
     ctl.readSoon()
   })
   return (
     <div ref={root} class={dense ? 'indicator-rows dense' : 'indicator-rows'}>
-      {main.length > 0 && (
+      {main.length + rivals.length > 0 && (
         <div class="rows-main" style={{ top: `${top}px` }}>
+          {rivals.map((r) => (
+            <RivalRow key={r.symbol} chart={config.id} r={r} />
+          ))}
           {(dense ? main : shown).map((k) => (
             k.meta ? <Row key={k.c.id} chart={config.id} c={k.c} meta={k.meta} volume={volume} /> : <Absent key={k.c.id} chart={config.id} c={k.c} />
           ))}
@@ -113,6 +121,32 @@ export function IndicatorRows({
             </div>
           ),
       )}
+    </div>
+  )
+}
+
+/** A symbol that the chart is compared with, and its change since the left edge of the screen. */
+function RivalRow({ chart, r }: { chart: string; r: Rival }) {
+  const { base, quote } = symbolParts(r.symbol, infoOf(r.symbol).value ?? undefined)
+  const name = quote ? `${base}/${quote}` : base
+  const failed = pool.get(r.symbol, layout.value.charts.find((c) => c.id === chart)?.tf ?? '1h')?.state.value === 'error'
+  return (
+    <div class="indicator-row rival" data-rival={r.symbol} style={{ color: r.color }}>
+      <button
+        type="button"
+        class="indicator-name"
+        title={`${name}: options`}
+        onClick={(e) => {
+          selectChart(chart)
+          openMenu(e.currentTarget, name, [
+            { label: `Show ${name} on this chart`, run: () => updateChart(chart, { symbol: r.symbol }) },
+            { label: 'Remove', danger: true, run: () => removeRival(chart, r.symbol) },
+          ])
+        }}
+      >
+        {name}
+      </button>
+      {failed ? <small class="indicator-error">not loaded</small> : <span class="indicator-values" />}
     </div>
   )
 }
@@ -203,6 +237,16 @@ function Row({ chart, c, meta, volume }: { chart: string; c: IndicatorConfig; me
 /** Runs on every price change and pointer move, so it writes to the page directly. */
 export function showIndicatorValues(root: HTMLElement | null, ctl: ChartController, r: Reading): void {
   if (!root) return
+  const rivals = root.querySelectorAll<HTMLElement>('[data-rival]')
+  if (rivals.length) {
+    const now = ctl.rivalsAt(r.index)
+    for (const row of rivals) {
+      const slot = row.querySelector('.indicator-values')
+      const change = now.find((n) => n.symbol === row.dataset['rival'])?.change ?? NaN
+      const text = Number.isNaN(change) ? '' : formatPercent(change)
+      if (slot && slot.textContent !== text) slot.textContent = text
+    }
+  }
   for (const row of root.querySelectorAll<HTMLElement>('[data-indicator]')) {
     const slot = row.querySelector<HTMLElement>('.indicator-values')!
     const found = r.index >= 0 ? ctl.layer.values(row.dataset['indicator']!, r.index) : null

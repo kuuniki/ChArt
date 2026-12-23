@@ -630,6 +630,10 @@ a {
   color: var(--ash);
   pointer-events: auto;
 }
+.rival .indicator-name {
+  color: inherit;
+  font-weight: 600;
+}
 .indicator-name[data-long='true'] {
   flex: 0 1000 auto;
   min-width: 90px;

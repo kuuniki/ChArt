@@ -1,3 +1,4 @@
+import { MOST_RIVALS, RIVAL_COLORS } from '../chart/rivals'
 import { batch, computed, effect, signal, type Signal } from '@preact/signals'
 import type { Me, Stranger } from '../account/types'
 import { api, ApiError, whenSignedOut } from '../data/api'
@@ -180,6 +181,20 @@ function editLayout(id: string, change: (l: Layout) => Layout): void {
 
 export function updateChart(chartId: string, patch: Partial<Omit<ChartConfig, 'id'>>): void {
   editLayout(layout.peek().id, (l) => patchChart(l, chartId, patch))
+}
+
+/** Draws another symbol over a chart. */
+export function addRival(chartId: string, symbol: string): void {
+  const chart = layout.peek().charts.find((c) => c.id === chartId)
+  if (!chart || chart.symbol === symbol || chart.compare.some((r) => r.symbol === symbol)) return
+  if (chart.compare.length >= MOST_RIVALS) return showToast(`One chart compares up to ${MOST_RIVALS + 1} symbols. Remove one first.`)
+  const color = RIVAL_COLORS.find((c) => chart.compare.every((r) => r.color !== c))!
+  updateChart(chartId, { compare: [...chart.compare, { symbol, color }] })
+}
+
+export function removeRival(chartId: string, symbol: string): void {
+  const chart = layout.peek().charts.find((c) => c.id === chartId)
+  if (chart) updateChart(chartId, { compare: chart.compare.filter((r) => r.symbol !== symbol) })
 }
 
 function editIndicators(chartId: string, change: (list: IndicatorConfig[]) => IndicatorConfig[]): void {

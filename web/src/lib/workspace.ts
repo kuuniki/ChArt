@@ -1,4 +1,5 @@
 import { migrateIndicators, type IndicatorConfig } from '../indicators/config'
+import { MOST_RIVALS, RIVAL_COLORS, type Rival } from '../chart/rivals'
 import { CHART_TYPES, type ChartType } from '../chart/types'
 import { isTimeframe, type Timeframe } from './timeframe'
 
@@ -21,6 +22,8 @@ export interface ChartConfig {
   tf: Timeframe
   /** How the prices are drawn. */
   type: ChartType
+  /** Symbols drawn as lines over this one, all as a change in percent. */
+  compare: Rival[]
   log: boolean
   indicators: IndicatorConfig[]
   /** Heights of the indicator panes as a share of the candle pane, by indicator id. */
@@ -119,6 +122,11 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
           symbol: c['symbol'] as string,
           tf: isTimeframe(c['tf']) ? c['tf'] : '1h',
           type: CHART_TYPES.includes(c['type'] as ChartType) ? (c['type'] as ChartType) : 'candles',
+          compare: list(c['compare'])
+            .map(obj)
+            .filter((r) => isSymbol(r['symbol']))
+            .slice(0, MOST_RIVALS)
+            .map((r, k): Rival => ({ ...r, symbol: r['symbol'] as string, color: text(r['color'], RIVAL_COLORS[k]!) })),
           log: c['log'] === true,
           indicators: migrateIndicators(c['indicators'], newId),
           split: Object.fromEntries(
@@ -172,6 +180,7 @@ export function fillCharts(layout: Layout, symbols: readonly string[]): Layout {
       symbol: symbol ?? pool[charts.length % pool.length]!,
       tf,
       type: charts[0]?.type ?? 'candles',
+      compare: [],
       log: false,
       indicators,
       split: { ...charts[0]?.split },

@@ -492,7 +492,9 @@ impl Alerts {
         if let Some(message) = self.with(look).await {
             tracing::warn!(title = %message.title, why = %message.body, "alerts are not watched");
             // Nobody has a session without a name, so this reaches every device.
-            self.post.tell_others(self.of, String::new(), &message).await;
+            self.post
+                .tell_others(self.of, String::new(), &message)
+                .await;
         }
     }
 

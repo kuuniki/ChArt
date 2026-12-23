@@ -2,11 +2,12 @@ import { hoursOf } from '../data/market'
 import type { ChartConfig } from '../lib/workspace'
 import { layout, updateChart } from '../state/app'
 import { pickReplay } from '../state/replay'
-import { chartAnchor, isPhone, overlay } from '../state/ui'
+import { chartAnchor, isPhone, openSearch, overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import type { IconName } from '../ui/icon-names'
 import { Modal } from '../ui/Modal'
 import { takePicture } from './actions'
+import { MOST_RIVALS } from './rivals'
 import { CHART_TYPES, TYPE_NAMES, type ChartType } from './types'
 
 /** Small pictures of the ways to draw prices. The stroke is the text color; `up` and `down` follow the candles. */
@@ -79,13 +80,19 @@ function ChartMenu({ config, anchor }: { config: ChartConfig; anchor: Element })
         ))}
       </div>
       <div class="chart-switches">
-        <Switch label="Log scale" on={config.log} flip={() => updateChart(config.id, { log: !config.log })} />
+        {config.compare.length === 0 && <Switch label="Log scale" on={config.log} flip={() => updateChart(config.id, { log: !config.log })} />}
         <Switch label="Volume" on={config.volume} flip={() => updateChart(config.id, { volume: !config.volume })} />
         {hoursOf(config.symbol) === 'us_stocks' && (
           <Switch label="Extended hours" on={config.ext} flip={() => updateChart(config.id, { ext: !config.ext })} />
         )}
       </div>
       <div class="chart-actions">
+        {config.compare.length < MOST_RIVALS && (
+          <Action icon="balance-scale" label="Compare with a symbol" hint="" run={() => openSearch('compare')} close={close} />
+        )}
+        {config.compare.length > 0 && (
+          <Action icon="cross-mark" label="Stop comparing" hint="" run={() => updateChart(config.id, { compare: [] })} close={close} />
+        )}
         <Action icon="spiral-calendar" label="Go to a date" hint="Alt+G" run={() => (overlay.value = { kind: 'goto' })} close={close} />
         <Action icon="play-button" label="Bar replay" hint="Alt+P" run={pickReplay} close={close} />
         <Action icon="camera" label="Picture" hint="Alt+C" run={() => void takePicture()} close={close} />

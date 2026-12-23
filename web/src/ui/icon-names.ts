@@ -1,4 +1,5 @@
 export const ICON_NAMES = [
+  'balance-scale',
   'bar-chart',
   'bell',
   'bookmark-tabs',

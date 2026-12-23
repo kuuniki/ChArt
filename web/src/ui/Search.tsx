@@ -3,8 +3,8 @@ import { api } from '../data/api'
 import { providerName, providers, rememberSymbols } from '../data/market'
 import { symbolParts } from '../lib/format'
 import type { Hours, SymbolInfo } from '../lib/types'
-import { activeChart, toggleInList, updateChart, watchlist } from '../state/app'
-import { isPhone, openSettings, overlay, screen } from '../state/ui'
+import { activeChart, addRival, toggleInList, updateChart, watchlist } from '../state/app'
+import { isPhone, openSettings, overlay, screen, type SearchMode } from '../state/ui'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
@@ -17,7 +17,7 @@ const MARKETS: { id: Hours | null; name: string; needs: string }[] = [
 
 type Result = { state: 'busy' | 'done'; items: SymbolInfo[] } | { state: 'failed'; message: string; items: SymbolInfo[] }
 
-export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string }) {
+export function Search({ mode, text }: { mode: SearchMode; text: string }) {
   const [query, setQuery] = useState(text)
   const [result, setResult] = useState<Result>({ state: 'busy', items: [] })
   const [at, setAt] = useState(0)
@@ -76,7 +76,9 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
       toggleInList(info.id)
       return
     }
-    updateChart(activeChart.peek().id, { symbol: info.id })
+    const chart = activeChart.peek().id
+    if (mode === 'compare') addRival(chart, info.id)
+    else updateChart(chart, { symbol: info.id })
     if (isPhone.peek()) screen.value = 'chart'
     close()
   }
@@ -93,7 +95,7 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
   }
 
   return (
-    <Modal class="sheet search" label={mode === 'list' ? 'Add symbols' : 'Change symbol'} close={close}>
+    <Modal class="sheet search" label={{ chart: 'Change symbol', list: 'Add symbols', compare: 'Compare with' }[mode]} close={close}>
       <div class="search-box">
         <Icon name="magnifying-glass-tilted-left" />
         <input
@@ -105,7 +107,7 @@ export function Search({ mode, text }: { mode: 'chart' | 'list'; text: string })
           autocapitalize="characters"
           autocorrect="off"
           spellcheck={false}
-          placeholder={mode === 'list' ? `Add to ${watchlist.value.name}` : 'Symbol or name'}
+          placeholder={{ chart: 'Symbol or name', list: `Add to ${watchlist.value.name}`, compare: 'Compare with' }[mode]}
           aria-label="Symbol or name"
           role="combobox"
           aria-expanded="true"

@@ -27,8 +27,11 @@ export interface MenuItem {
   split?: boolean
 }
 
+/** What a found symbol is for: the active chart, the watchlist, or a line over the chart. */
+export type SearchMode = 'chart' | 'list' | 'compare'
+
 export type Overlay =
-  | { kind: 'search'; mode: 'chart' | 'list'; text: string }
+  | { kind: 'search'; mode: SearchMode; text: string }
   | { kind: 'settings' }
   /** Passkeys, signed-in devices and people. `back` returns to Settings. */
   | { kind: 'account'; back: boolean }
@@ -68,7 +71,7 @@ export function openSettings(part: SettingsPart | null = null): void {
   } else overlay.value = { kind: 'settings' }
 }
 
-export function openSearch(mode: 'chart' | 'list', text = ''): void {
+export function openSearch(mode: SearchMode, text = ''): void {
   overlay.value = { kind: 'search', mode, text }
 }
 

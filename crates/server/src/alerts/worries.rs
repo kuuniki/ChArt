@@ -24,7 +24,8 @@ pub struct Worries {
 impl Worries {
     /// Takes everything that is wrong now. Returns what the person should hear, once for each alert.
     pub fn look(&mut self, now: i64, all: Vec<Trouble>) -> Option<PushMessage> {
-        self.known.retain(|id, _| all.iter().any(|t| t.alert == *id));
+        self.known
+            .retain(|id, _| all.iter().any(|t| t.alert == *id));
         let mut news = all.into_iter().filter(|t| {
             let (since, told) = self.known.entry(t.alert.clone()).or_insert((now, false));
             let tell = !*told && *since + PATIENCE <= now;

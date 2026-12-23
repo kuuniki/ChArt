@@ -140,6 +140,14 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     return waiting.subscribe((levels) => ctl.alerts.set(levels))
   }, [ctl, symbol])
 
+  const rivals = config.compare.filter((r) => r.symbol !== symbol)
+  useEffect(() => {
+    if (!ctl) return
+    const held = rivals.map((r) => ({ ...r, source: pool.acquire(r.symbol, tf) }))
+    ctl.setRivals(held)
+    return () => held.forEach((h) => pool.release(h.source))
+  }, [ctl, tf, JSON.stringify(rivals)])
+
   const some = config.indicators.length > 0
   useEffect(() => {
     if (some) void loadIndicators()
@@ -315,7 +323,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <i> partial</i>
           </span>
         </div>
-        {ctl && lib && some && <IndicatorRows config={config} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
+        {ctl && ((lib && some) || rivals.length > 0) && <IndicatorRows config={config} rivals={rivals} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
         {!phone && ctl && <Editing layer={ctl.drawings} />}
         {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} />}
       </div>
@@ -567,15 +575,17 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
           Ext
         </button>
       )}
-      <button
-        type="button"
-        class="tool"
-        aria-pressed={config.log}
-        title="Logarithmic price scale"
-        onClick={() => updateChart(config.id, { log: !config.log })}
-      >
-        Log
-      </button>
+      {config.compare.length === 0 && (
+        <button
+          type="button"
+          class="tool"
+          aria-pressed={config.log}
+          title="Logarithmic price scale"
+          onClick={() => updateChart(config.id, { log: !config.log })}
+        >
+          Log
+        </button>
+      )}
       <button
         type="button"
         class="tool"

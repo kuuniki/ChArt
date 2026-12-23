@@ -40,6 +40,7 @@ import { withAlpha, type CandleColors } from './colors'
 import { AlertLines } from './alert-lines'
 import { drawPicture } from './picture'
 import { joinCrosshair, shareCrosshair, type CrosshairPoint } from './crosshair'
+import { closesAt, type Rival } from './rivals'
 import { ZonedTimeScale } from './timescale'
 import { heikin, type Averaged, type ChartType } from './types'
 
@@ -76,6 +77,18 @@ export interface Reading {
   index: number
 }
 
+/** Another symbol, drawn as a line. */
+interface RivalLine extends Rival {
+  source: BarSource
+  line: ISeriesApi<'Line', Time>
+  tag: IPriceLine | null
+  closes: number[]
+  dirtyFrom: number
+  drawnLast: number
+  reaching: boolean
+  stop: () => void
+}
+
 /** Owns one Lightweight Charts instance. Live data goes from the series to the canvas without the UI framework. */
 export class ChartController {
   readonly away = signal(false)
@@ -96,6 +109,7 @@ export class ChartController {
   /** Draws the prices when they are not candles. The candles stay, unseen: everything else is measured on them. */
   private face: ISeriesApi<'Bar' | 'Line' | 'Area', Time> | null = null
   private readonly averages: Averaged[] = []
+  private rivals: RivalLine[] = []
   private readonly volume: ISeriesApi<'Histogram', Time>
   private readonly undo: (() => void)[] = []
   private look: Look
@@ -288,8 +302,8 @@ export class ChartController {
     })
     if (before.type !== look.type) this.changeFace()
     if (look.type === 'bars') this.face?.applyOptions({ upColor: up, downColor: down })
+    this.applyMode()
     this.candles.priceScale().applyOptions({
-      mode: look.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
       scaleMargins: { top: 0.12, bottom: look.volume ? 0.2 : 0.08 },
     })
     this.volume.applyOptions({ visible: look.volume })
@@ -311,6 +325,80 @@ export class ChartController {
     const same = JSON.stringify(before.symbol) === JSON.stringify(look.symbol)
     if (before.colors !== look.colors || before.market !== look.market || !same) this.syncLayer()
     if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
+  }
+
+  private applyMode(): void {
+    // Prices of two symbols only fit on one scale as a change since the left edge of the screen.
+    const mode = this.rivals.length ? PriceScaleMode.Percentage : this.look.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal
+    this.candles.priceScale().applyOptions({ mode })
+  }
+
+  setRivals(wanted: readonly (Rival & { source: BarSource })[]): void {
+    const same = (a: RivalLine, b: Rival & { source: BarSource }) => a.source === b.source && a.color === b.color
+    for (const r of this.rivals) if (!wanted.some((w) => same(r, w))) this.dropRival(r)
+    this.rivals = wanted.map((w) => this.rivals.find((r) => same(r, w)) ?? this.addRival(w))
+    this.applyMode()
+    onFrame(this.draw)
+  }
+
+  private addRival({ symbol, color, source }: Rival & { source: BarSource }): RivalLine {
+    const line = this.chart.addSeries(LineSeries, {
+      color,
+      lineWidth: 2,
+      lastValueVisible: false,
+      priceLineVisible: false,
+      crosshairMarkerVisible: false,
+    })
+    const rival: RivalLine = { symbol, color, source, line, tag: null, closes: [], dirtyFrom: -Infinity, drawnLast: -Infinity, reaching: false, stop: () => {} }
+    const changed = (from: number) => {
+      rival.dirtyFrom = Math.min(rival.dirtyFrom, from)
+      onFrame(this.draw)
+    }
+    rival.stop = source.listen({ onChange: changed, onRebuild: () => changed(-Infinity) })
+    return rival
+  }
+
+  private dropRival(r: RivalLine): void {
+    r.stop()
+    this.chart.removeSeries(r.line)
+  }
+
+  /** Changed since the left edge of the screen, like the scale, for each symbol that is compared. */
+  rivalsAt(index: number): { symbol: string; change: number }[] {
+    const range = this.chart.timeScale().getVisibleLogicalRange()
+    const left = Math.max(0, Math.floor(range?.from ?? 0))
+    return this.rivals.map(({ symbol, closes }) => {
+      let i = left
+      while (i < closes.length && Number.isNaN(closes[i])) i++
+      return { symbol, change: (closes[index] ?? NaN) / (closes[i] ?? NaN) - 1 }
+    })
+  }
+
+  private drawRival(r: RivalLine, bars: readonly BarTuple[], from: number): void {
+    const { source, line } = r
+    const first = bars[0]
+    const theirs = source.bars[0]
+    if (first && theirs && theirs[0] > first[0] && source.older.peek() === 'idle' && !r.reaching) {
+      r.reaching = true
+      void source.reach(first[0]).finally(() => (r.reaching = false))
+    }
+    const start = Math.min(from, lowerBound(bars, r.dirtyFrom))
+    r.dirtyFrom = Infinity
+    if (start >= bars.length && r.closes.length === bars.length) return
+    r.closes.length = Math.min(r.closes.length, start)
+    for (const close of closesAt(bars, source.bars, start)) r.closes.push(close)
+    const point = (i: number): LineData<Time> => ({ time: bars[i]![0] as UTCTimestamp, value: r.closes[i]! })
+    const known = (i: number) => !Number.isNaN(r.closes[i]!)
+    if (bars.length - start > MAX_STEPS || start === 0) {
+      line.setData(bars.flatMap((_, i) => (known(i) ? [point(i)] : [])))
+    } else {
+      for (let i = start; i < bars.length; i++) if (known(i)) line.update(point(i), bars[i]![0] < r.drawnLast)
+    }
+    r.drawnLast = bars.at(-1)?.[0] ?? -Infinity
+    const last = r.closes.at(-1) ?? NaN
+    if (Number.isNaN(last)) return
+    if (r.tag) r.tag.applyOptions({ price: last })
+    else r.tag = line.createPriceLine({ price: last, color: r.color, lineVisible: false, axisLabelVisible: true, title: '' })
   }
 
   private get closesOnly(): boolean {
@@ -426,6 +514,7 @@ export class ChartController {
     cancelFrame(this.readScale)
     cancelFrame(this.readSplit)
     this.stopSeries()
+    for (const r of this.rivals) r.stop()
     this.drawings.destroy()
     this.alerts.destroy()
     this.layer.destroy()
@@ -442,6 +531,7 @@ export class ChartController {
       this.chart.clearCrosshairPosition()
     }
     const bars = this.series.bars
+    const changed = this.rebuild ? 0 : lowerBound(bars, this.dirtyFrom)
     if (this.rebuild) this.drawAll(bars)
     else if (this.dirtyFrom !== Infinity) {
       const from = lowerBound(bars, this.dirtyFrom)
@@ -455,6 +545,7 @@ export class ChartController {
       }
     }
     if (this.recolor) this.paintCandles(bars)
+    for (const r of this.rivals) this.drawRival(r, bars, changed)
     this.dirtyFrom = Infinity
     this.drawPrice(bars[bars.length - 1])
     this.read()
@@ -563,6 +654,7 @@ export class ChartController {
     this.candles.setData([])
     this.face?.setData([])
     this.volume.setData([])
+    for (const r of this.rivals) r.line.setData([])
   }
 
   private applyTick(): void {
@@ -609,6 +701,8 @@ export class ChartController {
   private readonly onRange = (range: LogicalRange | null): void => {
     const s = this.series
     if (!range || !s || s.bars.length === 0) return
+    // Their change counts from the left edge.
+    if (this.rivals.length) onFrame(this.readFrame)
     const away = range.to < s.bars.length - 2
     if (away !== this.away.peek()) this.away.value = away
     const atStart = range.from < 0 && s.older.peek() === 'end'
