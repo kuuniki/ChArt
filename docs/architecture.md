@@ -104,10 +104,11 @@ are skipped; 14 daily and 12 monthly files stay. Putting one back saves what is 
 * `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind}]`, best match first (exact base, then major quotes USD/USDT/EUR)
 * `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
-* `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.
+* `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, `sets` (indicators saved under a name), and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.
 * `GET /api/alerts` → `{alerts, log}`; `PUT|DELETE /api/alerts/{id}`, `POST /api/alerts/{id}/on|off`, `DELETE /api/alerts/log`. At most 200 alerts, and the last 200 times one went off
 * `GET /api/scripts` → `{fetching, scripts}`; `POST` with one of `{link}`, `{name}`, `{part,author,link}` (a search result) or `{source,id?}` (pasted; with an id it
   replaces that script) → `{script, notes}`; `GET /api/scripts/{id}` → the code with its libraries; `DELETE`, and `POST …/restore` for 30 days;
+  `POST …/renew` gets the newest version from TradingView → `{script}`, null when it is here already;
   `GET /api/scripts/find?q=` searches TradingView; `PUT /api/scripts/fetching` `{on}`
 * `GET /api/backups` → `{backups:[{made,size}]}`; `GET /api/backups/now` and `/api/backups/{made}` download a file, `POST /api/backups/{made}/restore`
   and `POST /api/backups/restore` (with such a file) put everything back → `{problems}`
@@ -155,7 +156,7 @@ so a new indicator needs no web code.
   `tests/golden.json` and `tests/reference.json` hold their answers on made-up bars; the Rust and the web tests both read them.
 * VWAP and pivots start with the trading day of the market (`Market`), so they need no setting for stocks and forex.
 * WASM calls: `input(n)` returns a buffer for `n` bars of 6 doubles, `text(n)`/`text_ptr()` one for JSON; `create`, `compute`, `update`,
-  `extras`, `release` work on a handle. Growing the memory detaches old views, so `web/src/indicators/wasm.ts` makes a new view after each call.
+  `extras`, `results`, `release` work on a handle. Growing the memory detaches old views, so `web/src/indicators/wasm.ts` makes a new view after each call.
 * They run on the main thread. All 40 together cost a few milliseconds for 5,000 bars and about a microsecond each per trade,
   which is less than handing the bars to a worker and back.
 * `web/src/indicators/layer.ts` holds one drawing primitive per indicator and paints on the canvas itself. An own pane holds an
@@ -177,6 +178,8 @@ A person pastes a TradingView link, a name or code, and gets an indicator. No st
   each trade. When the next bar starts, the last one is run once more as final. History, live and alerts therefore agree to the last digit.
 * `request.security` runs the inner expression on bars folded from the chart's own bars. Another symbol or a shorter timeframe is not
   there: the value is missing and the settings sheet says so. `strategy()` scripts trade in `broker` and show their entries and exits.
+* What came of a strategy is worked out by `broker` as it goes: `score` (profit, number of trades) comes with every run, `results` (all trades and
+  figures) only when the sheet is open. It covers the bars that the chart has loaded, and the sheet can load older ones.
 * What a script cannot have here is listed under "Not the same as on TradingView" in its settings (`Script::notes`, `Instance::notes`).
 * A script comes from strangers. It has no way to the network or to files; steps per bar and in all, memory, nesting and the length of an
   expression are limited; and a failure stops that script alone. In the browser each one has its own WebAssembly instance.
@@ -213,6 +216,7 @@ database, so the tests feed it bars and read the answers. `crates/server/src/ale
 * An alert on a drawing follows it: `draw:<symbol id>` is read again on every save. If the drawing goes, the alert says so and waits.
 * The server follows the series of every active alert itself, with no browser open. After a restart or a gap in the feed it loads
   the missed bars first and then checks them, so a crossing during a restart is late, not lost. Without data the alert shows why.
+* An alert that could not be checked for half an hour, because its data, its indicator or its drawing is gone, says so once by notification (`worries.rs`).
 * What an alert has seen is saved every minute and on shutdown, so a restart never repeats a notification.
 * A message can hold TradingView's placeholders (`{{ticker}}`, `{{interval}}`, `{{close}}`, `{{volume}}`, `{{time}}`, `{{plot_0}}` …) and
   `{{price}}`, `{{value}}`, `{{level}}`, `{{condition}}`. The list is in `crates/alerts/src/template.rs`.
@@ -223,6 +227,18 @@ database, so the tests feed it bars and read the answers. `crates/server/src/ale
   A device whose address is gone is removed; any other failure is shown at the device in Settings and tried again for up to a day.
 * `WICKIT_PUSH_CONTACT` replaces the contact address that push services get. The default is a made-up one, because it is nobody's business.
 * On the chart (`web/src/chart/alert-lines.ts`) a price alert is a dashed line with a bell: drag it to move it, press it to open it.
+
+## Looking at the past, and side by side
+
+* Every chart reads its bars through `BarSource` (`web/src/data/series.ts`). `Series` is the live one. `Cut` (`data/replay.ts`) shows only bars that
+  were closed at a given moment, so indicators, drawings and prices of a replay need no code of their own. All charts on screen stop at the same
+  moment; a step is one bar of the active chart. Alerts go on with live prices.
+* "Go to a date" loads older bars until the day is there, at most 20,000 bars per chart. Beyond that it asks for a larger timeframe.
+* The candlestick series always exists, because prices, indicators and drawings are measured on it. Another chart type (`chart/types.ts`) is drawn by a
+  second series behind it while the candles are transparent. Heikin Ashi changes the picture only: indicators, alerts and the last price use real prices.
+* Compared symbols (`chart/rivals.ts`, at most three) are lines on the same scale in percent, counted from the left edge of the screen.
+* A picture is made in the browser from the chart's own canvas plus its names and values (`chart/picture.ts`). It is not sent anywhere.
+* New prices repaint at most four charts per frame, in turn (`lib/frame.ts`), so that sixteen charts stay smooth. What a person does is never put off.
 
 ## Interface
 
@@ -237,9 +253,10 @@ It is the only decorative element.
 * **Desktop**: top bar 48 px (name, saved layout tabs, grid picker, link toggles for symbol / timeframe / crosshair, settings);
   watchlist rail left, 264 px, collapsible; chart grid fills the rest. Active chart has a beeswax outline.
   A column of drawing tools stands left of the charts and can be hidden; the buttons of the selected drawing float over its chart.
-  Chart header: symbol button, last price and change, timeframe chips (collapse to one button when narrow), countdown, maximise.
+  Chart header: symbol button, last price and change, timeframe chips (collapse to one button when narrow), chart menu (type, scale, compare,
+  replay, go to a date, picture), countdown, maximise. Keys do the same; `?` lists them.
 * **Phone**: one chart at a time full width, swipe on the header (never on the chart) or dots to change chart;
-  a tool row (indicators, draw, log scale, auto scale; while drawing it holds the drawing tools instead) and timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
+  a tool row (indicators, draw, alert, chart menu; while drawing it holds the drawing tools instead) and timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
 * **Grids**: 1, 2 side by side, 2 stacked, 3, 4, 6, 8, 9, 12, 16. Shrinking a grid keeps the hidden charts' settings.
 * **States**: loading, empty, error with retry, feed offline, end of history. Text says what to do.
 * Lightweight Charts' TradingView attribution logo stays on (licence); in grids of 4+ show it on one chart and link in Settings.

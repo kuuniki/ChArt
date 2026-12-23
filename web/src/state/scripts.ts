@@ -196,6 +196,17 @@ export async function saveCode(source: string, id: string | null): Promise<strin
   }
 }
 
+/** Gets the newest version from TradingView. Charts and alerts go over to it. */
+export async function renewScript({ id, name }: ScriptInfo): Promise<void> {
+  try {
+    const { script } = await api.renewScript(id)
+    if (script) await loadScripts()
+    showToast(script ? `${script.name} is now version ${script.version}` : `This is the newest version of ${name}`)
+  } catch (error) {
+    showToast(reason(error))
+  }
+}
+
 export async function removeScript({ id, name }: ScriptInfo): Promise<void> {
   const before = scripts.peek()
   scripts.value = before?.filter((s) => s.id !== id) ?? null

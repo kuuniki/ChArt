@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { CANDLES } from '../chart/colors'
 import { formatPercent } from '../lib/format'
 import { changeIndicator, layout, prefs, removeIndicator, selectChart } from '../state/app'
+import { fetching, renewScript, scripts } from '../state/scripts'
 import { overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { ColorChoice } from '../ui/ColorChoice'
@@ -61,6 +62,7 @@ const drawn = (meta: Meta): Output[] => meta.outputs.filter((o) => !NEVER.has(o.
 
 export function IndicatorSettings({ chart, id, back }: { chart: string; id: string; back: boolean }) {
   const lib = indicators.value
+  const [busy, setBusy] = useState(false)
   const config = layout.value.charts.find((c) => c.id === chart)?.indicators.find((i) => i.id === id)
   const meta = config && lib?.find(config.kind)
   const close = () => {
@@ -73,6 +75,7 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
   const status = statuses.value[id]
   const styles = stylesOf(meta, config, CANDLES[prefs.value.colors], status?.looks)
   const { credit } = meta
+  const script = scripts.value?.find((s) => s.id === meta.id)
   const label = labelOf(meta, config)
   const changed = Object.keys(config.settings).length > 0 || Object.keys(config.styles ?? {}).length > 0
 
@@ -167,15 +170,31 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
         {meta.group === 'script' && (
           <section class="group">
             <h2>Code</h2>
-            <button
-              type="button"
-              class="button quiet"
-              onClick={() => {
-                overlay.value = { kind: 'code', id: meta.id }
-              }}
-            >
-              See or change the code
-            </button>
+            {script?.version && <p class="fine script-version">Version {script.version} from TradingView</p>}
+            <div class="code-buttons">
+              <button
+                type="button"
+                class="button quiet"
+                onClick={() => {
+                  overlay.value = { kind: 'code', id: meta.id }
+                }}
+              >
+                See or change it
+              </button>
+              {script?.version && fetching.value && (
+                <button
+                  type="button"
+                  class="button quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true)
+                    void renewScript(script).finally(() => setBusy(false))
+                  }}
+                >
+                  {busy ? 'Looking…' : 'Get the newest version'}
+                </button>
+              )}
+            </div>
           </section>
         )}
         {status && status.notes.length > 0 && (

@@ -32,8 +32,7 @@
 
 * Invited people could bring their own Alpaca and OANDA keys. The keys would have to belong to a person, and so would the series made with them.
 * Stocks and forex need the owner's Alpaca paper key and OANDA practice key, entered in Settings.
-* Scripts: other symbols and shorter timeframes in `request.security`, a results table for strategies, and a button that gets a newer version from TradingView.
-* Alerts could get an end date and a pause between two notifications. The engine already knows both, the sheet does not show them.
+* Scripts: other symbols and shorter timeframes in `request.security`.
 * Drawings and alert lines work on the price only, not on the panes of indicators.
 
 ## Not checked yet

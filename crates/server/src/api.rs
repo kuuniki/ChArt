@@ -30,7 +30,7 @@ use crate::{
     ws,
 };
 
-const STATE_KEYS: [&str; 3] = ["workspace", "watchlist", "prefs"];
+const STATE_KEYS: [&str; 4] = ["workspace", "watchlist", "prefs", "sets"];
 const MAX_STATE: usize = 256 * 1024;
 const MAX_BARS: usize = 1500;
 

@@ -226,6 +226,26 @@ impl Scripts {
         self.keep(id, found).await
     }
 
+    /// Gets the newest version of a script from TradingView. `None` when it is here already.
+    pub async fn renew(&self, id: String) -> Result<Option<Added>, Refusal> {
+        self.may_fetch().await?;
+        let gone = || Refusal::Missing("This script was removed.".into());
+        let Saved { about, source, .. } = self.get(id).await?.ok_or_else(gone)?;
+        if about.origin.is_empty() {
+            return Err(Refusal::Useless(
+                "This code was pasted or changed here, so it has no newer version.".into(),
+            ));
+        }
+        let found = self
+            .site
+            .by_part(&about.origin, about.author, about.link)
+            .await?;
+        if found.version == about.version && found.source == source {
+            return Ok(None);
+        }
+        self.keep(about.id, found).await.map(Some)
+    }
+
     async fn keep(&self, id: String, found: Fetched) -> Result<Added, Refusal> {
         if found.source.len() > MAX_SOURCE {
             return Err(Refusal::Useless(

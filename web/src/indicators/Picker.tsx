@@ -4,7 +4,8 @@ import { symbolParts } from '../lib/format'
 import { gridCount } from '../lib/workspace'
 import { activeChart, addIndicator, changeIndicator, copyIndicators, layout, removeIndicator, updateChart } from '../state/app'
 import { isScript, loadScripts, nameOf, removeScript, scripts, showScript, troubles } from '../state/scripts'
-import { isPhone, overlay } from '../state/ui'
+import { applySet, removeSet, saveSet, setsDoc } from '../state/sets'
+import { askName, isPhone, overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
 import { labelOf, type IndicatorConfig } from './config'
@@ -45,6 +46,15 @@ export function IndicatorPicker() {
   const words = query.trim()
   const found = lib?.list.filter((m) => m.group !== 'script' && matches(`${m.name} ${m.short} ${m.id}`, words)) ?? []
   const brought = scripts.value?.filter((s) => matches(`${s.name} ${s.short} ${s.author} tradingview`, words)) ?? []
+  const sets = setsDoc().value.value.sets.filter((s) => matches(`${s.name} set`, words))
+  /** What a set holds, in a few words. */
+  const held = (list: IndicatorConfig[]) =>
+    list
+      .map((c) => {
+        const meta = lib?.find(c.kind)
+        return meta ? labelOf(meta, c) : nameOf(c.kind).short
+      })
+      .join(', ') || 'Only candles'
   const count = (kind: string) => chart.indicators.filter((i) => i.kind === kind).length
 
   return (
@@ -154,6 +164,43 @@ export function IndicatorPicker() {
                 Use these on all {gridCount(layout.value.grid)} charts
               </button>
             )}
+          </section>
+        )}
+        {lib && (sets.length > 0 || (!words && chart.indicators.length > 0)) && (
+          <section>
+            <h3>Your sets</h3>
+            <ul>
+              {sets.map((s) => (
+                <li class="mine" key={s.id}>
+                  <button type="button" class="add-row two" title="Put this set on the chart" onClick={() => applySet(s)}>
+                    <span>
+                      <b>{s.name}</b>
+                      <small class="one-line">{held(s.indicators)}</small>
+                    </span>
+                  </button>
+                  <button type="button" class="square" title="Remove this set" aria-label={`Remove the set ${s.name}`} onClick={() => removeSet(s)}>
+                    <Icon name="wastebasket" />
+                  </button>
+                </li>
+              ))}
+              {!words && chart.indicators.length > 0 && (
+                <li>
+                  <button
+                    type="button"
+                    class="add-row"
+                    onClick={() =>
+                      askName('Save as a set', 'Save', '', (name) => {
+                        saveSet(name)
+                        overlay.value = { kind: 'indicators' }
+                      })
+                    }
+                  >
+                    <Icon name="floppy-disk" />
+                    <span>Save these indicators as a set</span>
+                  </button>
+                </li>
+              )}
+            </ul>
           </section>
         )}
         {lib && (brought.length > 0 || !words) && (

@@ -11,6 +11,7 @@ export const ICON_NAMES = [
   'down-arrow',
   'eye',
   'fast-forward-button',
+  'floppy-disk',
   'gear',
   'identification-card',
   'input-latin-letters',

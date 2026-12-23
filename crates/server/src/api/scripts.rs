@@ -28,6 +28,7 @@ pub fn routes() -> Router<App> {
         .route("/api/scripts/fetching", put(set_fetching))
         .route("/api/scripts/{id}", get(read).delete(remove))
         .route("/api/scripts/{id}/restore", post(restore))
+        .route("/api/scripts/{id}/renew", post(renew))
 }
 
 impl From<Refusal> for Error {
@@ -115,6 +116,19 @@ async fn add(
     let added = mine.scripts.add(wanted).await?;
     changed(&app, &mine, &added.about.id).await;
     Ok(Json(json!({"script": added.about, "notes": added.notes})))
+}
+
+/// Answers with the script when there was a newer version, and with null when there was none.
+async fn renew(
+    State(app): State<App>,
+    Extension(mine): Mine,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
+    let newer = mine.scripts.renew(id.clone()).await?;
+    if newer.is_some() {
+        changed(&app, &mine, &id).await;
+    }
+    Ok(Json(json!({"script": newer.map(|a| a.about)})))
 }
 
 async fn remove(

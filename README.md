@@ -51,6 +51,13 @@ Open the address, then Share, then Add to Home Screen. Start it from the new ico
 Indicators, then "Add one by its link or name", then paste: one link or many at once, names of TradingView's own indicators, or the code of a script.
 Scripts whose code is closed cannot be brought in. Each signal of a script can set off an alert: open its settings and press the bell.
 
+If the author changes a script, its settings have a button that gets the newest version. A strategy shows its profit next to its name: press that for all its trades.
+
+### More on a chart
+
+The candle button above a chart (below it on the phone) has the chart type, the scale, comparing with other symbols, replay, going to a date and a picture to share.
+Indicators, "Save these indicators as a set", keeps them for any other chart. On a PC, press `?` for all keys.
+
 ## Development
 
 Needs Rust (stable) and Node 22.

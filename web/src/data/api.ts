@@ -107,6 +107,8 @@ export const api = {
   addScript: (wanted: Wanted) => call<{ script: ScriptInfo }>('/api/scripts', json('POST', wanted), 90000),
   removeScript: (id: string) => call<void>(`/api/scripts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   restoreScript: (id: string) => call<void>(`/api/scripts/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+  /** Null when the newest version is here already. */
+  renewScript: (id: string) => call<{ script: ScriptInfo | null }>(`/api/scripts/${encodeURIComponent(id)}/renew`, { method: 'POST' }, 90000),
   findScripts: (q: string, signal: AbortSignal) => call<FoundScript[]>(`/api/scripts/find?${new URLSearchParams({ q })}`, { signal }),
   setFetching: (on: boolean) => call<void>('/api/scripts/fetching', json('PUT', { on })),
   backups: () => call<{ backups: Backup[] }>('/api/backups'),

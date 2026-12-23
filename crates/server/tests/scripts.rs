@@ -57,6 +57,19 @@ async fn code(
     Path((part, version)): Path<(String, String)>,
 ) -> Response {
     asked.lock().unwrap().push(format!("{part} {version}"));
+    if part == "PUB;06" {
+        // Its author changes it after the first time that someone asks.
+        let asked = asked.lock().unwrap();
+        let newer = asked.iter().filter(|a| a.starts_with("PUB;06")).count() > 1;
+        let (version, value) = if newer {
+            ("2.0", "open")
+        } else {
+            ("1.0", "close")
+        };
+        return Json(json!({"scriptName": "Alive", "scriptAccess": "open_no_auth", "version": version,
+            "source": format!("//@version=6\nindicator('Alive')\nplot({value})\n"), "extra": {"kind": "study"}}))
+        .into_response();
+    }
     let (name, source, kind) = match (part.as_str(), version.as_str()) {
         ("PUB;01", "last") => ("Twice", TWICE, "study"),
         ("PUB;03", "last") => ("Helpers", HELPERS, "library"),
@@ -264,6 +277,38 @@ async fn finds_scripts_by_name_and_adds_one() {
     assert_eq!(named["script"]["id"], added["script"]["id"]);
     let (status, _) = add(&server, json!({"name": "thing"})).await;
     assert_eq!(status, 404);
+}
+
+#[tokio::test]
+async fn a_newer_version_takes_the_place_of_the_old_one() {
+    let (config, _) = site().await;
+    let server = Server::start(config).await;
+    let (status, added) = add(&server, json!({"part": "PUB;06", "author": "maker"})).await;
+    assert_eq!(status, 200, "{added}");
+    assert_eq!(added["script"]["version"], "1.0");
+    let id = added["script"]["id"].as_str().unwrap();
+    let renew = format!("/api/scripts/{id}/renew");
+    let (status, newer) = server.call("POST", &renew, None).await;
+    assert_eq!(status, 200, "{newer}");
+    assert_eq!(newer["script"]["version"], "2.0");
+    assert_eq!(newer["script"]["id"], id);
+    assert_eq!(newer["script"]["author"], "maker");
+    let (_, code) = server
+        .call("GET", &format!("/api/scripts/{id}"), None)
+        .await;
+    assert!(code["source"].as_str().unwrap().contains("plot(open)"));
+    assert_eq!(
+        server.call("POST", &renew, None).await,
+        (200, json!({"script": null}))
+    );
+
+    // Code that was changed here has no newer version, and is not lost to one.
+    let mine = json!({"source": "//@version=6\nindicator('Mine')\nplot(high)\n", "id": id});
+    let (_, changed) = add(&server, mine).await;
+    assert_eq!(changed["script"]["version"], "");
+    assert_eq!(server.call("POST", &renew, None).await.0, 422);
+    let gone = server.call("POST", "/api/scripts/script:0/renew", None);
+    assert_eq!(gone.await.0, 404);
 }
 
 #[tokio::test]
