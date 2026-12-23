@@ -113,7 +113,7 @@ pub enum LiveEvent {
 }
 
 /// Which calendar the page counts down with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Hours {
     Always,

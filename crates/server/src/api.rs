@@ -12,7 +12,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue};
 use tower_http::{compression::CompressionLayer, set_header::SetResponseHeaderLayer};
-use wickit_core::{Bar, Timeframe};
+use wickit_core::{Bar, Timeframe, date::DAY};
 
 use crate::{
     App, assets,
@@ -89,6 +89,7 @@ pub fn router(app: App, web: &FilePath) -> Router {
                 // Room for the wrapper, so an oversized value gets our own message.
                 .layer(DefaultBodyLimit::max(MAX_STATE + 64 * 1024)),
         )
+        .route("/api/hours", get(hours))
         .route("/api/keys", get(keys))
         .route("/api/keys/{provider}", put(save_keys).delete(remove_keys))
         .route("/api/keys/{provider}/test", post(test_keys))
@@ -188,6 +189,38 @@ async fn providers(State(app): State<App>) -> Json<Vec<ProviderView>> {
     )
 }
 
+/// One trading day: its date (the label of its daily bar), when it opens and when it closes.
+type Session = (i64, i64, i64);
+
+#[derive(Serialize)]
+struct Upcoming {
+    us_stocks: Vec<Session>,
+    us_extended: Vec<Session>,
+    forex: Vec<Session>,
+}
+
+/// The trading days from a week ago until two weeks ahead, for countdowns.
+async fn hours(State(app): State<App>) -> Json<Upcoming> {
+    let sources = &app.engine.sources;
+    let days = |hours: Hours, native: &str| {
+        let source = sources.iter().find(|s| s.hub.info().hours == hours);
+        let calendar = source.map(|s| s.hub.provider.calendar(native));
+        let today = clock::now().div_euclid(DAY);
+        let list = calendar.iter().flat_map(|c| {
+            (today - 7..today + 17).filter_map(|day| {
+                let (open, close) = c.span(Timeframe::D1, day * DAY);
+                c.is_open(open).then_some((day * DAY, open, close))
+            })
+        });
+        list.collect()
+    };
+    Json(Upcoming {
+        us_stocks: days(Hours::UsStocks, ""),
+        us_extended: days(Hours::UsStocks, "_EXT"),
+        forex: days(Hours::Forex, ""),
+    })
+}
+
 fn usable(app: &App, source: &Source) -> bool {
     source.hub.provider.key_form().is_none() || app.vault.status(source.hub.info().id).configured
 }
@@ -197,6 +230,8 @@ struct SymbolQuery {
     #[serde(default)]
     q: String,
     limit: Option<usize>,
+    /// Only symbols that trade at these hours, which tells the three kinds of markets apart.
+    market: Option<Hours>,
 }
 
 async fn find_symbols(
@@ -210,6 +245,7 @@ async fn find_symbols(
         .iter()
         // Without keys, none of these could be opened.
         .filter(|s| usable(&app, s))
+        .filter(|s| query.market.is_none_or(|m| s.hub.info().hours == m))
         .map(|s| s.catalog.list())
         .collect();
     let limit = query.limit.unwrap_or(50).clamp(1, 200);

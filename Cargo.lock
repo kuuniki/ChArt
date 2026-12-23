@@ -1946,6 +1946,7 @@ dependencies = [
  "libm",
  "serde",
  "serde_json",
+ "wickit-core",
 ]
 
 [[package]]

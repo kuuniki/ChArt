@@ -26,6 +26,8 @@ mod volume;
 
 use std::fmt;
 
+pub use calendar::Market;
+
 use serde_json::{Map, Value, json};
 
 pub use meta::{
@@ -100,14 +102,31 @@ impl Instance {
     pub fn new(id: &str, settings: &Map<String, Value>, tf_secs: i64) -> Result<Self, Error> {
         let meta = find(id).ok_or_else(|| Error(format!("There is no indicator \"{id}\"")))?;
         let params = Params::new(meta, settings, tf_secs)?;
-        Ok(Self {
+        Ok(Self::with(meta, params))
+    }
+
+    /// For bars that follow the trading days of a certain market.
+    pub fn on_market(
+        id: &str,
+        settings: &Map<String, Value>,
+        tf_secs: i64,
+        market: Market,
+    ) -> Result<Self, Error> {
+        let made = Self::new(id, settings, tf_secs)?;
+        let mut params = made.params;
+        params.market = market;
+        Ok(Self::with(made.meta, params))
+    }
+
+    fn with(meta: &'static Meta, params: Params) -> Self {
+        Self {
             kernel: (meta.build)(&params),
             out: vec![f64::NAN; meta.outputs.len()],
             last_t: None,
             seen_t: None,
             meta,
             params,
-        })
+        }
     }
 
     pub fn meta(&self) -> &'static Meta {

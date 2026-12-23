@@ -74,7 +74,7 @@ pub const ALL: &[Meta] = &[
                 "Year" => Period::Year,
                 _ => Period::Day,
             };
-            let mut anchor = Anchor::new(period, p.int("open_hour"));
+            let mut anchor = Anchor::new(period, p.days());
             let (mult, src) = (p.float("mult"), p.source());
             // Volume, mean and summed squared deviation (Welford's weighted update).
             let mut state = Cell::new([0.0; 3]);

@@ -8,7 +8,7 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use wickit_indicators::{self as core, Bar, Instance};
+use wickit_indicators::{self as core, Bar, Instance, Market};
 
 /// Numbers per bar in `input`: t, o, h, l, c, v.
 const FIELDS: usize = 6;
@@ -87,15 +87,19 @@ struct Ask {
     id: String,
     settings: Map<String, Value>,
     tf: i64,
+    #[serde(default)]
+    market: Market,
 }
 
-/// Reads `{id, settings, tf}` from `text`. Returns a handle, or -1 minus the length of the reason in `text`.
+/// Reads `{id, settings, tf, market}` from `text`. Returns a handle, or -1 minus the length of the reason in `text`.
 #[unsafe(no_mangle)]
 pub extern "C" fn create() -> i32 {
     host(|h| {
         let made = serde_json::from_slice::<Ask>(&h.text)
             .map_err(|e| e.to_string())
-            .and_then(|a| Instance::new(&a.id, &a.settings, a.tf).map_err(|e| e.to_string()));
+            .and_then(|a| {
+                Instance::on_market(&a.id, &a.settings, a.tf, a.market).map_err(|e| e.to_string())
+            });
         match made {
             Err(why) => -1 - h.say(why) as i32,
             Ok(item) => {

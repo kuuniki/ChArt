@@ -7,7 +7,7 @@
 //!
 //! NaN means "no value". As documented for Pine, moving windows skip NaN inputs.
 
-use crate::calendar::{Period, shift_day_open};
+use crate::calendar::{Days, Period};
 
 /// A value that depends on its own previous bar.
 #[derive(Debug, Clone, Copy)]
@@ -413,19 +413,19 @@ impl Donchian {
     }
 }
 
-/// Finds the bars that open a new calendar period (UTC, or from the given opening hour).
+/// Finds the bars that open a new calendar period.
 #[derive(Debug, Clone)]
 pub struct Anchor {
     period: Period,
-    open_hour: i64,
+    days: Days,
     state: Cell<Option<(i64, bool)>>,
 }
 
 impl Anchor {
-    pub fn new(period: Period, open_hour: i64) -> Self {
+    pub fn new(period: Period, days: Days) -> Self {
         Self {
             period,
-            open_hour,
+            days,
             state: Cell::new(None),
         }
     }
@@ -433,7 +433,7 @@ impl Anchor {
     /// (this bar opens a period, the period is loaded from its start). The first loaded period
     /// usually began before the first bar, and a figure from part of a period would be wrong.
     pub fn step(&mut self, t: i64, new: bool) -> (bool, bool) {
-        let t = shift_day_open(t, self.open_hour);
+        let t = self.days.shift(t);
         let start = self.period.start(t);
         let before = self.state.begin(new);
         let whole = match before {

@@ -17,7 +17,8 @@ const OVERLAY: Meta = Meta {
     ..BASE
 };
 
-pub(crate) const OPEN_HOUR: Param = Param::int("open_hour", "Day opens at (UTC hour)", 0, 0, 23);
+pub(crate) const OPEN_HOUR: Param =
+    Param::int("open_hour", "Crypto day opens at (UTC hour)", 0, 0, 23);
 
 pub const ALL: &[Meta] = &[
     Meta {
@@ -241,7 +242,7 @@ pub const ALL: &[Meta] = &[
                 _ => Period::Month,
             };
             let kind = p.choice("type");
-            let mut anchor = Anchor::new(period, p.int("open_hour"));
+            let mut anchor = Anchor::new(period, p.days());
             let mut state = Cell::new(PivotState {
                 whole: false,
                 ohlc: [f64::NAN; 4],

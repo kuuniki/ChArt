@@ -3,7 +3,9 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::{Error, Kernel, Source};
+use wickit_core::date::DAY;
+
+use crate::{Error, Kernel, Market, Source, calendar::Days};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -266,6 +268,7 @@ pub struct Params {
     values: Vec<(&'static str, Setting)>,
     /// Bar length in seconds, for settings that follow the chart's timeframe.
     pub tf_secs: i64,
+    pub market: Market,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -294,7 +297,29 @@ impl Params {
             .iter()
             .map(|p| Ok((p.id, check(p, given.get(p.id))?)))
             .collect::<Result<_, Error>>()?;
-        Ok(Self { values, tf_secs })
+        Ok(Self {
+            values,
+            tf_secs,
+            market: Market::Always,
+        })
+    }
+
+    /// Where trading days begin, for an indicator with the setting `open_hour`.
+    pub fn days(&self) -> Days {
+        // Daily and longer bars already carry their date.
+        let intraday = self.tf_secs < DAY;
+        Days {
+            market: if intraday {
+                self.market
+            } else {
+                Market::Always
+            },
+            open_hour: if intraday || self.market == Market::Always {
+                self.int("open_hour")
+            } else {
+                0
+            },
+        }
     }
 
     fn get(&self, id: &str) -> Setting {

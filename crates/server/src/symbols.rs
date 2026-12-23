@@ -122,9 +122,15 @@ impl Catalog {
     }
 }
 
-const QUOTES: [&str; 6] = ["USD", "USDT", "EUR", "USDC", "GBP", "BTC"];
-const MAJORS: [&str; 12] = [
-    "BTC", "ETH", "SOL", "XRP", "ADA", "DOGE", "AVAX", "LINK", "LTC", "DOT", "SUI", "BCH",
+const QUOTES: [&str; 9] = [
+    "USD", "USDT", "EUR", "USDC", "GBP", "BTC", "JPY", "CHF", "CAD",
+];
+/// Come first among equal matches, and when nothing is typed yet.
+const MAJORS: [&str; 41] = [
+    "BTC", "ETH", "SOL", "XRP", "ADA", "DOGE", "AVAX", "LINK", "LTC", "DOT", "SUI", "BCH", //
+    "SPY", "QQQ", "AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AMD", "AVGO", "NFLX",
+    "COIN", "MSTR", "PLTR", "JPM", "DIA", "IWM", //
+    "XAU", "EUR", "GBP", "USD", "WTICO", "BCO", "XAG", "AUD", "NZD", "NATGAS", "XCU",
 ];
 
 fn position(list: &[&str], item: &str) -> u32 {

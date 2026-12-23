@@ -414,3 +414,41 @@ async fn forex_days_end_at_five_in_new_york() {
     let close = price("XAU_USD", t("2026-03-10T21:00:00Z"));
     assert!((quote["open24h"].as_f64().unwrap() - close).abs() < 0.01);
 }
+
+#[tokio::test]
+async fn the_page_learns_when_markets_open_and_can_search_one_of_them() {
+    let alpaca = Market::alpaca().await;
+    let server = with_keys(&alpaca).await;
+    let (_, hours) = server.get("/api/hours").await;
+    let day = |market: &str, date: &str| {
+        let label = t(&format!("{date}T00:00:00Z"));
+        let list = hours[market].as_array().unwrap();
+        list.iter().find(|s| s[0] == label).cloned()
+    };
+    let open = |from: &str, to: &str| {
+        let label = to[..10].to_owned() + "T00:00:00Z";
+        Some(json!([t(&label), t(from), t(to)]))
+    };
+    assert_eq!(
+        day("us_stocks", "2026-03-11"),
+        open("2026-03-11T13:30:00Z", "2026-03-11T20:00:00Z")
+    );
+    assert_eq!(
+        day("us_extended", "2026-03-11").unwrap()[1],
+        t("2026-03-11T08:00:00Z")
+    );
+    assert_eq!(
+        day("forex", "2026-03-12"),
+        open("2026-03-11T21:00:00Z", "2026-03-12T21:00:00Z")
+    );
+    for market in ["us_stocks", "us_extended", "forex"] {
+        assert_eq!(day(market, "2026-03-14"), None, "{market} on a Saturday");
+    }
+
+    let (_, stocks) = server.get("/api/symbols?q=&market=us_stocks").await;
+    let stocks = stocks.as_array().unwrap().clone();
+    assert!(!stocks.is_empty());
+    assert!(stocks.iter().all(|s| s["provider"] == "alpaca"));
+    let (_, crypto) = server.get("/api/symbols?q=apple&market=always").await;
+    assert_eq!(crypto, json!([]));
+}

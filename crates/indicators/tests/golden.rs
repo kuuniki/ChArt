@@ -2,7 +2,7 @@
 //! `bars.csv` is synthetic.
 
 use serde_json::{Value, json};
-use wickit_indicators::{Bar, Instance, all};
+use wickit_indicators::{Bar, Instance, Market, all};
 
 #[test]
 fn values_match_the_independent_reference() {
@@ -142,4 +142,30 @@ fn values_match_the_second_reference() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn vwap_restarts_with_the_trading_day_of_its_market() {
+    let settings = json!({});
+    let settings = settings.as_object().unwrap();
+    // Hourly bars around the end of a New York forex day in summer: 17:00 there is 21:00 UTC.
+    let bars: Vec<Bar> = (0..72)
+        .map(|i| Bar {
+            t: 1_751_328_000 + i * 3600, // Tue 2025-07-01 00:00
+            o: i as f64,
+            h: i as f64,
+            l: i as f64,
+            c: i as f64,
+            v: 1.0,
+        })
+        .collect();
+    let restarts = |market| {
+        let mut vwap = Instance::on_market("vwap", settings, 3600, market).unwrap();
+        let line = vwap.compute(&bars).swap_remove(0);
+        // On its first bar, the average is the price itself.
+        let first = |i: &usize| line[*i] == bars[*i].c;
+        (0..72).filter(first).collect::<Vec<_>>()
+    };
+    assert_eq!(restarts(Market::Always), [0, 24, 48]);
+    assert_eq!(restarts(Market::Forex), [21, 45, 69]);
 }

@@ -1,6 +1,7 @@
-//! UTC periods used by anchored indicators.
+//! Periods used by anchored indicators.
 
-const DAY: i64 = 86_400;
+use serde::Deserialize;
+use wickit_core::date::{self, DAY};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Period {
@@ -20,48 +21,62 @@ impl Period {
             // 1970-01-01 was a Thursday, so day 4 was a Monday.
             Self::Week => day - (day - 4).rem_euclid(7),
             Self::Month | Self::Quarter | Self::Year => {
-                let (y, m) = year_month(day);
+                let (y, m, _) = date::civil(day);
                 let m = match self {
                     Self::Month => m,
                     Self::Quarter => (m - 1) / 3 * 3 + 1,
                     _ => 1,
                 };
-                days_from_civil(y, m)
+                date::day_of(y, m, 1)
             }
         };
         first * DAY
     }
 }
 
-/// Moves `t` so that a trading day opening at `hour` UTC starts at midnight. Opens at noon or later
-/// belong to the next calendar day (forex opens at 21:00 or 22:00 on the evening before).
-pub fn shift_day_open(t: i64, hour: i64) -> i64 {
+/// Which market's days the bars follow.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Market {
+    /// Around the clock, in UTC days or from the hour the user chose.
+    #[default]
+    Always,
+    /// New York dates.
+    UsStocks,
+    /// Days run from 17:00 to 17:00 New York time and carry the date they end on.
+    Forex,
+}
+
+/// Turns bar times into trading days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Days {
+    pub market: Market,
+    pub open_hour: i64,
+}
+
+impl Days {
+    /// Moves `t` so that its trading day starts at midnight.
+    pub fn shift(self, t: i64) -> i64 {
+        match self.market {
+            Market::Always => shift_day_open(t, self.open_hour),
+            Market::Forex => t + date::ny_offset(t) + 7 * 3600,
+            Market::UsStocks => {
+                let (day, time) = date::ny(t);
+                // The first bar of a day opens at 09:30, or at 04:00 with extended hours.
+                let first = time == 9 * 3600 + 1800 || time == 4 * 3600;
+                day * DAY + if first { 0 } else { time }
+            }
+        }
+    }
+}
+
+/// Opens at noon or later belong to the next calendar day.
+fn shift_day_open(t: i64, hour: i64) -> i64 {
     if hour < 12 {
         t - hour * 3600
     } else {
         t + (24 - hour) * 3600
     }
-}
-
-/// Gregorian year and month of a day number (Howard Hinnant's era algorithm).
-fn year_month(day: i64) -> (i64, i64) {
-    let z = day + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(m <= 2), m)
-}
-
-/// Day number of the first of the month.
-fn days_from_civil(y: i64, m: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5;
-    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
 }
 
 #[cfg(test)]
@@ -91,10 +106,31 @@ mod tests {
     }
 
     #[test]
-    fn forex_day_opens_the_evening_before() {
+    fn a_chosen_opening_hour_moves_the_day() {
         let sunday_22 = 1_704_060_000; // Sun 2023-12-31 22:00
         let monday = 1_704_067_200;
         assert_eq!(Period::Week.start(shift_day_open(sunday_22, 22)), monday);
         assert_eq!(shift_day_open(monday + 5 * 3600, 5), monday);
+    }
+
+    #[test]
+    fn markets_have_their_own_days() {
+        let days = |market| Days {
+            market,
+            open_hour: 0,
+        };
+        let at = |s: &str| date::parse_ms(s).unwrap() / 1000;
+        let day = |s: &str| at(&format!("{s}T00:00:00Z"));
+        // The clocks change on 8 March 2026.
+        let fx = days(Market::Forex);
+        assert_eq!(fx.shift(at("2026-03-05T22:00:00Z")), day("2026-03-06"));
+        assert_eq!(fx.shift(at("2026-03-08T21:00:00Z")), day("2026-03-09"));
+        let us = days(Market::UsStocks);
+        assert_eq!(us.shift(at("2026-03-06T14:30:00Z")), day("2026-03-06"));
+        assert_eq!(us.shift(at("2026-03-09T13:30:00Z")), day("2026-03-09"));
+        assert_eq!(us.shift(at("2026-03-09T08:00:00Z")), day("2026-03-09"));
+        // Late extended hours fall on the next UTC date.
+        let late = us.shift(at("2026-03-07T00:55:00Z"));
+        assert_eq!(Period::Day.start(late), day("2026-03-06"));
     }
 }
