@@ -545,6 +545,27 @@ impl Browser {
         }
     }
 
+    /// Waits for one message of each kind, in whatever order they come.
+    pub async fn each<const N: usize>(
+        &mut self,
+        what: &str,
+        wants: [&dyn Fn(&Value) -> bool; N],
+    ) -> [Value; N] {
+        let mut found = [const { Value::Null }; N];
+        while found.contains(&Value::Null) {
+            let open: Vec<usize> = (0..N).filter(|i| found[*i].is_null()).collect();
+            let message = self
+                .until(what, |m| open.iter().any(|i| wants[*i](m)))
+                .await;
+            for i in open {
+                if wants[i](&message) {
+                    found[i] = message.clone();
+                }
+            }
+        }
+        found
+    }
+
     /// Skips messages until one matches.
     pub async fn until(&mut self, what: &str, f: impl Fn(&Value) -> bool) -> Value {
         let find = async {

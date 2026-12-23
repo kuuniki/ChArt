@@ -220,31 +220,32 @@ async fn stock_prices_arrive_live_and_say_that_they_are_partial() {
     alpaca
         .until("both stocks", |s| s.subscribed.len() == 2)
         .await;
-    let first = bar(&mut browser, "alpaca:AAPL", |m| {
-        m["tf"] == "5m" && m["closed"] == true
-    })
-    .await;
+    // Both load side by side, so either can be first.
+    let [first, _] = browser
+        .each(
+            "both charts",
+            [&|m| m["tf"] == "5m" && m["closed"] == true, &|m| {
+                m["tf"] == "1W" && m["closed"] == false
+            }],
+        )
+        .await;
     assert_eq!(first["partial"], true);
-    bar(&mut browser, "alpaca:AAPL", |m| {
-        m["tf"] == "1W" && m["closed"] == false
-    })
-    .await;
 
     // One trade changes the five minutes and the week, the next one the watchlist.
     alpaca.stock_trade("AAPL", clock::now_ms(), 999.0, 10.0);
-    let live = bar(&mut browser, "alpaca:AAPL", |m| {
-        m["tf"] == "5m" && m["bar"][4] == 999.0
-    })
-    .await;
+    let [live, week] = browser
+        .each(
+            "the trade in both charts",
+            [&|m| m["tf"] == "5m" && m["bar"][4] == 999.0, &|m| {
+                m["tf"] == "1W" && m["bar"][4] == 999.0
+            }],
+        )
+        .await;
     assert_eq!(
         (&live["bar"][0], &live["bar"][5]),
         (&json!(NOW / 300 * 300), &json!(10.0))
     );
     assert_eq!(live["partial"], true);
-    let week = bar(&mut browser, "alpaca:AAPL", |m| {
-        m["tf"] == "1W" && m["bar"][4] == 999.0
-    })
-    .await;
     assert_eq!(week["bar"][0], t("2026-03-09T00:00:00Z"));
     alpaca.stock_trade("AAPL", clock::now_ms(), 998.0, 10.0);
     let quote = browser
