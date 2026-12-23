@@ -125,6 +125,7 @@ function Row({ alert }: { alert: AlertView }) {
               {alert.problem}
             </small>
           )}
+          {on && alert.expiresAt && <small>Until {formatWhen(alert.expiresAt, prefs.value.zone)}</small>}
           {!on && alert.lastFiredAt && <small>Went off {formatWhen(alert.lastFiredAt, prefs.value.zone)}</small>}
         </span>
       </button>

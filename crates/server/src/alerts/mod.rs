@@ -40,11 +40,13 @@ mod desk;
 mod lines;
 pub mod post;
 mod worker;
+mod worries;
 
 use db::{SavedAlert, SavedFiring};
 use desk::{Desk, Track};
 use post::Post;
 use worker::Worker;
+use worries::{Trouble, Worries};
 
 const MOST: usize = 200;
 const TICK: Duration = Duration::from_secs(2);
@@ -77,6 +79,7 @@ struct Inner {
     feeds: HashMap<SeriesKey, Feed>,
     /// Series that cannot be watched, and when to try again.
     refused: HashMap<SeriesKey, (String, Instant)>,
+    worries: Worries,
 }
 
 /// The alerts of one person. Each person's rules have their own thread, so that nobody's slow
@@ -184,6 +187,7 @@ impl Alerts {
                 desk: Desk::default(),
                 feeds: HashMap::new(),
                 refused: HashMap::new(),
+                worries: Worries::default(),
             })),
             changed: Notify::new(),
             saving: tokio::sync::Mutex::default(),
@@ -235,6 +239,7 @@ impl Alerts {
                     if !expired.is_empty() {
                         self.announce();
                     }
+                    self.worry().await;
                 }
             }
         }
@@ -463,6 +468,31 @@ impl Alerts {
             }
             self.announce();
             self.post.wake();
+        }
+    }
+
+    /// Says so when an alert has not been watched for a while.
+    async fn worry(&self) {
+        let look = |inner: &mut Inner| {
+            let all = inner.views().into_iter().filter_map(|v| {
+                let name = if v.alert.ticker.is_empty() {
+                    &v.alert.series.symbol
+                } else {
+                    &v.alert.ticker
+                };
+                Some(Trouble {
+                    on: format!("{name} {}", v.alert.series.tf),
+                    alert: v.alert.id,
+                    why: v.problem?,
+                })
+            });
+            let all = all.collect();
+            inner.worries.look(clock::now(), all)
+        };
+        if let Some(message) = self.with(look).await {
+            tracing::warn!(title = %message.title, why = %message.body, "alerts are not watched");
+            // Nobody has a session without a name, so this reaches every device.
+            self.post.tell_others(self.of, String::new(), &message).await;
         }
     }
 

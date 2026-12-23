@@ -49,6 +49,36 @@ const ORDERS: readonly string[] = ['buy', 'sell', 'close_buy', 'close_sell']
 /** The texts that a script makes itself. */
 const SPOKEN = 'alert'
 
+const MINUTE = 60
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+type Repeat = Alert['repeat']
+const REPEATS: [string, string][] = [
+  ['once', 'Only once'],
+  ['oncePerBar', 'Once per bar'],
+  [String(15 * MINUTE), 'At most every 15 minutes'],
+  [String(HOUR), 'At most every hour'],
+  [String(4 * HOUR), 'At most every 4 hours'],
+  [String(DAY), 'At most once a day'],
+]
+export const waitOf = (r: Repeat): string => (r.type === 'every' ? String(r.cooldownSecs) : r.type)
+export const repeatOf = (key: string): Repeat =>
+  key === 'once' || key === 'oncePerBar' ? { type: key } : { type: 'every', cooldownSecs: Number(key) }
+/** The choices, with the one that is set even when it is not a usual one. */
+export const withWait = (r: Repeat): [string, string][] =>
+  r.type !== 'every' || REPEATS.some(([key]) => key === waitOf(r))
+    ? REPEATS
+    : [...REPEATS, [waitOf(r), `At most every ${Math.round(r.cooldownSecs / MINUTE) || 1} minutes`]]
+
+export const ENDS: [name: string, days: number][] = [
+  ['In a day', 1],
+  ['In a week', 7],
+  ['In a month', 30],
+]
+/** The moment that a choice stands for: a number of days, 'never', or the date that was set before. */
+export const endOf = (choice: string, kept: number | null, now = Date.now() / 1000): number | null =>
+  choice === 'never' ? null : choice === 'kept' ? kept : Math.round(now) + Number(choice) * DAY
+
 export function keyOf(o: Operand): string {
   switch (o.type) {
     case 'price':

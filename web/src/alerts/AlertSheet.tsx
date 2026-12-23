@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { feedId, hoursOf, infoOf, plainId, pool, quoteOf } from '../data/market'
 import { loadIndicators, indicators } from '../indicators/engine'
-import { formatPrice, formatStamp, guessTick } from '../lib/format'
+import { formatPrice, formatStamp, formatWhen, guessTick } from '../lib/format'
 import { isDaily, isTimeframe, tfName, TIMEFRAMES, type Timeframe } from '../lib/timeframe'
 import { newId } from '../lib/workspace'
 import { activeChart, prefs } from '../state/app'
@@ -10,7 +10,7 @@ import { drawingsOf } from '../state/drawings'
 import { isPhone, overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
-import { appears, conditionOf, grouped, indicatorChoices, keyOf, LEVEL, lineChoices, PRICE, readNumber, sentence, targetsFor, TRIGGERS, triggerOf, usualMessage, withSaved, type Choice, type Trigger } from './draft'
+import { appears, conditionOf, endOf, ENDS, grouped, indicatorChoices, keyOf, LEVEL, lineChoices, PRICE, readNumber, repeatOf, sentence, targetsFor, TRIGGERS, triggerOf, usualMessage, waitOf, withSaved, withWait, type Choice, type Trigger } from './draft'
 import type { Alert } from './types'
 
 const MAX_MESSAGE = 200
@@ -58,6 +58,9 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
   const [tf, setTf] = useState<Timeframe>(first && isTimeframe(first.tf) ? first.tf : chart.tf)
   const [check, setCheck] = useState<Alert['check']>(first?.check ?? usualWay(begin).check)
   const [repeat, setRepeat] = useState<Alert['repeat']>(first?.repeat ?? usualWay(begin).repeat)
+  // A date that has passed would end the alert again at once.
+  const kept = first?.expiresAt && first.expiresAt > Date.now() / 1000 ? first.expiresAt : null
+  const [ends, setEnds] = useState(kept === null ? 'never' : 'kept')
   const [message, setMessage] = useState(first?.message ?? '')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
@@ -93,7 +96,7 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
       condition,
       check,
       repeat,
-      expiresAt: null,
+      expiresAt: endOf(ends, kept),
       message: message.trim(),
     })
     setBusy(false)
@@ -204,15 +207,14 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
             </div>
           </div>
           <div class="field">
-            <span id="alert-repeat">Repeat</span>
-            <div class="segments" role="radiogroup" aria-labelledby="alert-repeat">
-              <button type="button" role="radio" aria-checked={repeat.type === 'once'} onClick={() => setRepeat({ type: 'once' })}>
-                Only once
-              </button>
-              <button type="button" role="radio" aria-checked={repeat.type !== 'once'} onClick={() => setRepeat({ type: 'oncePerBar' })}>
-                Once per bar
-              </button>
-            </div>
+            <label for="alert-repeat">Repeat</label>
+            <select id="alert-repeat" value={waitOf(repeat)} onChange={(e) => setRepeat(repeatOf(e.currentTarget.value))}>
+              {withWait(repeat).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
           </div>
           <div class="field">
             <label for="alert-tf">Timeframe</label>
@@ -220,6 +222,18 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
               {TIMEFRAMES.map((t) => (
                 <option key={t} value={t}>
                   {tfName(t)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class="field">
+            <label for="alert-end">Ends</label>
+            <select id="alert-end" value={ends} onChange={(e) => setEnds(e.currentTarget.value)}>
+              {kept !== null && <option value="kept">{formatWhen(kept, prefs.value.zone)}</option>}
+              <option value="never">Never</option>
+              {ENDS.map(([name, days]) => (
+                <option key={days} value={days}>
+                  {name}
                 </option>
               ))}
             </select>

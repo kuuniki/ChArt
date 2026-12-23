@@ -55,8 +55,14 @@ export async function saveAlert(alert: Alert): Promise<string | null> {
 
 export async function switchAlert(id: string, on: boolean): Promise<void> {
   const before = alerts.peek()
-  alerts.value = before.map((a) => (a.id === id ? { ...a, status: on ? 'active' : 'paused' } : a))
+  const alert = before.find((a) => a.id === id)
+  const over = on && !!alert?.expiresAt && alert.expiresAt <= Date.now() / 1000
+  alerts.value = before.map((a) => (a.id === id ? { ...a, status: on ? 'active' : 'paused', ...(over ? { expiresAt: null } : {}) } : a))
   try {
+    if (alert && over) {
+      await api.saveAlert({ ...settings(alert), expiresAt: null })
+      showToast('Turned on without an end date, because the old one had passed.')
+    }
     await api.switchAlert(id, on)
   } catch (error) {
     alerts.value = before

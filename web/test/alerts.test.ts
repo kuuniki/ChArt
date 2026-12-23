@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
-import { appears, conditionOf, grouped, indicatorChoices, keyOf, lineChoice, lineChoices, PRICE, readNumber, sentence, targetsFor, triggerOf, usualMessage, withSaved } from '../src/alerts/draft'
+import { appears, conditionOf, endOf, grouped, indicatorChoices, keyOf, lineChoice, lineChoices, PRICE, readNumber, repeatOf, sentence, targetsFor, triggerOf, usualMessage, waitOf, withSaved, withWait } from '../src/alerts/draft'
 import { deviceName, helpFor, judge, sameKey, type Surroundings } from '../src/alerts/push'
 import type { Meta, Output } from '../src/indicators/types'
 import type { Drawing } from '../src/draw/types'
@@ -246,5 +246,16 @@ describe('the worker', () => {
     const [path, init] = scope.fetch.mock.calls[1] as unknown as [string, { body: string }]
     expect(path).toBe('/api/push/devices')
     expect(JSON.parse(init.body)).toEqual({ subscription: { endpoint: 'new' }, old: 'old' })
+  })
+})
+
+describe('how often and how long', () => {
+  it('keeps what was set, also when it is not in the list', () => {
+    for (const r of [{ type: 'once' }, { type: 'oncePerBar' }, { type: 'every', cooldownSecs: 3600 }] as const) expect(repeatOf(waitOf(r))).toEqual(r)
+    expect(withWait({ type: 'every', cooldownSecs: 3600 })).toHaveLength(6)
+    expect(withWait({ type: 'every', cooldownSecs: 1200 }).at(-1)).toEqual(['1200', 'At most every 20 minutes'])
+  })
+  it('counts the end from now', () => {
+    expect([endOf('never', 5, 100), endOf('kept', 5, 100), endOf('7', 5, 100.4)]).toEqual([null, 5, 100 + 7 * 86400])
   })
 })
