@@ -21,12 +21,7 @@ const fn band(plot: Plot, basis: &'static str, edge: &'static str) -> [Output; 3
     ]
 }
 
-const FILL: &[Fill] = &[Fill {
-    a: "upper",
-    b: "lower",
-    color: SKY,
-    color_down: SKY,
-}];
+const FILL: &[Fill] = &[Fill::new("upper", "lower", SKY, SKY)];
 
 pub const ALL: &[Meta] = &[
     Meta {

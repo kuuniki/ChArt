@@ -60,12 +60,7 @@ pub const ALL: &[Meta] = &[
             Output::new("upper", "Upper", Plot::Line, TEAL),
             Output::new("lower", "Lower", Plot::Line, TEAL),
         ],
-        fills: &[Fill {
-            a: "upper",
-            b: "lower",
-            color: TEAL,
-            color_down: TEAL,
-        }],
+        fills: &[Fill::new("upper", "lower", TEAL, TEAL)],
         build: |p| {
             let period = match p.choice("anchor") {
                 "Week" => Period::Week,

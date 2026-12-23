@@ -11,6 +11,14 @@ pub struct Bar {
     pub v: f64,
 }
 
+impl Bar {
+    pub fn is_whole(&self) -> bool {
+        [self.o, self.h, self.l, self.c]
+            .iter()
+            .all(|x| x.is_finite())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {

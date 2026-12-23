@@ -1,0 +1,12 @@
+study("Version 1", overlay=true)
+len = input(20, minval=1, title="Length")
+src = close
+basis = sma(src, len)
+dev = 2 * stdev(src, len)
+plot(basis, color=red, title="Basis")
+p1 = plot(basis + dev, color=blue)
+p2 = plot(basis - dev, color=blue)
+fill(p1, p2)
+trend = close > basis ? 1 : close < basis ? -1 : nz(trend[1], 1)
+plotshape(trend == 1 and trend[1] == -1, style=shape.arrowup, location=location.belowbar, color=lime, text="Buy")
+bgcolor(trend == 1 ? green : red, transp=90)

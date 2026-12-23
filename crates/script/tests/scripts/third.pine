@@ -1,0 +1,16 @@
+//@version=3
+study(title="Version 3", shorttitle="V3")
+src = input(close, title="Source")
+len = input(14, type=integer, minval=1)
+useDay = input(false, type=bool, title="Day")
+up = rma(max(change(src), 0), len)
+down = rma(-min(change(src), 0), len)
+r = down == 0 ? 100 : up == 0 ? 0 : 100 - 100 / (1 + up / down)
+s = security(tickerid, "D", r)
+c = r > 70 ? red : r < 30 ? #00ff00 : gray
+plot(useDay ? s : r, color=c, linewidth=2, style=line)
+hline(70)
+hline(30, color=gray, linestyle=dotted)
+k = 0.0
+k := nz(k[1]) * 0.5 + r * 0.5
+plot(k, style=histogram, transp=60)

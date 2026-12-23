@@ -20,19 +20,21 @@ mod meta;
 mod momentum;
 mod palette;
 mod series;
+mod structure;
 pub mod ta;
 mod trend;
 mod volume;
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 pub use calendar::Market;
 
 use serde_json::{Map, Value, json};
 
 pub use meta::{
-    Coloring, Fill, Format, Group, Kind, Level, MAX_LENGTH, Meta, Output, Pane, Param, Params,
-    Plot, Segment,
+    Cell, Coloring, Credit, Dash, Extend, Fill, Form, Format, Group, Ink, Kind, Level, Look,
+    MAX_LENGTH, Mark, Meta, Output, Pane, Param, Params, Place, Plot, Segment, Setting, Shape,
+    Sign, Stroke, Words, rgba,
 };
 pub use series::{Bar, Source};
 
@@ -52,6 +54,42 @@ impl std::error::Error for Error {}
 /// Must write every output on every call, and step all of its `ta` blocks on every call.
 pub trait Kernel: Send {
     fn step(&mut self, bar: &Bar, new: bool, out: &mut [f64]);
+
+    /// What `Plot::Shape` outputs draw as of the newest bar, oldest first.
+    fn shapes(&self) -> Vec<Shape> {
+        Vec::new()
+    }
+
+    /// Told before a run: how many bars come at once, and what time it is.
+    fn expect(&mut self, _bars: usize, _now: i64) {}
+
+    /// The outputs of the bar before the newest one, if they changed when it was over.
+    fn closed(&self) -> Option<&[f64]> {
+        None
+    }
+
+    fn offsets(&self) -> Option<Vec<i32>> {
+        None
+    }
+
+    fn looks(&self) -> Vec<Look> {
+        Vec::new()
+    }
+
+    /// Why it stopped, in a sentence for the user.
+    fn error(&self) -> Option<&str> {
+        None
+    }
+
+    /// What it could not do as asked.
+    fn notes(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Texts for alerts that belong to the newest bar.
+    fn said(&self) -> &[String] {
+        &[]
+    }
 }
 
 impl<F: FnMut(&Bar, bool, &mut [f64]) + Send> Kernel for F {
@@ -71,6 +109,7 @@ pub fn all() -> impl Iterator<Item = &'static Meta> {
         averages::ALL,
         bands::ALL,
         trend::ALL,
+        structure::ALL,
         momentum::ALL,
         volume::ALL,
     ]
@@ -87,11 +126,16 @@ pub fn registry() -> Value {
     json!({ "sources": Source::ALL, "indicators": all().collect::<Vec<_>>() })
 }
 
+/// Makes the kernel of an indicator from its settings.
+pub type Build = Arc<dyn Fn(&Params) -> Box<dyn Kernel> + Send + Sync>;
+
 /// One indicator on one series. Holds only its rolling state, not the series.
 pub struct Instance {
     meta: &'static Meta,
     params: Params,
+    build: Build,
     kernel: Box<dyn Kernel>,
+    now: i64,
     /// Time of the newest bar, and of the newest one the kernel has seen.
     last_t: Option<i64>,
     seen_t: Option<i64>,
@@ -119,8 +163,15 @@ impl Instance {
     }
 
     fn with(meta: &'static Meta, params: Params) -> Self {
+        Self::made(meta, params, Arc::new(meta.build))
+    }
+
+    /// For an indicator that is not in the registry.
+    pub fn made(meta: &'static Meta, params: Params, build: Build) -> Self {
         Self {
-            kernel: (meta.build)(&params),
+            kernel: build(&params),
+            build,
+            now: i64::MAX,
             out: vec![f64::NAN; meta.outputs.len()],
             last_t: None,
             seen_t: None,
@@ -138,9 +189,18 @@ impl Instance {
         &self.out
     }
 
+    /// The time, for indicators that treat a bar differently once it is over. Without it every bar
+    /// counts as over.
+    pub fn set_now(&mut self, now: i64) {
+        self.now = now;
+        self.kernel.expect(0, now);
+    }
+
     /// Forgets everything and runs over `bars` (ascending). One column per output.
     pub fn compute(&mut self, bars: &[Bar]) -> Vec<Vec<f64>> {
         self.reset();
+        self.kernel
+            .expect(bars.iter().filter(|b| b.is_whole()).count(), self.now);
         let mut cols = vec![Vec::with_capacity(bars.len()); self.out.len()];
         for b in bars {
             for (col, x) in cols.iter_mut().zip(self.step(b)) {
@@ -160,7 +220,7 @@ impl Instance {
     }
 
     pub fn reset(&mut self) {
-        self.kernel = (self.meta.build)(&self.params);
+        self.kernel = (self.build)(&self.params);
         self.last_t = None;
         self.seen_t = None;
         self.out.fill(f64::NAN);
@@ -170,7 +230,7 @@ impl Instance {
         let started = self.last_t.replace(bar.t) == Some(bar.t);
         // One missing price would poison every running total after it. Such a bar has no value, and the
         // next one carries on from the last good bar.
-        if ![bar.o, bar.h, bar.l, bar.c].iter().all(|x| x.is_finite()) {
+        if !bar.is_whole() {
             if !started {
                 self.out.fill(f64::NAN);
             }
@@ -195,8 +255,42 @@ impl Instance {
     pub fn offsets(&self) -> Vec<i32> {
         match self.meta.offsets {
             Some(f) => f(&self.params),
-            None => vec![0; self.out.len()],
+            None => self
+                .kernel
+                .offsets()
+                .unwrap_or_else(|| vec![0; self.out.len()]),
         }
+    }
+
+    pub fn shapes(&self) -> Vec<Shape> {
+        self.kernel.shapes()
+    }
+
+    /// See the methods of `Kernel` with the same names.
+    pub fn closed(&self) -> Option<&[f64]> {
+        self.kernel.closed()
+    }
+
+    pub fn looks(&self) -> Vec<Look> {
+        self.kernel.looks()
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        self.kernel.error()
+    }
+
+    pub fn notes(&self) -> Vec<String> {
+        self.kernel.notes()
+    }
+
+    pub fn said(&self) -> &[String] {
+        self.kernel.said()
+    }
+
+    /// Bars that must come before the first one that counts. Averages look back for ever, so they
+    /// need a run-up of several lengths.
+    pub fn run_up(&self) -> usize {
+        self.params.run_up()
     }
 
     /// Straight lines ending at the newest bar, for outputs with `Plot::Segment`.

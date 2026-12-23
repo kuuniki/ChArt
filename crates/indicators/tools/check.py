@@ -211,7 +211,42 @@ k = sma(stoch(rsi(C, 14), rsi(C, 14), rsi(C, 14), 14), 3)
 mid = lambda n: (top(H, n) + low(L, n)) / 2
 mf = lambda s: total(np.where(np.isnan(tpd), NA, np.where(tpd * s > 0, tp * V, 0)), 14)
 
+
+
+def fair_value_gaps(size, n):
+    """A gap ends when a bar trades through it."""
+    atr, out = rma(true_range(True), n), np.full((6, N), NA)
+    open_gaps = []
+    for i in range(2, N):
+        for g in open_gaps:
+            up, top_, bottom, seen = g
+            if (L[i] < top_ if up else H[i] > bottom) and not seen:
+                out[4 if up else 5][i], g[3] = 1, True
+        open_gaps = [g for g in open_gaps if not (L[i] < g[2] if g[0] else H[i] > g[1])]
+        for up, top_, bottom in ((True, L[i], H[i - 2]), (False, L[i - 2], H[i])):
+            if top_ > bottom and top_ - bottom >= size * atr[i]:
+                out[2 if up else 3][i] = 1
+                open_gaps.append([up, top_, bottom, False])
+    return list(out)
+
+
+def structure(side):
+    """A level breaks when a bar closes past it."""
+    out, trend, level = np.full((6, N), NA), 0, {1: None, -1: None}
+    for i in range(N):
+        for way in (1, -1):
+            if level[way] is not None and (C[i] - level[way]) * way > 0:
+                out[3 if way > 0 else 4][i], level[way], trend = 1, None, way
+        m = i - side
+        for way, x in ((1, H), (-1, -L)):
+            if m >= side and x[m] >= x[m - side:m].max() and x[m] > x[m + 1:i + 1].max():
+                level[way] = x[m] * way
+        out[5][i] = trend
+    return list(out)
+
+
 PINE = {
+    "fvg": fair_value_gaps(0.25, 14), "structure": structure(5),
     "sma": [sma(C, 9)], "ema": [e(C, 9)], "rma": [rma(C, 7)], "wma": [wma(C, 9)],
     "hma": [wma(2 * wma(C, 4) - wma(C, 9), 3)], "vwma": [sma(C * V, 20) / sma(V, 20)],
     "dema": [2 * e(C, 9) - e(e(C, 9), 9)], "tema": [3 * e(C, 9) - 3 * e(e(C, 9), 9) + e(e(e(C, 9), 9), 9)],
@@ -253,10 +288,12 @@ TALIB = {
 
 
 def worst(a, b, scale):
+    if np.isnan(a).all() and np.isnan(b).all():
+        return 0.0  # Shapes have no column of values.
     if (np.isnan(a) != np.isnan(b)).any():
         i = int(np.argmax(np.isnan(a) != np.isnan(b)))
         return f"value/no value differs at bar {i}"
-    return float(np.nanmax(abs(a - b)) / scale) if (~np.isnan(a)).any() else "empty"
+    return float(np.nanmax(abs(a - b)) / scale)
 
 
 if "--golden" in sys.argv:

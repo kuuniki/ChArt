@@ -169,12 +169,7 @@ pub const ALL: &[Meta] = &[
             Output::new("span_b", "Leading span B", Plot::Line, ROSE),
             Output::new("lagging", "Lagging span", Plot::Line, PLUM),
         ],
-        fills: &[Fill {
-            a: "span_a",
-            b: "span_b",
-            color: LEAF,
-            color_down: ROSE,
-        }],
+        fills: &[Fill::new("span_a", "span_b", LEAF, ROSE)],
         build: |p| {
             let mut conv = Donchian::new(p.len("conversion"));
             let mut base = Donchian::new(p.len("base"));

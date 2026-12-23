@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/alerts", "crates/core", "crates/indicators", "crates/indicators-wasm", "crates/server"]
+members = ["crates/alerts", "crates/core", "crates/indicators", "crates/indicators-wasm", "crates/script", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ publish = false
 wickit-alerts = { path = "crates/alerts" }
 wickit-core = { path = "crates/core" }
 wickit-indicators = { path = "crates/indicators" }
+wickit-script = { path = "crates/script" }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]
@@ -25,6 +26,9 @@ strip = true
 opt-level = 3
 
 [profile.release.package.wickit-indicators]
+opt-level = 3
+
+[profile.release.package.wickit-script]
 opt-level = 3
 
 [profile.dev]

@@ -1,0 +1,29 @@
+//@version=5
+indicator("Longer bars", overlay = true)
+check(bool ok, string what) =>
+    if not ok
+        runtime.error(what + " at bar " + str.tostring(bar_index))
+
+// The day so far, made by hand.
+newDay = ta.change(time("D")) != 0
+var float o = open
+var float h = high
+var float l = low
+var float lastClose = na
+if newDay
+    lastClose := close[1]
+    o := open, h := high, l := low
+else
+    h := math.max(h, high), l := math.min(l, low)
+
+[dh, dl] = request.security(syminfo.tickerid, "D", [high, low])
+before = request.security(syminfo.tickerid, "D", close[1], lookahead = barmerge.lookahead_on)
+check(na(before) or before == lastClose, "close of the day before")
+check(barstate.islast or na(dh) or dh >= dl, "high and low")
+f() => ta.sma(close, 3)
+average = request.security(syminfo.tickerid, "D", f())
+half = request.security(syminfo.tickerid, "240", ta.ema(close, 5), barmerge.gaps_on)
+plot(before, "Close of the day before", style = plot.style_stepline)
+plot(average, "Three days")
+plot(half, "Four hours", style = plot.style_circles)
+bgcolor(newDay ? color.new(color.gray, 90) : na)

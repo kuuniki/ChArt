@@ -20,6 +20,7 @@ fn random_settings(meta: &Meta, rng: &mut Rng) -> Map<String, Value> {
             Kind::Choice { options, .. } => {
                 json!(options[rng.below(options.len() as u64) as usize])
             }
+            _ => continue,
         };
         out.insert(p.id.into(), v);
     }
@@ -64,6 +65,10 @@ fn revised_bars_equal_a_full_recompute() {
                 assert_eq!(bits(live.update(bar).unwrap()), want, "{}", meta.id);
             }
             assert!(live.update(&data[0]).is_none());
+            let mut all = make();
+            all.compute(&data);
+            let drawn = |it: &Instance| serde_json::to_string(&it.shapes()).unwrap();
+            assert_eq!(drawn(&live), drawn(&all), "{} {settings:?}", meta.id);
         }
     }
 }
@@ -100,7 +105,8 @@ fn defaults_produce_values_and_descriptions_are_consistent() {
         assert_eq!(cols.len(), meta.outputs.len());
         assert_eq!(it.offsets().len(), meta.outputs.len());
         for (o, col) in meta.outputs.iter().zip(&cols) {
-            let unused = meta.id == "pivots" && ["r5", "s5"].contains(&o.id);
+            let unused =
+                o.plot == Plot::Shape || meta.id == "pivots" && ["r5", "s5"].contains(&o.id);
             assert!(
                 unused || col.iter().any(|x| x.is_finite()),
                 "{}.{}",

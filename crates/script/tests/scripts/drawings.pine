@@ -1,0 +1,39 @@
+//@version=6
+indicator("Drawings", overlay = true, max_labels_count = 10, max_lines_count = 10)
+check(bool ok, string what) =>
+    if not ok
+        runtime.error(what)
+high5 = ta.pivothigh(5, 5)
+var label lastLabel = na
+if not na(high5)
+    lastLabel := label.new(bar_index - 5, high5, str.tostring(high5, format.mintick), style = label.style_label_down, textcolor = color.white, tooltip = "A high")
+check(label.all.size() <= 10, "labels")
+var line trend = line.new(na, na, na, na, extend = extend.right, width = 2, style = line.style_dashed)
+var line under = line.new(na, na, na, na, extend = extend.right)
+var fill = linefill.new(trend, under, color.new(color.blue, 80))
+if barstate.islast
+    trend.set_xy1(bar_index - 20, high[20]), trend.set_xy2(bar_index, high)
+    under.set_xy1(bar_index - 20, low[20]), under.set_xy2(bar_index, low)
+    check(math.abs(trend.get_price(bar_index - 10) - (high + high[20]) / 2) < 1e-6, "price on a line")
+line.delete(line.new(bar_index, low, bar_index, high)[1])
+var table t = table.new(position.top_right, 2, 2, border_width = 1, border_color = color.gray)
+if barstate.islast
+    t.cell(0, 0, "Close", text_color = color.white)
+    t.cell(1, 0, str.tostring(close), bgcolor = close > open ? color.green : color.red)
+    points = array.new<chart.point>()
+    for i = 0 to 4
+        points.push(chart.point.from_index(bar_index - i * 3, i % 2 == 0 ? high : low))
+    polyline.new(points, curved = true, line_color = color.orange)
+plotshape(ta.crossover(close, open), "Up", shape.triangleup, location.belowbar, color.green, size = size.tiny)
+plotchar(close > open and close[1] < open[1], "Turn", "•", location.top, color.yellow)
+plotarrow(close - open, "Arrow")
+p1 = plot(ta.sma(close, 10), "Fast", color = color.new(color.aqua, 20))
+p2 = plot(ta.sma(close, 30), "Slow", color = close > open ? color.green : color.red, linewidth = 2)
+fill(p1, p2, color = ta.sma(close, 10) > ta.sma(close, 30) ? color.new(color.green, 80) : color.new(color.red, 80))
+fill(p1, p2, high, low, color.new(color.green, 50), color.new(color.red, 50))
+hline(100, "Hundred", color.gray, hline.style_dotted)
+barcolor(close > open ? color.lime : na)
+plotcandle(open, high, low, close, "Candles", close > open ? color.teal : color.maroon)
+alertcondition(ta.cross(close, ta.sma(close, 30)), "Cross", "Price crossed {{plot_0}}")
+if ta.crossunder(close, ta.sma(close, 30))
+    alert("Below the average", alert.freq_once_per_bar_close)
