@@ -135,7 +135,7 @@ function Overlays() {
       {o?.kind === 'import' && <ImportSheet text={o.text} />}
       {o?.kind === 'code' && <CodeSheet key={o.id ?? 'new'} id={o.id} />}
       {o?.kind === 'alert' && (
-        <AlertSheet key={o.id ?? 'new'} id={o.id} {...(o.id === null ? { price: o.price, line: o.line } : {})} />
+        <AlertSheet key={o.id ?? 'new'} id={o.id} {...(o.id === null ? { price: o.price, line: o.line, indicator: o.indicator } : {})} />
       )}
       {o?.kind === 'settings' && (
         <Modal class="sheet settings-sheet" label="Settings" close={close}>

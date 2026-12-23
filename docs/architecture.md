@@ -11,7 +11,9 @@ Build for baseline x86-64 (no AVX/AVX2 flags). `scripts/deploy.sh` builds on the
 | `Cargo.toml` | workspace |
 | `crates/core` | `wickit-core`: pure types, timeframe maths, bar aggregation. No I/O. Must compile to wasm32 |
 | `crates/indicators` | `wickit-indicators`: every indicator, its settings, plots and colours. Pure maths, one bar at a time. Used natively for alerts |
-| `crates/indicators-wasm` | the same crate behind plain C calls for the browser. No bindgen |
+| `crates/script` | `wickit-script`: reads and runs Pine scripts, versions 1 to 6. A script becomes an indicator like the built-in ones |
+| `crates/indicators-wasm` | both crates behind plain C calls for the browser, as two files: `indicators.wasm`, and `scripts.wasm` for charts with scripts. No bindgen |
+| `crates/alerts` | `wickit-alerts`: when an alert goes off, and the notification |
 | `crates/server` | `wickit-server`: axum API, SQLite store, providers, live engine, auth |
 | `web/` | Vite + TypeScript + Preact + @preact/signals + lightweight-charts |
 | `Dockerfile`, `compose.yaml`, `scripts/`, `.github/workflows/` | build, deploy, checks |
@@ -95,6 +97,9 @@ upsert, written in batches. The store must know which ranges are complete: a gap
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
 * `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.
 * `GET /api/alerts` → `{alerts, log}`; `PUT|DELETE /api/alerts/{id}`, `POST /api/alerts/{id}/on|off`, `DELETE /api/alerts/log`. At most 200 alerts, and the last 200 times one went off
+* `GET /api/scripts` → `{fetching, scripts}`; `POST` with one of `{link}`, `{name}`, `{part,author,link}` (a search result) or `{source,id?}` (pasted; with an id it
+  replaces that script) → `{script, notes}`; `GET /api/scripts/{id}` → the code with its libraries; `DELETE`, and `POST …/restore` for 30 days;
+  `GET /api/scripts/find?q=` searches TradingView; `PUT /api/scripts/fetching` `{on}`
 * `GET /api/push` → `{publicKey, devices}`; `POST /api/push/devices` `{name?, subscription, old?}` signs this browser up (`old`: the address it had before),
   `DELETE /api/push/devices/{id}`, `POST …/{id}/test` sends one notification and answers with what the push service said
 * Errors: `{error: "plain sentence"}` with a fitting status.
@@ -105,7 +110,7 @@ upsert, written in batches. The store must know which ranges are complete: a gap
 Client: `{op:"sub",symbol,tf}`, `{op:"unsub",symbol,tf}`, `{op:"quotes",symbols:[…]}` (replaces the set, ≤ 200), `{op:"ping"}`. ≤ 64 series per client.
 Server: `{type:"bar",symbol,tf,bar:[t,o,h,l,c,v],closed:boolean,partial?}`, `{type:"quote",symbol,last,open24h}`,
 `{type:"status",provider,state,message?}`, `{type:"notice",symbol,message?}` (a limit that touches one symbol), `{type:"resync",symbol,tf}` (client refetches the recent bars), `{type:"state",key,rev}` (another device saved),
-`{type:"alerts"}` (the list changed, fetch it again), `{type:"fired",firing}` (one went off), `{type:"error",message}`, `{type:"pong"}`.
+`{type:"alerts"}` and `{type:"scripts"}` (the list changed, fetch it again), `{type:"fired",firing}` (one went off), `{type:"error",message}`, `{type:"pong"}`.
 After reconnecting the client resubscribes and refetches recent bars.
 
 ## Access
@@ -137,6 +142,26 @@ so a new indicator needs no web code.
 * A chart saves `indicators` (`{id, kind, settings, styles, off}`, only what differs from the defaults), `split` (pane heights) and `volume`.
   A kind this version does not know is kept and skipped.
 
+## Scripts
+
+A person pastes a TradingView link, a name or code, and gets an indicator. No step of it needs an AI or another service.
+
+* **Getting the code** (`crates/server/src/scripts`): the page behind a link names the script, `pine-facade.tradingview.com` gives its code
+  and that of the libraries it imports. Only open scripts have code there; for the others the answer says so. One switch in Settings turns all
+  fetching off, which a public version needs: TradingView's terms do not allow automated access. Pasting code always works.
+* **Reading it** (`crates/script`): `lex` → `parse` → `compile`, which resolves types, writes functions out in place, and makes the same
+  `Meta` that a built-in indicator has. So settings, drawing, saving and alerts need nothing extra. The code is kept, never a translation,
+  so a better engine improves scripts that are already there.
+* **Running it**: `run` steps one bar at a time like any `Instance`. Everything a bar did can be put back, so the open bar is run again on
+  each trade. When the next bar starts, the last one is run once more as final. History, live and alerts therefore agree to the last digit.
+* `request.security` runs the inner expression on bars folded from the chart's own bars. Another symbol or a shorter timeframe is not
+  there: the value is missing and the settings sheet says so. `strategy()` scripts trade in `broker` and show their entries and exits.
+* What a script cannot have here is listed under "Not the same as on TradingView" in its settings (`Script::notes`, `Instance::notes`).
+* A script comes from strangers. It has no way to the network or to files; steps per bar and in all, memory, nesting and the length of an
+  expression are limited; and a failure stops that script alone. In the browser each one has its own WebAssembly instance.
+* Scripts are the owner's data in the database, not part of this repository. Author, link and licence stand in the settings sheet.
+* `tests/scripts/*.pine` check themselves with `runtime.error`. They were written for that and contain nobody else's code.
+
 ## Drawings
 
 `web/src/draw/` is one layer per chart (`DrawingLayer`, a chart primitive) over one store per symbol (`DrawingStore`).
@@ -159,7 +184,11 @@ database, so the tests feed it bars and read the answers. `crates/server/src/ale
 
 * An alert is a condition on one symbol and timeframe: a line crosses, or is above or below, another line. A line is the price,
   a fixed level, an output of an indicator, or a drawing. It is checked on every trade or only at the close of a bar, and goes off once or once per bar.
-* Indicators run in the same Rust code as on the chart, with the same settings, over 1,500 bars or more of history.
+* Or a signal of an indicator appears: a sign, an `alertcondition()`, any `alert()` of a script, or a trade of a strategy. Without a message
+  of its own the alert says what the author of the script wrote, with `{{plot("Name")}}` filled in.
+* Indicators and scripts run in the same Rust code as on the chart, with the same settings, over 1,500 bars or more of history.
+* All of it runs on one thread (`worker.rs`) with a large stack, in turn. A script may take 20 seconds for its history and 3 for a price;
+  one that takes longer, fails or was removed is shown at the alert. When its code changes, the alert starts over and stays with the line of the same name.
 * An alert on a drawing follows it: `draw:<symbol id>` is read again on every save. If the drawing goes, the alert says so and waits.
 * The server follows the series of every active alert itself, with no browser open. After a restart or a gap in the feed it loads
   the missed bars first and then checks them, so a crossing during a restart is late, not lost. Without data the alert shows why.

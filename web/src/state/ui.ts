@@ -38,7 +38,7 @@ export type Overlay =
   /** The code of a script: a new one, or one to edit. */
   | { kind: 'code'; id: string | null }
   /** An alert to edit, or a new one that starts with these. */
-  | { kind: 'alert'; id: string } | { kind: 'alert'; id: null; price?: number; line?: string }
+  | { kind: 'alert'; id: string } | { kind: 'alert'; id: null; price?: number; line?: string; indicator?: string }
   | { kind: 'ask'; title: string; label: string; value: string; action: string; done: (text: string) => void }
 
 export const overlay = signal<Overlay | null>(null)

@@ -10,13 +10,19 @@ import { drawingsOf } from '../state/drawings'
 import { isPhone, overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
-import { conditionOf, indicatorChoices, keyOf, LEVEL, lineChoices, PRICE, readNumber, sentence, targetsFor, TRIGGERS, triggerOf, withSaved, type Trigger } from './draft'
+import { appears, conditionOf, grouped, indicatorChoices, keyOf, LEVEL, lineChoices, PRICE, readNumber, sentence, targetsFor, TRIGGERS, triggerOf, usualMessage, withSaved, type Choice, type Trigger } from './draft'
 import type { Alert } from './types'
 
 const MAX_MESSAGE = 200
 
+/** How an alert on this is checked, until the person says otherwise. A signal can come and go while a bar forms. */
+const usualWay = ({ signal }: Choice): Pick<Alert, 'check' | 'repeat'> => ({
+  check: signal && !signal.order ? 'barClose' : 'intrabar',
+  repeat: { type: signal ? 'oncePerBar' : 'once' },
+})
+
 /** Makes an alert or changes one. */
-export function AlertSheet({ id, price, line }: { id: string | null; price?: number; line?: string }) {
+export function AlertSheet({ id, price, line, indicator }: { id: string | null; price?: number; line?: string; indicator?: string }) {
   const saved = id ? alerts.value.find((a) => a.id === id) : undefined
   // What the sheet is about must not change underneath it when the list is fetched again.
   const [first] = useState(saved)
@@ -40,13 +46,18 @@ export function AlertSheet({ id, price, line }: { id: string | null; price?: num
     return withSaved([PRICE, ...plotted, ...lines], first?.condition)
   }, [lib, tick])
 
-  const [leftKey, setLeft] = useState(first ? keyOf(first.condition.left) : PRICE.key)
+  const [begin] = useState((): Choice => {
+    const config = chart.indicators.find((c) => c.id === indicator)
+    const own = config && lib ? indicatorChoices([config], (kind) => lib.find(kind) ?? undefined) : []
+    return own[0] ?? PRICE
+  })
+  const [leftKey, setLeft] = useState(first ? keyOf(first.condition.left) : begin.key)
   const [trigger, setTrigger] = useState<Trigger>(first ? triggerOf(first.condition) : 'any')
   const [rightKey, setRight] = useState(first ? keyOf(first.condition.right) : line ? `drawing ${line}` : LEVEL)
   const [typed, setLevel] = useState(first?.condition.right.type === 'level' ? String(first.condition.right.value) : null)
   const [tf, setTf] = useState<Timeframe>(first && isTimeframe(first.tf) ? first.tf : chart.tf)
-  const [check, setCheck] = useState<Alert['check']>(first?.check ?? 'intrabar')
-  const [repeat, setRepeat] = useState<Alert['repeat']>(first?.repeat ?? { type: 'once' })
+  const [check, setCheck] = useState<Alert['check']>(first?.check ?? usualWay(begin).check)
+  const [repeat, setRepeat] = useState<Alert['repeat']>(first?.repeat ?? usualWay(begin).repeat)
   const [message, setMessage] = useState(first?.message ?? '')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
@@ -63,7 +74,8 @@ export function AlertSheet({ id, price, line }: { id: string | null; price?: num
   const level = typed ?? usual
   const value = readNumber(level)
   const right = target ? target.operand : value === null ? null : ({ type: 'level', value } as const)
-  const condition = right && conditionOf(left.operand, trigger, right)
+  const condition = left.signal ? appears(left.operand) : right && conditionOf(left.operand, trigger, right)
+  const list = grouped(choices.filter((c) => c.operand.type !== 'drawing'))
   const off = first !== undefined && first.status !== 'active'
 
   const save = async () => {
@@ -109,34 +121,50 @@ export function AlertSheet({ id, price, line }: { id: string | null; price?: num
         }}
       >
         <section class="group alert-when">
-          <h2>Tell me when</h2>
+          <h2>
+            Tell me when {left.group && <small>{left.group}</small>}
+          </h2>
           <select
             aria-label="What to watch"
             value={left.key}
             onChange={(e) => {
               const next = choices.find((c) => c.key === e.currentTarget.value) ?? PRICE
               setLeft(next.key)
+              if (!next.signal !== !left.signal) {
+                setCheck(usualWay(next).check)
+                setRepeat(usualWay(next).repeat)
+              }
               if (next.scale === left.scale) return
               setRight(LEVEL)
               setLevel(null)
             }}
           >
-            {choices
-              .filter((c) => c.operand.type !== 'drawing')
-              .map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.label}
-                </option>
-              ))}
-          </select>
-          <select aria-label="Condition" value={trigger} onChange={(e) => setTrigger(e.currentTarget.value as Trigger)}>
-            {TRIGGERS.map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
+            {list.alone.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
               </option>
             ))}
+            {list.groups.map(([name, all]) => (
+              <optgroup key={name} label={name}>
+                {all.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
-          {targets.length > 0 && (
+          {left.signal && <p class="fine">{left.signal.order ? 'As soon as the order is filled.' : 'On every bar that has this signal.'}</p>}
+          {!left.signal && (
+            <select aria-label="Condition" value={trigger} onChange={(e) => setTrigger(e.currentTarget.value as Trigger)}>
+              {TRIGGERS.map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+          {!left.signal && targets.length > 0 && (
             <select aria-label="Compare with" value={target?.key ?? LEVEL} onChange={(e) => setRight(e.currentTarget.value)}>
               <option value={LEVEL}>{left.scale === 'price' ? 'this price' : 'this value'}</option>
               {targets.map((c) => (
@@ -146,7 +174,7 @@ export function AlertSheet({ id, price, line }: { id: string | null; price?: num
               ))}
             </select>
           )}
-          {!target && (
+          {!left.signal && !target && (
             <input
               type="text"
               inputMode={left.scale === 'price' ? 'decimal' : 'text'}
@@ -203,7 +231,7 @@ export function AlertSheet({ id, price, line }: { id: string | null; price?: num
               type="text"
               autocomplete="off"
               maxLength={MAX_MESSAGE}
-              placeholder={condition ? sentence({ condition }, tick) : 'Optional'}
+              placeholder={usualMessage(left) || (condition ? sentence({ condition }, tick) : 'Optional')}
               value={message}
               onInput={(e) => setMessage(e.currentTarget.value)}
             />

@@ -1,7 +1,7 @@
 # Wickit: rules for agents
 
 Private, self-hosted charting for one person: crypto, US stocks, forex. Rust server, Rust indicators (WASM in the browser,
-native for alerts), TypeScript app on Lightweight Charts. It runs on a Synology NAS behind Tailscale.
+native for alerts), an engine for Pine scripts, TypeScript app on Lightweight Charts. It runs on a Synology NAS behind Tailscale.
 
 Read [docs/architecture.md](docs/architecture.md) before changing how parts talk to each other, and [docs/BACKLOG.md](docs/BACKLOG.md)
 for what is open, settled and not checked yet.
@@ -18,11 +18,13 @@ WICKIT_AUTH=open cargo run -p wickit-server                 # live prices
 Every visible change goes through the `verify` skill in `.claude/skills/verify` before the commit.
 
 A new indicator goes into `crates/indicators` with a case in `tools/check.py` or `tools/verify.py`; the menu and settings follow from its description.
+Pine scripts run in `crates/script`. A new function or rule of the language gets a self-checking script in `crates/script/tests/scripts`.
 
 ## Never
 
 - Force-push, rewrite history, or merge to the default branch without the owner's yes.
 - Sign in to the owner's machines or look for keys. Give one command instead, and say which machine it is for.
+- Commit a script that someone else wrote, not even as a test.
 - Put real names, home addresses, host names, keys or logins in code, tests, pictures or documents.
 - Skip or loosen a test to get a pass.
 - Send data to a third party, or let the browser load anything from another site.

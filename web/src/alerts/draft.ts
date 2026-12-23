@@ -1,5 +1,5 @@
 import { labelOf, settingsOf, type IndicatorConfig } from '../indicators/config'
-import { NUMBERS, type Meta } from '../indicators/types'
+import { NUMBERS, type Meta, type Output } from '../indicators/types'
 import { TOOLS } from '../draw/tools'
 import type { Drawing, Kind } from '../draw/types'
 import { formatPrice, guessTick } from '../lib/format'
@@ -14,6 +14,18 @@ export interface Choice {
   scale: string
   /** Heights that people usually watch for, such as 70 for RSI. */
   levels: number[]
+  /** The indicator that it is listed under, where one has many. */
+  group?: string
+  name?: string
+  /** It appears on some bars, instead of having a value on each. */
+  signal?: Signal
+}
+
+export interface Signal {
+  /** What the alert says, as its author wrote it. */
+  message: string
+  /** An order that is filled: that happens within a bar. */
+  order: boolean
 }
 
 export const PRICE: Choice = { key: 'price', label: 'Price', operand: { type: 'price' }, scale: 'price', levels: [] }
@@ -31,6 +43,11 @@ export const TRIGGERS: [Trigger, string][] = [
 /** Drawn lines that have one price at every moment. */
 const LINES: readonly Kind[] = ['trend', 'ray', 'extended', 'hline', 'hray']
 export const canAlert = (d: Pick<Drawing, 'kind'>): boolean => LINES.includes(d.kind)
+
+/** The trades of a strategy. */
+const ORDERS: readonly string[] = ['buy', 'sell', 'close_buy', 'close_sell']
+/** The texts that a script makes itself. */
+const SPOKEN = 'alert'
 
 export function keyOf(o: Operand): string {
   switch (o.type) {
@@ -65,33 +82,54 @@ export function lineChoice(d: Drawing, log: boolean, tick: number): Choice {
   return { key: keyOf(operand), label, operand, scale: 'price', levels: [] }
 }
 
-/** Every line of the indicators on a chart. Two copies with the same settings are one line. */
+/** Every line and signal of the indicators on a chart. Two copies with the same settings are one. */
 export function indicatorChoices(configs: readonly IndicatorConfig[], find: (kind: string) => Meta | undefined): Choice[] {
   const out = new Map<string, Choice>()
   for (const config of configs) {
     const meta = find(config.kind)
-    // The server does not run scripts yet.
-    if (!meta || meta.group === 'script') continue
+    if (!meta) continue
     const name = labelOf(meta, config)
+    const script = meta.group === 'script'
+    const params = settingsOf(meta, config)
+    const add = (output: Output, label: string, more: Partial<Choice>) => {
+      const operand: Operand = { type: 'indicator', id: meta.id, params, output: output.id, label: label.slice(0, 100) }
+      const key = keyOf(operand)
+      if (!out.has(key)) out.set(key, { key, label, operand, scale: 'signal', levels: [], ...more })
+    }
+    // What the author meant for alerts comes first.
+    const signals = (['alert', 'mark'] as const).flatMap((plot) => meta.outputs.filter((o) => o.plot === plot))
+    // Authors often draw a sign and offer an alert for the same thing. The alert has its text.
+    const twice = (o: Output) => o.plot === 'mark' && signals.some((s) => s.plot === 'alert' && s.name === o.name)
+    for (const output of signals) {
+      if (twice(output)) continue
+      const signal = { message: output.message, order: script && ORDERS.includes(output.id) }
+      add(output, `${name}: ${output.name}`, { group: name, name: output.name, signal })
+    }
     for (const output of meta.outputs) {
       // Segments are levels of the past, such as old pivots.
       if (output.plot === 'segment' || !NUMBERS.has(output.plot)) continue
       // The main line of RSI is RSI, not "RSI 14 RSI".
       const label = meta.outputs.length > 1 && output.name !== meta.short ? `${name} ${output.name}` : name
-      const operand: Operand = { type: 'indicator', id: meta.id, params: settingsOf(meta, config), output: output.id, label }
-      const key = keyOf(operand)
-      if (out.has(key)) continue
-      out.set(key, {
-        key,
-        label,
-        operand,
+      add(output, label, {
         scale: meta.pane === 'overlay' ? 'price' : `${meta.id} ${config.id}`,
         levels: meta.levels.map((l) => l.value),
+        ...(script || signals.length > 0 ? { group: name, name: output.name } : {}),
       })
     }
   }
   return [...out.values()]
 }
+
+/** The list to choose from: what stands alone, then each indicator with everything it has. */
+export function grouped(choices: readonly Choice[]): { alone: Choice[]; groups: [string, Choice[]][] } {
+  const groups = new Map<string, Choice[]>()
+  for (const c of choices) if (c.group) groups.set(c.group, [...(groups.get(c.group) ?? []), c])
+  return { alone: choices.filter((c) => !c.group), groups: [...groups] }
+}
+
+/** What is sent when the person writes nothing. */
+export const usualMessage = ({ operand, signal }: Choice): string =>
+  signal?.message || (operand.type === 'indicator' && operand.output === SPOKEN ? 'The text that the script makes' : '')
 
 /** What the alert uses may no longer be on the chart, and must still be there to choose. */
 export function withSaved(choices: Choice[], condition: Condition | undefined): Choice[] {
@@ -102,13 +140,14 @@ export function withSaved(choices: Choice[], condition: Condition | undefined): 
     const key = keyOf(o)
     if (o.type === 'level' || out.some((c) => c.key === key)) continue
     const name = o.type === 'price' ? 'Price' : o.label
-    out.push({ key, label: name.charAt(0).toUpperCase() + name.slice(1), operand: o, scale: 'saved', levels: [] })
+    const signal = condition.type === 'compare' && condition.op === 'appears' ? { signal: { message: '', order: false } } : {}
+    out.push({ key, label: name.charAt(0).toUpperCase() + name.slice(1), operand: o, scale: 'saved', levels: [], ...signal })
   }
   return out
 }
 
 export function targetsFor(left: Choice, choices: readonly Choice[]): Choice[] {
-  return choices.filter((c) => c.key !== left.key && c.key !== PRICE.key && (c.scale === left.scale || c.scale === 'saved'))
+  return choices.filter((c) => c.key !== left.key && c.key !== PRICE.key && !c.signal && (c.scale === left.scale || c.scale === 'saved'))
 }
 
 /** Accepts 97500, 97,500.5 and 97500,5. */
@@ -125,7 +164,8 @@ export function conditionOf(left: Operand, trigger: Trigger, right: Operand): Co
     ? { type: 'compare', op: trigger, left, right }
     : { type: 'cross', direction: trigger, left, right }
 }
-export const triggerOf = (c: Condition): Trigger => (c.type === 'cross' ? c.direction : c.op)
+export const appears = (signal: Operand): Condition => ({ type: 'compare', op: 'appears', left: signal, right: { type: 'level', value: 0 } })
+export const triggerOf = (c: Condition): Trigger => (c.type === 'cross' ? c.direction : c.op === 'appears' ? 'any' : c.op)
 
 function words(o: Operand, tick: number | undefined): string {
   if (o.type === 'price') return 'price'
@@ -137,6 +177,7 @@ function words(o: Operand, tick: number | undefined): string {
 export function sentence(alert: Pick<Alert, 'condition'>, tick?: number): string {
   const { condition } = alert
   const { left, right } = condition
+  if (condition.type === 'compare' && condition.op === 'appears') return words(left, undefined)
   const verb = TRIGGERS.find(([t]) => t === triggerOf(condition))![1]
   const priced = left.type === 'price'
   const ending = right.type === 'level' && priced ? words(right, tick ?? guessTick(right.value)) : words(right, undefined)

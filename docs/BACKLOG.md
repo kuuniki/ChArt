@@ -13,6 +13,7 @@
 | Keys | Entered in Settings, tested before they are saved, encrypted on the NAS, never sent back to a browser |
 | Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
 | Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
+| Own indicators | Wickit reads and runs the Pine code itself. It fetches the code from a pasted TradingView link; a switch in Settings turns that off |
 | Drawings | Belong to the symbol, not to the chart or layout, and sync between devices. "Ext" and regular hours share them |
 | Alerts | Checked on the NAS with every trade, so they work with all devices off. Sent as encrypted Web Push, no app or account of a third party |
 | Public GitHub Pages version | Left out: crypto only, no alerts or sync, and the page would be public |
@@ -22,12 +23,14 @@
 
 * Coinbase, Kraken, Alpaca and OANDA data is for the owner's own use. A public version needs paid display licences or each user's own keys.
 * TradingView's Advanced Charts library is not licensed for private apps, so it is not used.
-* Open Pine scripts are MPL 2.0 unless their page says otherwise: every ported one stays in its own file with author, link and licence.
+* Open Pine scripts are MPL 2.0 unless their code says otherwise, and some forbid commercial use. They are the owner's data, never part of this
+  repository, and show their author, link and licence.
+* TradingView's terms do not allow automated access. For a public version switch "Get scripts by link or name" off; pasted code still works.
 
 ## Open
 
 * Stocks and forex need the owner's Alpaca paper key and OANDA practice key, entered in Settings.
-* Own indicators need the owner's TradingView links or code.
+* Scripts: other symbols and shorter timeframes in `request.security`, a results table for strategies, and a button that gets a newer version from TradingView.
 * Alerts could get an end date and a pause between two notifications. The engine already knows both, the sheet does not show them.
 * Drawings and alert lines work on the price only, not on the panes of indicators.
 
@@ -35,6 +38,7 @@
 
 * A run on the real VM and NAS. The deploy script was tested against a stand-in: first install, update, broken update, taken port, taken address, removal.
 * Alpaca and OANDA with real keys. Both were built from their documentation and tested against stand-ins that answer the same way.
+* The owner's 14 favourite scripts side by side with TradingView. Their lines and signals were compared with separate calculations in Python instead.
 * A notification on a real iPhone. Sending was tested against a stand-in and the examples in the standards. If Apple answers
   `BadJwtToken`, it does not like the made-up contact address: set `WICKIT_PUSH_CONTACT` to `mailto:` and a real one.
 * Safari and the installed iPhone app. Only Chromium is available where this was built.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
-import { conditionOf, indicatorChoices, keyOf, lineChoice, lineChoices, PRICE, readNumber, sentence, targetsFor, withSaved } from '../src/alerts/draft'
+import { appears, conditionOf, grouped, indicatorChoices, keyOf, lineChoice, lineChoices, PRICE, readNumber, sentence, targetsFor, triggerOf, usualMessage, withSaved } from '../src/alerts/draft'
 import { deviceName, helpFor, judge, sameKey, type Surroundings } from '../src/alerts/push'
 import type { Meta, Output } from '../src/indicators/types'
 import type { Drawing } from '../src/draw/types'
@@ -21,6 +21,24 @@ const metas: Record<string, Meta> = {
     id: 'macd', name: 'MACD', short: 'MACD', group: 'momentum', pane: 'separate', format: 'price',
     uses_volume: false, cumulative: false, levels: [{ value: 0, name: 'Zero' }], fills: [], params: [], credit: null,
     outputs: [output('macd', 'MACD'), output('signal', 'Signal')],
+  },
+  'script:1': {
+    id: 'script:1', name: 'Their own way', short: 'Own way', group: 'script', pane: 'overlay', format: 'price',
+    uses_volume: false, cumulative: false, levels: [], fills: [], credit: null,
+    params: [{ id: 'i0', name: 'Fast', type: 'int', default: 9, min: 1, max: 999 }],
+    outputs: [
+      output('p0', 'Fast line'),
+      { ...output('p1', 'Buy'), plot: 'mark' },
+      { ...output('p2', 'Top'), plot: 'mark' },
+      { ...output('p3', 'Ribbon'), plot: 'tint' },
+      { ...output('a0', 'Buy'), plot: 'alert', message: '{{ticker}} goes up' },
+      { ...output('alert', 'Any alert of the script'), plot: 'alert' },
+    ],
+  },
+  trades: {
+    id: 'script:2', name: 'Trades', short: 'Trades', group: 'script', pane: 'overlay', format: 'price',
+    uses_volume: false, cumulative: false, levels: [], fills: [], credit: null, params: [],
+    outputs: [{ ...output('buy', 'Buy'), plot: 'mark' }],
   },
 }
 const configs = [
@@ -64,6 +82,32 @@ describe('what an alert can watch', () => {
     const label = (all: Drawing[]) => lineChoices(all, false, 0.01, (t) => `day ${t}`).map((c) => c.label)
     expect(label([trend('a', 9, 4), hline, text])).toEqual(['Trend line', 'Horizontal line at 50,000.00'])
     expect(label([trend('a', 9, 4), trend('b', 5, 6)])).toEqual(['Trend line from day 4', 'Trend line from day 5'])
+  })
+
+  it('offers the signals of a script before its lines, and each only once', () => {
+    const own = indicatorChoices([{ id: 's', kind: 'script:1', settings: { i0: 5 } }], (k) => metas[k])
+    expect(own.map((c) => [c.label, c.signal?.message])).toEqual([
+      ['Own way 5: Buy', '{{ticker}} goes up'],
+      ['Own way 5: Any alert of the script', ''],
+      ['Own way 5: Top', ''],
+      ['Own way 5 Fast line', undefined],
+    ])
+    expect(own[0]!.operand).toMatchObject({ id: 'script:1', output: 'a0', params: { i0: 5 } })
+    const all = [PRICE, ...plotted, ...own]
+    expect(grouped(all).alone).toEqual([PRICE, ...plotted])
+    expect(grouped(all).groups.map(([name, list]) => [name, list.length])).toEqual([['Own way 5', 4]])
+    // A sign has no height that the price could cross.
+    expect(targetsFor(PRICE, own).map((c) => c.label)).toEqual(['Own way 5 Fast line'])
+    expect(own.map(usualMessage)).toEqual(['{{ticker}} goes up', 'The text that the script makes', '', ''])
+  })
+
+  it('knows the orders of a strategy from other signs', () => {
+    const trade = indicatorChoices([{ id: 't', kind: 'trades', settings: {} }], (k) => metas[k])[0]!
+    expect(trade.signal).toEqual({ message: '', order: true })
+    const again = withSaved([PRICE], appears(trade.operand))
+    expect(again.map((c) => [c.label, c.signal !== undefined])).toEqual([['Price', false], ['Trades: Buy', true]])
+    expect(sentence({ condition: appears(trade.operand) })).toBe('Trades: Buy')
+    expect(triggerOf(appears(trade.operand))).toBe('any')
   })
 
   it('knows a saved line again whatever the order of its settings', () => {

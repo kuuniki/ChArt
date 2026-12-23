@@ -10,6 +10,8 @@ export type Operand =
 export type Condition =
   | { type: 'cross'; direction: 'any' | 'up' | 'down'; left: Operand; right: Operand }
   | { type: 'compare'; op: 'above' | 'below'; left: Operand; right: Operand }
+  /** A signal of an indicator. `right` says nothing and is 0. */
+  | { type: 'compare'; op: 'appears'; left: Operand; right: Operand }
 
 export interface Alert {
   id: string

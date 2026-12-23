@@ -29,6 +29,11 @@ It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The fir
 
 Open the address, then Share, then Add to Home Screen. Start it from the new icon: iOS only allows notifications for apps opened that way. Then open Settings there and switch on "Notifications on this device".
 
+### Indicators from TradingView
+
+Indicators, then "Add one by its link or name", then paste: one link or many at once, names of TradingView's own indicators, or the code of a script.
+Scripts whose code is closed cannot be brought in. Each signal of a script can set off an alert: open its settings and press the bell.
+
 ## Development
 
 Needs Rust (stable) and Node 22.

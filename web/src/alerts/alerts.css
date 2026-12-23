@@ -145,6 +145,14 @@
 .alert-when input[aria-invalid='true'] {
   border-color: var(--rose);
 }
+/* A signal needs nothing to compare with. */
+.alert-when select:nth-last-of-type(1):first-of-type,
+.alert-when .fine {
+  grid-column: 1 / -1;
+}
+.alert-when .fine {
+  margin: 0;
+}
 /* Without lines to compare with, only the number is left, and it gets the whole row. */
 .alert-when select:nth-of-type(2):nth-last-of-type(1) ~ input,
 .alert-when select:last-child:nth-of-type(3) {

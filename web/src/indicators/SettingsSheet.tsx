@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { CANDLES } from '../chart/colors'
-import { changeIndicator, layout, prefs, removeIndicator } from '../state/app'
+import { changeIndicator, layout, prefs, removeIndicator, selectChart } from '../state/app'
 import { overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { ColorChoice } from '../ui/ColorChoice'
@@ -79,6 +79,18 @@ export function IndicatorSettings({ chart, id, back }: { chart: string; id: stri
     <Modal class="sheet settings-sheet" label={meta.name} close={close}>
       <header class="sheet-head">
         <h2>{meta.name}</h2>
+        <button
+          type="button"
+          class="square"
+          aria-label="New alert"
+          title="New alert on this indicator"
+          onClick={() => {
+            selectChart(chart)
+            overlay.value = { kind: 'alert', id: null, indicator: id }
+          }}
+        >
+          <Icon name="bell" />
+        </button>
         <button type="button" class="square" aria-label="Close" title="Close" onClick={close}>
           <Icon name="multiply" />
         </button>
