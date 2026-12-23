@@ -1,8 +1,8 @@
 # Wickit architecture
 
 Private, self-hosted charting. One Rust binary serves the web app, API and live feeds.
-Target host: Celeron J4125 VM, 2 GB RAM with ~500 MB free. Budget: under 150 MB resident, container cap 256 MB.
-Build for baseline x86-64 (no AVX/AVX2 flags). The VM never compiles anything.
+Target host: Synology NAS with a Celeron J4125 and little free memory. Budget: under 150 MB resident, container cap 256 MB.
+Build for baseline x86-64 (no AVX/AVX2 flags). `scripts/deploy.sh` builds on the VM next to it and `scripts/nas.sh` installs on the NAS.
 
 ## Layout and ownership
 
@@ -12,7 +12,7 @@ Build for baseline x86-64 (no AVX/AVX2 flags). The VM never compiles anything.
 | `crates/core` | `wickit-core`: pure types, timeframe maths, bar aggregation. No I/O. Must compile to wasm32 (indicators join in stage 2) |
 | `crates/server` | `wickit-server`: axum API, SQLite store, providers, live engine, auth |
 | `web/` | Vite + TypeScript + Preact + @preact/signals + lightweight-charts |
-| `Dockerfile`, `compose.yaml`, `.github/workflows/` | build and deploy |
+| `Dockerfile`, `compose.yaml`, `scripts/`, `.github/workflows/` | build, deploy, checks |
 
 ## Core types
 

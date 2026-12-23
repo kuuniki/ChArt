@@ -1,13 +1,15 @@
+# Runs on the NAS. scripts/deploy.sh copies it to /volume1/docker/wickit and starts it.
 name: wickit
 
 services:
   wickit:
-    image: ghcr.io/kuuniki/wickit:latest
+    image: wickit:current
+    container_name: wickit
     # Loopback only: Tailscale Serve is the sole way in, and the login header is trusted because of that.
     ports:
       - "127.0.0.1:8095:8095"
     volumes:
-      - data:/data
+      - ./data:/data
     tmpfs:
       - /tmp:size=16m
     mem_limit: 256m
@@ -16,14 +18,9 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    init: true
     restart: unless-stopped
     logging:
       driver: json-file
       options:
         max-size: 10m
         max-file: "3"
-
-volumes:
-  data:
-    name: wickit-data

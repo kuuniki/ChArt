@@ -1,0 +1,31 @@
+# Backlog
+
+## Settled (do not ask again)
+
+| What | Choice |
+|---|---|
+| Name | Wickit |
+| Where it runs | NAS, folder `/volume1/docker/wickit`, port 8095 on the NAS itself only, tailnet HTTPS 8446. Built on the VM |
+| Look | Dark only, "Leaf and rose" candles by default, Fluent Emoji Flat icons, Atkinson Hyperlegible Next |
+| Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). No Binance: it refuses some countries |
+| Stocks | Alpaca free plan: live from the IEX exchange only, whole-market history that is 15 minutes old |
+| Forex, gold, oil | OANDA practice account, for UK/US. In the US it has no gold or oil: Kraken PAXG and Alpaca USO stand in |
+| Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
+| Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
+
+## Data and licence limits
+
+* Coinbase, Kraken, Alpaca and OANDA data is for the owner's own use. A public version needs paid display licences or each user's own keys.
+* TradingView's Advanced Charts library is not licensed for private apps, so it is not used.
+* Open Pine scripts are MPL 2.0 unless their page says otherwise: every ported one stays in its own file with author, link and licence.
+
+## Open
+
+* Stocks and forex need the owner's Alpaca paper key and OANDA practice key.
+* Own indicators need the owner's TradingView links or code.
+
+## Not checked yet
+
+* A run on the real VM and NAS. The deploy script was tested against a stand-in: first install, update, broken update, taken port, taken address, removal.
+* Safari and the installed iPhone app. Only Chromium is available where this was built.
+* Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead.

@@ -2,7 +2,8 @@ name: image
 
 on:
   push:
-    branches: [main]
+    # The second name is today's default branch.
+    branches: [main, claude/awesome-shannon-x52299]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,7 @@ jobs:
 
   push:
     needs: checks
-    if: github.ref == 'refs/heads/main'
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     permissions:
       contents: read

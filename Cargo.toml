@@ -14,7 +14,8 @@ serde = { version = "1", features = ["derive"] }
 
 [profile.release]
 opt-level = "s"
-lto = "fat"
+# "fat" makes the file 5% smaller but needs far more memory than the VM has.
+lto = "thin"
 codegen-units = 1
 strip = true
 

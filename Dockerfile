@@ -3,30 +3,35 @@
 FROM node:22-trixie-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
 RUN npm run build
 
 FROM rust:1-trixie AS server
 WORKDIR /src
-# The target host has no AVX, so never build for the CPU of the build machine.
+# The NAS has no AVX, so never build for the CPU of the build machine.
 ENV RUSTFLAGS="-C target-cpu=x86-64"
+# Fewer jobs need less memory. scripts/deploy.sh picks the number.
+ARG JOBS=2
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
-RUN cargo build --release --locked -p wickit-server
+# The caches keep finished libraries between builds, so an update only compiles what changed.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -j "$JOBS" -p wickit-server \
+    && install -D target/release/wickit-server /out/wickit-server
 
 FROM debian:trixie-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && install -d -o 1000 -g 1000 -m 0700 /data
-COPY --from=server /src/target/release/wickit-server /usr/local/bin/wickit-server
+RUN install -d -o 1000 -g 1000 -m 0700 /data
+COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=server /out/wickit-server /usr/local/bin/wickit-server
 COPY --from=web /src/web/dist/ /app/web/
 COPY LICENSES.md /app/LICENSES.md
 ENV WICKIT_DATA=/data \
     WICKIT_WEB=/app/web \
     WICKIT_BIND=0.0.0.0:8095
 USER 1000:1000
+LABEL app=wickit
 VOLUME ["/data"]
 EXPOSE 8095
 # The slim image has no curl; bash can open the socket itself.

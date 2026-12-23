@@ -1,4 +1,5 @@
 import { batch, signal, type Signal } from '@preact/signals'
+import { isBar } from '../lib/bars'
 import { onFrame } from '../lib/frame'
 import type { FeedState, ProviderInfo, SymbolInfo } from '../lib/types'
 import { api } from './api'
@@ -101,8 +102,15 @@ export function startMarket(onState: (key: string, rev: number) => void, onConne
   let connectedBefore = false
   const started = Date.now()
   socket.onMessage((msg) => {
-    if (msg.type === 'bar') pool.get(msg.symbol, msg.tf)?.live(msg.bar)
-    else if (msg.type === 'quote') {
+    if (msg.type === 'bar') {
+      pool.get(msg.symbol, msg.tf)?.live(msg.bar)
+      // Quotes arrive every few seconds, bars several times a second. The list must not trail the chart beside it.
+      const quote = freshQuotes.get(msg.symbol) ?? quoteOf(msg.symbol).peek()
+      if (quote && !msg.closed && isBar(msg.bar) && quote.last !== msg.bar[4]) {
+        freshQuotes.set(msg.symbol, { ...quote, last: msg.bar[4] })
+        onFrame(applyQuotes)
+      }
+    } else if (msg.type === 'quote') {
       freshQuotes.set(msg.symbol, { last: msg.last, open24h: msg.open24h })
       onFrame(applyQuotes)
     } else if (msg.type === 'resync') void pool.get(msg.symbol, msg.tf)?.refresh()

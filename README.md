@@ -2,67 +2,37 @@
 
 Private, self-hosted charting. One small Rust server serves the web app and the live feeds. It is reachable only over your tailnet. The design is in [docs/architecture.md](docs/architecture.md).
 
-## First install (on the VM)
+## Install or update
 
-The VM needs Docker with the Compose plugin, git and Tailscale. It only pulls the image and never compiles. Add `sudo` to the `docker` commands if your user needs it.
-
-The image is built by GitHub Actions when `main` is pushed, so wait for the `image` run to pass. If the repository is private, the image is too: create a GitHub token (classic) with only `read:packages` and use it as the password for the login below.
+Run this on the VM. It builds Wickit there, copies it to the NAS and starts it. The first run asks for the NAS login and remembers it on the VM; the NAS asks for its password once, for `sudo`.
 
 ```sh
-docker login ghcr.io -u kuuniki
-git clone https://github.com/kuuniki/ChArt.git
-cd ChArt
-docker compose up -d
-sudo tailscale serve --bg --https=8095 http://127.0.0.1:8095
+git clone https://github.com/kuuniki/ChArt.git ~/wickit   # first time only
+cd ~/wickit && git pull && bash scripts/deploy.sh
 ```
 
-Open `https://<vm-name>.<tailnet>.ts.net:8095` (`tailscale serve status` prints the address). Port 8095 leaves whatever you serve on 443 alone.
+It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The first Tailscale login to open it becomes the owner, and everyone else is refused.
 
-The first Tailscale login to open the app becomes its owner. Everyone else is refused.
+| | |
+|---|---|
+| Show what would happen | `bash scripts/deploy.sh --dry-run` |
+| Take it off the NAS, keep the data | `bash scripts/deploy.sh --remove` |
 
-## Updating
+* If the new version does not answer, the script starts the old one again and says so.
+* It stops before changing anything when port 8095 or address 8446 belongs to another app.
+* Everything worth keeping is in `/volume1/docker/wickit/data` on the NAS. Include that folder in your NAS backup.
+* Building needs about 600 MB of free memory on the VM. If GitHub has already built the same version and the VM may read it, the script downloads that instead.
 
-```sh
-cd ChArt
-git pull
-docker compose pull
-docker compose up -d
-```
+### On the iPhone
 
-## Backup
-
-Everything is in the `wickit-data` volume. Stop the app so the database is copied whole.
-
-```sh
-cd ChArt
-docker compose stop
-docker run --rm -v wickit-data:/data -v "$PWD":/backup debian:trixie-slim tar czf /backup/wickit-data.tar.gz -C /data .
-docker compose start
-```
-
-To restore, this replaces what is in the volume:
-
-```sh
-docker compose stop
-docker run --rm -v wickit-data:/data -v "$PWD":/backup debian:trixie-slim sh -c 'test -f /backup/wickit-data.tar.gz && find /data -mindepth 1 -delete && tar xzf /backup/wickit-data.tar.gz -C /data'
-docker compose start
-```
+Open the address, then Share, then Add to Home Screen. Start it from the new icon: iOS only allows notifications for apps opened that way.
 
 ## Development
 
 Needs Rust (stable) and Node 22.
 
 ```sh
-cargo test --workspace
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo check -p wickit-core --target wasm32-unknown-unknown
-
-cd web
-npm ci
-npm run typecheck
-npm test
-npm run build
+bash scripts/check.sh
 ```
 
 Run it with synthetic data and no login, then open http://127.0.0.1:8095:

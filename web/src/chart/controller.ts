@@ -247,6 +247,8 @@ export class ChartController {
     if (this.size) {
       this.chart.resize(this.size.w, this.size.h)
       this.size = null
+      // The library keeps the crosshair at its old pixel, which is now another bar and price.
+      this.chart.clearCrosshairPosition()
     }
     const bars = this.series.bars
     if (this.rebuild) this.drawAll(bars)
