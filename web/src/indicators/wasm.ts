@@ -10,6 +10,7 @@ interface Exports {
   registry(): number
   /** Only in the build that runs scripts. */
   learn?(): number
+  needs?(): number
   create(): number
   release(handle: number): void
   begin(handle: number, n: number, now: number): number
@@ -39,6 +40,13 @@ export class IndicatorEngine {
     if (!this.x.learn) throw new Error('This engine does not run scripts')
     this.write(code)
     return JSON.parse(this.read(this.x.learn())) as Learned
+  }
+
+  /** The libraries that the code of a script builds on. */
+  needs(source: string): { libraries: string[] } | { line: number; problem: string } {
+    if (!this.x.needs) throw new Error('This engine does not run scripts')
+    this.send(source)
+    return JSON.parse(this.read(this.x.needs())) as ReturnType<IndicatorEngine['needs']>
   }
 
   /** Throws a sentence that can be shown as it is when a setting is not valid. */
@@ -111,7 +119,11 @@ export class IndicatorEngine {
   }
 
   private write(value: unknown): void {
-    const bytes = new TextEncoder().encode(JSON.stringify(value))
+    this.send(JSON.stringify(value))
+  }
+
+  private send(text: string): void {
+    const bytes = new TextEncoder().encode(text)
     const at = this.x.text(bytes.length)
     new Uint8Array(this.x.memory.buffer, at, bytes.length).set(bytes)
   }

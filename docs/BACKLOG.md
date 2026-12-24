@@ -18,6 +18,7 @@
 | Accounts | One owner who invites others. Passkey, Tailscale login or one-time code; no passwords and no e-mail. Invited people see crypto only |
 | Alerts | Checked on the NAS with every trade, so they work with all devices off. Sent as encrypted Web Push, no app or account of a third party |
 | Public GitHub Pages version | Left out: crypto only, no alerts or sync, and the page would be public |
+| Preview on Cloudflare | A private link to try Wickit without the NAS. Has the same limits: see [preview.md](preview.md) |
 | Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
 
 ## Data and licence limits

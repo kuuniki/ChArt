@@ -7,6 +7,8 @@ import { GoTo } from './chart/GoTo'
 import { PictureSheet } from './chart/PictureSheet'
 import { ReplayBar } from './chart/ReplayBar'
 import { socket } from './data/socket'
+import { NoAlerts } from './direct/Preview'
+import { DIRECT } from './lib/direct'
 import {
   activeChart,
   boot,
@@ -121,7 +123,8 @@ function Overlays() {
       {o?.kind === 'results' && <ResultsSheet key={o.id} chart={o.chart} id={o.id} />}
       {o?.kind === 'import' && <ImportSheet text={o.text} />}
       {o?.kind === 'code' && <CodeSheet key={o.id ?? 'new'} id={o.id} />}
-      {o?.kind === 'alert' && (
+      {o?.kind === 'alert' && DIRECT && <NoAlerts />}
+      {o?.kind === 'alert' && !DIRECT && (
         <AlertSheet key={o.id ?? 'new'} id={o.id} {...(o.id === null ? { price: o.price, line: o.line, indicator: o.indicator } : {})} />
       )}
       {o?.kind === 'settings' && (

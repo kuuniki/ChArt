@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::json;
 use wickit_indicators::Market;
-use wickit_script::{Origin, Symbol, compile};
+use wickit_script::{Origin, Symbol, compile, imports};
 
 use crate::host;
 
@@ -70,6 +70,19 @@ pub extern "C" fn learn() -> usize {
                 h.script = Some(script);
                 h.say(told)
             }
+        }
+    })
+}
+
+/// Reads the code of a script from `text`. Leaves `{libraries}` there, the paths of all that it builds
+/// on, or `{line, problem}`. Only a page without a server has to ask.
+#[unsafe(no_mangle)]
+pub extern "C" fn needs() -> usize {
+    host(|h| {
+        let source = String::from_utf8_lossy(&h.text).into_owned();
+        match imports(&source) {
+            Err(e) => h.say(json!({ "line": e.line, "problem": e.text })),
+            Ok(paths) => h.say(json!({ "libraries": paths })),
         }
     })
 }

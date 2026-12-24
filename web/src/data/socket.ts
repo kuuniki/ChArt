@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals'
 import type { Firing } from '../alerts/types'
+import { openSocket } from '../direct/transport'
 import type { Timeframe } from '../lib/timeframe'
 
 export type ServerMessage =
@@ -126,8 +127,7 @@ class Socket {
   private connect(): void {
     window.clearTimeout(this.retry)
     if (this.ws || this.paused) return
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
-    const ws = new WebSocket(url)
+    const ws = openSocket()
     this.ws = ws
     this.heard = Date.now()
     if (!this.offlineTimer && !this.offline.value) {

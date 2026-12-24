@@ -1,0 +1,20 @@
+{
+  // The preview of Wickit, at the workers.dev address of the account.
+  // Cloudflare builds it with cloudflare/build.sh whenever its branch changes. See docs/preview.md.
+  "name": "wickit",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-24",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../web/dist-preview",
+    "binding": "ASSETS",
+    // Every file goes past the check of the private link.
+    "run_worker_first": true
+  },
+  // Only what the Worker writes itself: the address of a visit holds the key of the private link.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  }
+}

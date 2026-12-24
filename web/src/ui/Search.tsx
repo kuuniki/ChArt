@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../data/api'
 import { providerName, providers, rememberSymbols } from '../data/market'
+import { DIRECT } from '../lib/direct'
 import { symbolParts } from '../lib/format'
 import type { Hours, SymbolInfo } from '../lib/types'
 import { activeChart, addRival, toggleInList, updateChart, watchlist } from '../state/app'
@@ -8,11 +9,12 @@ import { isPhone, openSettings, overlay, screen, type SearchMode } from '../stat
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
+const keysNote = (word: string): string => (DIRECT ? `They need Wickit on your NAS and your own free ${word}.` : `It is free, but needs your own ${word}.`)
 const MARKETS: { id: Hours | null; name: string; needs: string }[] = [
   { id: null, name: 'All', needs: '' },
   { id: 'always', name: 'Crypto', needs: '' },
-  { id: 'us_stocks', name: 'Stocks', needs: 'US stocks and ETFs come from Alpaca. It is free, but needs your own keys.' },
-  { id: 'forex', name: 'Forex, gold, oil', needs: 'Forex, gold and oil come from OANDA. It is free, but needs your own key.' },
+  { id: 'us_stocks', name: 'Stocks', needs: `US stocks and ETFs come from Alpaca. ${keysNote('keys')}` },
+  { id: 'forex', name: 'Forex, gold, oil', needs: `Forex, gold and oil come from OANDA. ${keysNote('key')}` },
 ]
 
 type Result = { state: 'busy' | 'done'; items: SymbolInfo[] } | { state: 'failed'; message: string; items: SymbolInfo[] }
@@ -170,8 +172,8 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
         {items.length === 0 && result.state === 'done' && (
           <div class="empty">
             <p>{needs ?? (query.trim() ? `Nothing matches “${query.trim()}”.` : 'Type a ticker or a name.')}</p>
-            {!needs && query.trim() && someMissing && <p>Stocks and forex can be found once their free keys are added.</p>}
-            {(needs || (query.trim() && someMissing)) && (
+            {!needs && query.trim() && someMissing && <p>Stocks and forex can be found once {DIRECT ? 'Wickit runs on your NAS' : 'their free keys are added'}.</p>}
+            {!DIRECT && (needs || (query.trim() && someMissing)) && (
               <button type="button" class="button" onClick={() => openSettings('sources')}>
                 Add keys in Settings
               </button>

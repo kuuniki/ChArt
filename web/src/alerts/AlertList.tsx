@@ -1,4 +1,5 @@
 import { feedId, infoOf, plainId } from '../data/market'
+import { DIRECT, NO_ALERTS } from '../lib/direct'
 import { formatWhen } from '../lib/format'
 import { isTimeframe } from '../lib/timeframe'
 import { alertList, alertsState, clearFired, fired, loadAlerts, showChart, switchAlert, tickerOf } from '../state/alerts'
@@ -13,22 +14,24 @@ import type { AlertView } from './types'
 export function AlertList() {
   const list = alertList.value
   const log = fired.value
-  const silent = alertsState.value === 'ready' && pushState.value !== null && pushState.value !== 'on' && devices.value.length === 0
+  const silent = !DIRECT && alertsState.value === 'ready' && pushState.value !== null && pushState.value !== 'on' && devices.value.length === 0
   return (
     <div class="watch">
       <header class="watch-head">
         <h1 class="list-title">Alerts</h1>
-        <button
-          type="button"
-          class="square"
-          title="New alert (Alt+A)"
-          aria-label="New alert"
-          onClick={() => {
-            overlay.value = { kind: 'alert', id: null }
-          }}
-        >
-          <Icon name="plus" />
-        </button>
+        {!DIRECT && (
+          <button
+            type="button"
+            class="square"
+            title="New alert (Alt+A)"
+            aria-label="New alert"
+            onClick={() => {
+              overlay.value = { kind: 'alert', id: null }
+            }}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
       </header>
       <div class="rows">
         {silent && (
@@ -48,7 +51,12 @@ export function AlertList() {
             </button>
           </div>
         )}
-        {alertsState.value === 'ready' && list.length === 0 && (
+        {DIRECT && (
+          <div class="empty">
+            <p>{NO_ALERTS}</p>
+          </div>
+        )}
+        {!DIRECT && alertsState.value === 'ready' && list.length === 0 && (
           <div class="empty">
             <p>No alerts yet. They keep watch on the server, also when your devices are off.</p>
             <button

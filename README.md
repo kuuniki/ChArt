@@ -1,6 +1,6 @@
 # Wickit
 
-Private, self-hosted charting. One small Rust server serves the web app and the live feeds. It is reachable only over your tailnet. The design is in [docs/architecture.md](docs/architecture.md).
+Private, self-hosted charting. One small Rust server serves the web app and the live feeds. It is reachable only over your tailnet. The design is in [docs/architecture.md](docs/architecture.md), the preview without a NAS in [docs/preview.md](docs/preview.md).
 
 ## Install or update
 

@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import { CANDLES } from '../chart/colors'
 import { loadProviders, providers, providersError } from '../data/market'
 import { socket } from '../data/socket'
+import { AboutPreview, YourData } from '../direct/Preview'
+import { DIRECT } from '../lib/direct'
 import { formatWhen } from '../lib/format'
 import type { ProviderInfo } from '../lib/types'
 import { COLOR_SETS } from '../lib/workspace'
@@ -58,7 +60,8 @@ export function SettingsBody() {
   const hours = `UTC${offset < 0 ? '\u2212' : '+'}${Math.floor(Math.abs(offset) / 60)}${offset % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`
   return (
     <div class="settings">
-      {me.value && (
+      {DIRECT && <AboutPreview />}
+      {!DIRECT && me.value && (
         <section class="group">
           <button
             type="button"
@@ -102,10 +105,12 @@ export function SettingsBody() {
         </div>
         <p class="fine">Daily and weekly bars show the date of their market.</p>
       </section>
-      <section class="group" ref={notifications}>
-        <h2>Alerts</h2>
-        <Notifications />
-      </section>
+      {!DIRECT && (
+        <section class="group" ref={notifications}>
+          <h2>Alerts</h2>
+          <Notifications />
+        </section>
+      )}
       <section class="group" ref={imports}>
         <h2>Indicators from TradingView</h2>
         <button type="button" class="switch-row" role="switch" aria-checked={fetching.value} onClick={() => void setFetching(!fetching.value)}>
@@ -136,7 +141,7 @@ export function SettingsBody() {
                 <span class="source-name">
                   <b>{s.name}</b>
                   <span class="feed" data-state={missing ? 'idle' : s.status}>
-                    {missing ? 'Needs keys' : (FEED[s.status] ?? s.status)}
+                    {missing ? (DIRECT ? 'On your NAS' : 'Needs keys') : (FEED[s.status] ?? s.status)}
                   </span>
                 </span>
                 {!missing && s.message && <p class="source-message">{s.message}</p>}
@@ -155,7 +160,7 @@ export function SettingsBody() {
           </p>
         )}
       </section>
-      <Backups />
+      {DIRECT ? <YourData /> : <Backups />}
       {!isPhone.value && (
         <section class="group">
           <button type="button" class="account-row" onClick={() => (overlay.value = { kind: 'shortcuts' })}>
@@ -176,7 +181,7 @@ export function SettingsBody() {
             ? 'Your last changes are kept on this device and will be saved when the server answers.'
             : saveState.value === 'saving'
               ? 'Saving your changes.'
-              : 'Layouts and lists are saved on your server.'}
+              : `Layouts and lists are saved ${DIRECT ? 'in this browser' : 'on your server'}.`}
         </p>
         <p>
           Charts are drawn with{' '}

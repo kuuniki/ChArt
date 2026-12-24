@@ -16,6 +16,7 @@ Build for baseline x86-64 (no AVX/AVX2 flags). `scripts/deploy.sh` builds on the
 | `crates/alerts` | `wickit-alerts`: when an alert goes off, and the notification |
 | `crates/server` | `wickit-server`: axum API, SQLite store, providers, live engine, auth |
 | `web/` | Vite + TypeScript + Preact + @preact/signals + lightweight-charts |
+| `cloudflare/`, `web/src/direct` | the preview without a server, see [preview.md](preview.md). A change to the API or `/ws` has to be made there too |
 | `Dockerfile`, `compose.yaml`, `scripts/`, `.github/workflows/` | build, deploy, checks |
 
 ## Core types
