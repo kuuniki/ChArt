@@ -46,8 +46,10 @@ describe('the preview on Cloudflare', () => {
   it('asks TradingView only what Wickit needs', async () => {
     const asked: string[] = []
     let answers = [new Response('{}')]
-    vi.stubGlobal('fetch', async (url: string) => {
+    vi.stubGlobal('fetch', async (url: string, how: RequestInit) => {
       asked.push(url)
+      // TradingView refuses a question without a name, and a Worker sends none by itself.
+      expect(new Headers(how.headers).get('User-Agent')).toBe('wickit')
       return answers.shift()!
     })
     const ask = (path: string) => get(`/tradingview/${path}`, KEY)

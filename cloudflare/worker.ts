@@ -14,6 +14,8 @@ const YEAR = 31_536_000
 const WWW = 'https://www.tradingview.com'
 const PINE = 'https://pine-facade.tradingview.com/pine-facade'
 const PATIENCE_MS = 20_000
+/** Workers send no name of their own, and TradingView refuses whoever gives none. The server says `wickit` too. */
+const ASKING = { redirect: 'manual', headers: { 'User-Agent': 'wickit' } } as const
 
 const EXCHANGES = 'https://api.exchange.coinbase.com https://api.kraken.com wss://ws-feed.exchange.coinbase.com wss://ws.kraken.com'
 /** As in `crates/server/src/api.rs`, and the exchanges on top. */
@@ -72,7 +74,7 @@ async function pageOf(code: string, signal: AbortSignal): Promise<Response> {
   const start = `${WWW}/script/${code}`
   let url = `${start}/`
   for (let hop = 0; hop < 3; hop++) {
-    const answer = await fetch(url, { redirect: 'manual', signal })
+    const answer = await fetch(url, { ...ASKING, signal })
     if (answer.status < 300 || answer.status > 399) return answer
     url = new URL(answer.headers.get('Location') ?? '/', url).href
     if (!url.startsWith(start)) return new Response(null, { status: 404 })
@@ -85,7 +87,7 @@ const VERSION = /^[\w.]{1,20}$/
 
 /** Only these questions, each checked, so that nobody can use this to reach anything else. */
 function question(path: string, words: URLSearchParams, signal: AbortSignal): Promise<Response> | null {
-  const ask = (url: string) => fetch(url, { redirect: 'manual', signal })
+  const ask = (url: string) => fetch(url, { ...ASKING, signal })
   const page = /^page\/([A-Za-z0-9]{4,16})$/.exec(path)
   if (page) return pageOf(page[1]!, signal)
   switch (path) {
