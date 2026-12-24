@@ -157,7 +157,8 @@ export class ChartController {
         vertLine: { color: '#a89fb1', width: 1, style: LineStyle.Dotted, labelBackgroundColor: '#4a4256' },
         horzLine: { color: '#a89fb1', width: 1, style: LineStyle.Dotted, labelBackgroundColor: '#4a4256' },
       },
-      rightPriceScale: { borderColor: '#383241', scaleMargins: { top: 0.12, bottom: 0.2 }, minimumWidth: 56 },
+      // A price at the very top or bottom is left out when it would be cut in half.
+      rightPriceScale: { borderColor: '#383241', scaleMargins: { top: 0.12, bottom: 0.2 }, minimumWidth: 56, entireTextOnly: true },
       timeScale: { borderColor: '#383241', rightOffset: 6, minBarSpacing: 0.8 },
       localization: { locale: 'en-US' },
     })

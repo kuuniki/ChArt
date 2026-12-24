@@ -117,6 +117,37 @@ describe('scene', () => {
     const text = e.shapes.flatMap((s) => (s.t === 'label' ? s.lines : []))
     expect(text).toContain('1.618  200.90')
   })
+  it('gives each Fibonacci level its own colour until one colour is chosen', () => {
+    const lines = (style: Partial<Drawing['style']>) => {
+      const d = make('fib', [at(2, 100), at(8, 200)])
+      const p = place({ ...d, style: { ...d.style, ...style } }, new Positions(), { ...camera(), h: 1000, y: (v) => v })!
+      return p.shapes.flatMap((s) => (s.t === 'line' && s.look === 'solid' ? [s.color] : []))
+    }
+    const many = lines({ many: true })
+    expect(many).toHaveLength(FIB_LEVELS.length)
+    many.slice(1).forEach((color, i) => expect(color).not.toBe(many[i]))
+    // Both ends of the move are the same neutral.
+    expect(many[0]).toBe(many[FIB_LEVELS.indexOf(1)])
+    // A tool saved before there was a choice never had a colour picked.
+    expect(lines({})).toEqual(many)
+    expect(new Set(lines({ color: '#e5657a' }))).toEqual(new Set(['#e5657a']))
+    expect(new Set(lines({ many: false }))).toEqual(new Set(['#6fb1e0']))
+    expect(new Set(lines({ color: '#e5657a', many: true })).size).toBeGreaterThan(1)
+  })
+  it('names Fibonacci levels at their right end, inside the chart', () => {
+    const cam = { ...camera(), h: 1000, y: (v: number) => v }
+    const labels = (d: Drawing) => place(d, new Positions(), cam)!.shapes.flatMap((s) => (s.t === 'label' ? [s] : []))
+    const inside = labels(make('fib', [at(2, 100), at(8, 200)]))
+    expect(inside).toHaveLength(FIB_LEVELS.length)
+    const end = cam.x0 + 8 * cam.spacing
+    for (const l of inside) {
+      expect(l.h).toBe('right')
+      expect(l.box.x1).toBeLessThanOrEqual(end)
+      expect(l.box.x1).toBeGreaterThan(end - 6)
+    }
+    // A tool that runs off the right edge still says what its levels are.
+    for (const l of labels(make('fib', [at(2, 100), at(200, 200)]))) expect(l.box.x1).toBeLessThanOrEqual(cam.w)
+  })
   it('states risk to reward and measures', () => {
     const say = (d: Drawing) => place(d, new Positions(), camera())!.shapes.flatMap((s) => (s.t === 'label' ? s.lines : [])).join(' ')
     expect(say(make('long', [at(2, 100), at(8, 130), at(8, 90)]))).toContain('R:R 3.00')

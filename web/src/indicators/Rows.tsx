@@ -1,5 +1,5 @@
 import type { RefObject } from 'preact'
-import { useLayoutEffect } from 'preact/hooks'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import type { ChartController, Reading } from '../chart/controller'
 import { formatPercent, formatPrice, formatVolume, symbolParts } from '../lib/format'
 import type { Rival } from '../chart/rivals'
@@ -59,8 +59,18 @@ export function IndicatorRows({
     return meta || isScript(c.kind) ? [{ c, meta, box: boxes.find((b) => b.id === c.id) }] : []
   })
   const main = known.filter((k) => !k.box)
+  // The names start right under the line of prices. On a narrow phone that line takes two.
+  const [top, setTop] = useState(isPhone.value && !shortScreen.value ? 44 : 25)
+  useLayoutEffect(() => {
+    const legend = root.current?.parentElement?.querySelector<HTMLElement>('.legend')
+    if (!legend) return
+    const read = () => setTop(legend.offsetTop + legend.offsetHeight + 2)
+    read()
+    const watch = new ResizeObserver(read)
+    watch.observe(legend)
+    return () => watch.disconnect()
+  }, [root])
   // The names stay inside the candle pane, whatever its height.
-  const top = isPhone.value && !shortScreen.value ? 44 : 25
   const candles = boxes[0]?.height ?? Infinity
   const room = Math.max(1, Math.floor((candles - top - 4) / ROW) - rivals.length)
   const foldable = !dense && main.length > 1

@@ -1,4 +1,4 @@
-import type { Meta, Param } from './types'
+import { NUMBERS, type Meta, type Param } from './types'
 
 export type Setting = number | string | boolean
 
@@ -43,13 +43,27 @@ export function migrateIndicators(raw: unknown, newId: () => string): IndicatorC
 
 const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i
 
+/** The palette before it was spread out. Lines saved in it follow, or old and new ones would sit side by side, nearly alike. */
+const FORMER: Record<string, string> = {
+  '#6aa9e9': '#3790c9',
+  '#e08d5b': '#c47901',
+  '#58c0b4': '#49d6f6',
+  '#b48be4': '#b095ff',
+  '#d977b8': '#ffa3c1',
+}
+/** The colour that took the place of one from the palette before. How far it can be seen through stays. */
+const renewed = (color: string): string => {
+  const now = FORMER[color.slice(0, 7).toLowerCase()]
+  return now ? now + color.slice(7) : color
+}
+
 function cleanStyles(raw: Obj): Record<string, PlotStyle> {
   const out: Record<string, PlotStyle> = {}
   for (const [key, value] of Object.entries(raw)) {
     if (!isObj(value)) continue
     const { color, width, off } = value
     out[key] = {
-      ...(typeof color === 'string' && COLOR.test(color) ? { color } : {}),
+      ...(typeof color === 'string' && COLOR.test(color) ? { color: renewed(color) } : {}),
       ...(typeof width === 'number' && width >= 1 && width <= 4 ? { width } : {}),
       // A script can start with a line hidden, so shown is worth saving too.
       ...(typeof off === 'boolean' ? { off } : {}),
@@ -104,24 +118,54 @@ export function labelOf(meta: Meta, config: IndicatorConfig): string {
   return parts.join(' ')
 }
 
-export const SWATCHES = ['#e8b84a', '#6aa9e9', '#e08d5b', '#58c0b4', '#b48be4', '#d977b8', '#7cc36a', '#e5657a', '#ece6ee', '#a89fb1']
+/** Line colours, in the order a chart hands them out. `crates/indicators/src/palette.rs` holds the same ones. */
+export const SWATCHES = ['#e8b84a', '#3790c9', '#c47901', '#49d6f6', '#b095ff', '#ffa3c1', '#7cc36a', '#e5657a', '#ece6ee', '#a89fb1']
+/** Green and rose mean up and down, so no line gets them unasked. */
+const SIGNS: ReadonlySet<string> = new Set(['#7cc36a', '#e5657a'])
+const plain = (color: string): string => color.slice(0, 7).toLowerCase()
 const LENGTHS = [21, 50, 100, 200]
 
-/** A second average of the same kind starts with another length and colour, so that both can be told apart. */
-export function freshIndicator(meta: Meta, present: readonly IndicatorConfig[], id: string): IndicatorConfig {
+/**
+ * A second average of the same kind starts with another length. And no line over the candles starts in a colour
+ * that another one there has, so that all can be told apart. `find` names the other indicators on the chart.
+ */
+export function freshIndicator(
+  meta: Meta,
+  present: readonly IndicatorConfig[],
+  id: string,
+  find?: (kind: string) => Meta | undefined,
+): IndicatorConfig {
   const made: IndicatorConfig = { id, kind: meta.id, settings: {}, off: false }
   const twins = present.filter((c) => c.kind === meta.id)
   const [line, ...others] = meta.outputs
-  if (meta.group !== 'averages' || !line || others.length || !twins.length) return made
   const length = meta.params.find((p) => p.id === 'length')
-  if (length) {
+  if (meta.group === 'averages' && line && !others.length && twins.length && length) {
     const taken = twins.map((c) => settingOf(length, c.settings))
     const next = [length.default as number, ...LENGTHS].find((n) => !taken.includes(n))
     if (next !== undefined && next !== length.default) made.settings = { length: next }
   }
-  const used = present.map((c) => c.styles?.[line.id]?.color ?? (c.kind === meta.id ? line.color : ''))
-  const color = SWATCHES.find((c) => !used.includes(c))
-  if (color) made.styles = { [line.id]: { color } }
+  // A script picks its colours in its code, and a pane of its own is shared with nothing.
+  if (meta.group === 'script' || meta.pane === 'separate') return made
+  const used = new Set<string>()
+  for (const c of present) {
+    const other = c.kind === meta.id ? meta : find?.(c.kind)
+    if (!other || other.pane === 'separate') continue
+    for (const o of other.outputs) if (NUMBERS.has(o.plot)) used.add(plain(c.styles?.[o.id]?.color ?? o.color))
+  }
+  const own = new Set(meta.outputs.map((o) => plain(o.color)))
+  // Two lines that share a colour, like the edges of a band, still share one.
+  const moved = new Map<string, string>()
+  const styles: Record<string, PlotStyle> = {}
+  for (const o of meta.outputs) {
+    const from = plain(o.color)
+    if (!NUMBERS.has(o.plot) || SIGNS.has(from) || !used.has(from)) continue
+    const to = moved.get(from) ?? SWATCHES.find((c) => !SIGNS.has(c) && !used.has(c) && !own.has(c))
+    if (!to) continue
+    moved.set(from, to)
+    used.add(to)
+    styles[o.id] = { color: to }
+  }
+  if (moved.size) made.styles = styles
   return made
 }
 

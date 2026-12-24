@@ -2,7 +2,7 @@ import type { BarTuple } from '../lib/types'
 
 export const MOST_RIVALS = 3
 /** Colors of the symbols that a chart is compared with, unlike those of candles. */
-export const RIVAL_COLORS = ['#5aa9f5', '#f0a04b', '#b58cf0'] as const
+export const RIVAL_COLORS = ['#3790c9', '#c47901', '#b095ff'] as const
 
 /** A second symbol on a chart. */
 export interface Rival {

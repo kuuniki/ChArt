@@ -204,14 +204,15 @@ function editIndicators(chartId: string, change: (list: IndicatorConfig[]) => In
   }))
 }
 
-export function addIndicator(chartId: string, meta: Meta): void {
+/** `find` names the indicators that are on the chart already, so that the new one gets a colour none of them has. */
+export function addIndicator(chartId: string, meta: Meta, find?: (kind: string) => Meta | undefined): void {
   const chart = layout.peek().charts.find((c) => c.id === chartId)
   if (!chart) return
   if (chart.indicators.length >= MAX_INDICATORS) {
     showToast(`One chart holds ${MAX_INDICATORS} indicators. Remove one first.`)
     return
   }
-  editIndicators(chartId, (list) => [...list, freshIndicator(meta, list, newId())])
+  editIndicators(chartId, (list) => [...list, freshIndicator(meta, list, newId(), find)])
 }
 
 export function changeIndicator(chartId: string, id: string, patch: Partial<Omit<IndicatorConfig, 'id' | 'kind'>>): void {

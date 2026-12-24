@@ -414,14 +414,19 @@ a {
 .legend {
   position: absolute;
   top: 6px;
-  left: 10px;
-  right: calc(var(--axis, 70px) + 8px);
+  left: 6px;
+  max-width: calc(100% - var(--axis, 70px) - 14px);
   z-index: 3;
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
+  box-sizing: border-box;
   height: 17px;
+  padding: 0 4px;
   overflow: hidden;
+  border-radius: 4px;
+  /* Candles and lines run under the numbers. This keeps both readable. */
+  background: var(--plate);
   font-size: var(--small);
   line-height: 17px;
   color: var(--ash);
@@ -571,7 +576,7 @@ a {
 .rows-main,
 .rows-pane {
   position: absolute;
-  left: 10px;
+  left: 6px;
   right: calc(var(--axis, 70px) + 8px);
   z-index: 3;
   pointer-events: none;
@@ -579,9 +584,10 @@ a {
 .fold {
   display: flex;
   height: 20px;
-  margin-left: -4px;
   pointer-events: auto;
   width: max-content;
+  border-radius: 4px;
+  background: var(--plate);
 }
 .fold button {
   position: relative;
@@ -608,23 +614,28 @@ a {
   padding-top: 4px;
 }
 .rows-pane[data-logo='true'] {
-  left: 52px;
+  left: 48px;
 }
 .indicator-row {
+  position: relative;
   display: flex;
   align-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
   height: 20px;
+  padding-right: 4px;
+  border-radius: 4px;
+  /* Keeps the numbers readable on top of candles and lines. */
+  background: var(--plate);
   font-size: var(--small);
   white-space: nowrap;
-  /* Keeps the numbers readable on top of candles and lines. */
-  text-shadow: 0 0 2px var(--smoke), 0 0 3px var(--smoke), 0 0 4px var(--smoke);
 }
 .indicator-row[data-off='true'] {
   opacity: 0.5;
 }
 .indicator-name {
   height: 20px;
-  margin-left: -4px;
   padding: 0 4px;
   border-radius: 4px;
   color: var(--ash);
@@ -680,9 +691,12 @@ a {
 [data-down='true'] {
   color: var(--down);
 }
+/* Beside the row, not in it, so that the plate behind a name is no wider than its words. */
 .indicator-buttons {
+  position: absolute;
+  top: 0;
+  left: 100%;
   display: flex;
-  margin-left: 6px;
   border-radius: 4px;
   background: var(--wax-paper);
   opacity: 0;
@@ -705,6 +719,10 @@ a {
   }
   .indicator-row:hover .indicator-buttons {
     opacity: 1;
+    pointer-events: auto;
+  }
+  /* Once the pointer is on a name, the numbers after it hold the row open on the way to its buttons. */
+  .indicator-row:hover {
     pointer-events: auto;
   }
   .indicator-buttons button:hover,
@@ -1083,7 +1101,7 @@ a {
 .own-color {
   position: relative;
   overflow: hidden;
-  background: conic-gradient(#e5657a, #e8b84a, #7cc36a, #58c0b4, #6aa9e9, #b48be4, #e5657a);
+  background: conic-gradient(#e5657a, #e8b84a, #7cc36a, #49d6f6, #3790c9, #b095ff, #e5657a);
 }
 .own-color input {
   position: absolute;
@@ -1544,7 +1562,7 @@ dialog.anchored::backdrop {
   background: var(--wax-paper);
   border-top: 1px solid var(--seam);
 }
-.phone-bar > .replay {
+:is(.phone-bar, .pane-header.acting) > .replay {
   flex: 1 0 100%;
   height: 44px;
 }
@@ -1558,7 +1576,7 @@ dialog.anchored::backdrop {
   min-width: 44px;
   justify-content: center;
 }
-.phone-bar > .replay .moment {
+:is(.phone-bar, .pane-header.acting) > .replay .moment {
   padding: 0 4px;
 }
 .replay .moment {
@@ -1569,10 +1587,10 @@ dialog.anchored::backdrop {
 .replay .end {
   color: var(--beeswax);
 }
-.phone-bar > .replay .end {
+:is(.phone-bar, .pane-header.acting) > .replay .end {
   margin-left: auto;
 }
-.phone-bar > .replay:has(> .icon) {
+:is(.phone-bar, .pane-header.acting) > .replay:has(> .icon) {
   gap: 10px;
   padding-left: 10px;
 }
@@ -2149,27 +2167,88 @@ a.button {
   padding: 0 4px 0 6px;
   touch-action: pan-y;
 }
-.phone .symbol {
+.phone .symbol,
+.tf-pick {
+  display: flex;
   flex-direction: column;
   gap: 0;
   min-height: 48px;
   justify-content: center;
   line-height: 1.25;
 }
+/* The timeframe, and under it how long its newest bar still runs. */
+.tf-pick {
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.tf-pick b {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--strong);
+}
+.tf-pick .countdown {
+  min-width: 0;
+  min-height: 1.25em;
+  text-align: left;
+}
+/* The price is never cut short. A very long name gives way instead. */
 .phone .now {
+  flex: 1 0 auto;
   flex-direction: column;
   align-items: flex-end;
   gap: 0;
+  padding-right: 6px;
   line-height: 1.25;
+}
+.phone .symbol b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .phone .price {
   font-size: var(--strong);
 }
-.phone .countdown {
-  min-width: 62px;
+/* The tools stand in the top row where it has room. Their names join them where it has more. */
+.phone .pane-header .tool {
+  flex: none;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--linen);
+  font-size: 15px;
 }
-.phone .countdown:last-child {
-  padding-right: 10px;
+.phone .pane-header .tool::before,
+.pane-header .spacer {
+  display: none;
+}
+@container pane (max-width: 680px) {
+  .pane-header .tool span {
+    display: none;
+  }
+  .phone .pane-header .tool {
+    padding: 0;
+  }
+  .phone .pane-header .tool.more {
+    padding: 0 6px;
+  }
+}
+/* The button that steps through the charts takes room too. */
+@container pane (max-width: 730px) {
+  .pane-header:has(.pager) .tool span {
+    display: none;
+  }
+  .phone .pane-header:has(.pager) .tool {
+    padding: 0;
+  }
+  .phone .pane-header:has(.pager) .tool.more {
+    padding: 0 6px;
+  }
+}
+/* While something is drawn or replayed, its buttons take the whole row. */
+.phone .pane-header.acting {
+  padding: 0 4px;
 }
 .pager {
   display: grid;
@@ -2219,7 +2298,6 @@ a.button {
 }
 .phone-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   flex: none;
   padding: 0 4px;
@@ -2242,25 +2320,6 @@ a.button {
 }
 .phone .phone-bar .tool[aria-pressed='true'] {
   color: var(--beeswax);
-}
-.phone-chips {
-  position: relative;
-  display: flex;
-  flex: 1 0 calc(100% + 8px);
-  margin: 0 -4px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  border-top: 1px solid var(--seam);
-}
-.phone-chips .chip {
-  flex: 1 0 43px;
-  height: 46px;
-  padding: 0;
-  text-align: center;
-}
-.phone-chips .chip.on {
-  font-weight: 600;
 }
 .bottom-nav {
   display: flex;
@@ -2401,6 +2460,27 @@ a.button {
   .menu-item {
     min-height: 48px;
   }
+  .menu-items.in-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .in-grid .menu-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    min-height: 56px;
+    background: var(--lifted);
+    line-height: 1.25;
+    text-align: center;
+  }
+  .in-grid .menu-item span {
+    font-size: var(--strong);
+    font-weight: 600;
+  }
+  .in-grid .menu-item.on {
+    box-shadow: inset 0 0 0 1px var(--beeswax);
+  }
   .search {
     width: 100vw;
     max-width: none;
@@ -2448,10 +2528,10 @@ a.button {
   .toast-area {
     bottom: calc(76px + var(--bottom));
   }
-  /* Above the chart's own rows, which hold what is needed next. */
+  /* Above the chart's own row, which holds what is needed next. */
   .phone:has(.phone-bar) ~ .toast-area,
   .phone:has(.phone-bar) .toast-area {
-    bottom: calc(168px + var(--bottom));
+    bottom: calc(122px + var(--bottom));
   }
   dialog .toast-area {
     bottom: calc(76px + var(--bottom));
@@ -2497,31 +2577,16 @@ a.button {
   .phone .pane-header {
     height: 48px;
   }
-  .phone-bar {
-    flex-wrap: nowrap;
+  .phone .symbol,
+  .tf-pick {
+    min-height: 44px;
   }
   .phone:has(.phone-bar) .toast-area,
   .phone:has(.phone-bar) ~ .toast-area {
     bottom: calc(60px + var(--bottom));
   }
-  .phone-bar .tool span,
-  .phone-bar .spacer {
-    display: none;
-  }
-  .phone-chips {
-    order: 1;
-    flex: 1;
-    margin: 0;
-    border-top: 0;
-  }
-  .phone-chips .chip {
-    height: 40px;
-  }
   .phone .phone-bar .tool {
     min-height: 40px;
-  }
-  .phone .phone-bar .tool[aria-pressed] {
-    order: 2;
   }
 }
 @media (prefers-reduced-motion: reduce) {

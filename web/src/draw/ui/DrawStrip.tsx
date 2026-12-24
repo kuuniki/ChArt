@@ -1,22 +1,23 @@
 import { Icon } from '../../ui/Icon'
 import type { DrawingLayer } from '../layer'
 import { MAX_TEXT } from '../schema'
-import { TOOLS } from '../tools'
+import { MANY_SWATCH, manyColors, swatchOf, TOOLS } from '../tools'
 import type { Drawing, LineLook, Weight } from '../types'
 import { Line, Stroke } from './Glyph'
 import { Pop } from './Pop'
 
+/** The line colours of indicators, so that a chart keeps to one palette. */
 const COLORS: [string, string][] = [
   ['#ece6ee', 'Linen'],
   ['#a89fb1', 'Ash'],
-  ['#6fb1e0', 'Sky'],
-  ['#4f7fe8', 'Blue'],
-  ['#4fc4b4', 'Teal'],
-  ['#7cc36a', 'Green'],
-  ['#f0d264', 'Yellow'],
-  ['#f08c4a', 'Orange'],
+  ['#e8b84a', 'Honey'],
+  ['#c47901', 'Clay'],
   ['#e5657a', 'Rose'],
-  ['#b98af0', 'Violet'],
+  ['#ffa3c1', 'Pink'],
+  ['#b095ff', 'Plum'],
+  ['#3790c9', 'Sky'],
+  ['#49d6f6', 'Teal'],
+  ['#7cc36a', 'Leaf'],
 ]
 const WEIGHTS: Weight[] = [1, 2, 3, 4]
 const SIZE_NAMES = { 1: 'Small', 2: 'Medium', 3: 'Large', 4: 'Extra large' }
@@ -32,6 +33,8 @@ export interface Bell {
 export function DrawStrip({ layer, d, float, bell }: { layer: DrawingLayer; d: Drawing; float?: boolean; bell?: Bell | null }) {
   const { color, width, line } = d.style
   const text = d.kind === 'text'
+  const levelled = d.kind === 'fib' || d.kind === 'fibext'
+  const many = manyColors(d)
   const lineName = text ? `Size: ${SIZE_NAMES[width]}` : `Line: ${width} px, ${line}`
   return (
     <div class={float ? 'draw-strip float' : 'draw-strip'} role="toolbar" aria-label={`Edit ${TOOLS[d.kind].name.toLowerCase()}`}>
@@ -68,22 +71,32 @@ export function DrawStrip({ layer, d, float, bell }: { layer: DrawingLayer; d: D
           )}
         </Pop>
       )}
-      <Pop label="Colour" face={<span class="draw-swatch" style={{ background: color }} />} disabled={d.locked}>
+      <Pop label="Colour" face={<span class="draw-swatch" style={{ background: swatchOf(d) }} />} disabled={d.locked}>
         <div class="draw-colors">
+          {levelled && (
+            <button type="button" class="draw-each" aria-pressed={many} onClick={() => layer.restyle({ many: true })}>
+              <span class="draw-swatch" style={{ background: MANY_SWATCH }} />
+              <span>A colour for each level</span>
+            </button>
+          )}
           {COLORS.map(([value, name]) => (
             <button
               type="button"
               class="draw-button"
               title={name}
               aria-label={name}
-              aria-pressed={color === value}
-              onClick={() => layer.restyle({ color: value })}
+              aria-pressed={!many && color === value}
+              onClick={() => layer.restyle(levelled ? { color: value, many: false } : { color: value })}
             >
               <span class="draw-swatch" style={{ background: value }} />
             </button>
           ))}
           <label class="draw-custom">
-            <input type="color" value={color} onInput={(e) => layer.restyle({ color: e.currentTarget.value })} />
+            <input
+              type="color"
+              value={color}
+              onInput={(e) => layer.restyle(levelled ? { color: e.currentTarget.value, many: false } : { color: e.currentTarget.value })}
+            />
             <span>Any colour</span>
           </label>
         </div>

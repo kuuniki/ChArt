@@ -20,6 +20,8 @@ export type Shape =
       size: number
       color: string
       back?: string
+      /** A dark edge around the letters, for text that lies over candles. */
+      edge?: boolean
       /** Set by `measureLabel`. */
       box: Box
     }
@@ -110,24 +112,61 @@ function straight(kind: Kind, name: string, back: boolean, ahead: boolean): Tool
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618] as const
 export const FIB_EXTENSION_LEVELS = [0, 0.382, 0.618, 1, 1.272, 1.618, 2, 2.618] as const
 
+/** The colour of new drawings until one is chosen. */
+export const FIRST_COLOR = '#3790c9'
+/** The first colour before that. A Fibonacci tool saved in it never had one chosen. */
+const FORMER_COLOR = '#6fb1e0'
+export const ASH = '#a89fb1'
+/**
+ * One colour for each ratio, so that a level can be followed across the chart and told from its neighbours.
+ * The two ends are neutral, and the golden ratio is the colour of honey.
+ */
+const LEVEL_COLORS: Readonly<Record<string, string>> = {
+  0: ASH,
+  0.236: '#b095ff',
+  0.382: '#3790c9',
+  0.5: '#49d6f6',
+  0.618: '#e8b84a',
+  0.786: '#c47901',
+  1: ASH,
+  1.272: '#49d6f6',
+  1.618: '#ffa3c1',
+  2: '#b095ff',
+  2.618: '#3790c9',
+}
+const RAINBOW = 'conic-gradient(#b095ff, #3790c9, #49d6f6, #e8b84a, #c47901, #ffa3c1, #b095ff)'
+/** Whether a drawing shows each of its levels in a colour of its own. */
+export const manyColors = (d: Pick<Drawing, 'kind' | 'style'>): boolean =>
+  (d.kind === 'fib' || d.kind === 'fibext') && (d.style.many ?? d.style.color.toLowerCase() === FORMER_COLOR)
+/** What a small square shows for the colour of a drawing, as a CSS background. */
+export const swatchOf = (d: Pick<Drawing, 'kind' | 'style'>): string => (manyColors(d) ? RAINBOW : d.style.color)
+/** The same for the choice of many colours itself. */
+export const MANY_SWATCH = RAINBOW
+
 function levels(d: Drawing, c: ShapeContext, x0: number, x1: number, at: (r: number) => number, ratios: readonly number[]) {
   const out: Shape[] = []
+  const many = manyColors(d)
   let before: number | null = null
   ratios.forEach((r, i) => {
     const price = at(r)
     const y = c.y(price)
-    if (before !== null) out.push(area(d.style.color, i % 2 ? 0.1 : 0.05, ...box(x0, before, x1, y)))
+    const color = many ? (LEVEL_COLORS[r] ?? ASH) : d.style.color
+    // Faint, or the candles under eight bands are hard to read. With a colour on every line the bands stay grey.
+    if (before !== null) out.push(area(many ? ASH : color, i % 2 ? 0.07 : 0.035, ...box(x0, before, x1, y)))
     before = y
-    out.push(line(d, { x: x0, y }, { x: x1, y }))
-    // Inside the left edge, so a level that starts off screen still says what it is.
-    const x = Math.max(4, x0 + 2)
-    if (x < x1)
+    out.push({ ...line(d, { x: x0, y }, { x: x1, y }), color })
+    // At the right end, where the names of the indicators are not. Inside the edge of the chart, so that a
+    // level that ends off screen still says what it is.
+    const x = Math.min(c.w - 4, x1 - 2)
+    if (x > x0)
       out.push(
-        label(c, { x, y: y - 1, h: 'left', v: 'bottom', lines: [`${r}  ${c.price(price)}`], size: 11, color: d.style.color }),
+        label(c, { x, y: y - 1, h: 'right', v: 'bottom', lines: [`${r}  ${c.price(price)}`], size: 11, color, edge: true }),
       )
   })
   return out
 }
+/** The line from point to point of a Fibonacci tool. */
+const guide = (d: Drawing): string => (manyColors(d) ? ASH : d.style.color)
 
 /** Long and short. Points: entry, target, stop. The target and stop share the right edge's time. */
 function position(kind: 'long' | 'short', name: string): Tool {
@@ -284,7 +323,7 @@ const LIST: Tool[] = [
       const [from, to] = d.points as [Point, Point]
       return [
         ...levels(d, c, Math.min(a.x, b.x), Math.max(a.x, b.x), (r) => to.price + (from.price - to.price) * r, FIB_LEVELS),
-        thin(d.style.color, 'dashed', 0.6, a, b),
+        thin(guide(d), 'dashed', 0.6, a, b),
       ]
     },
     handles: asPoints,
@@ -303,7 +342,7 @@ const LIST: Tool[] = [
       const x1 = Math.max(b.x, o.x)
       return [
         ...levels(d, c, x0, x1, (r) => base.price + (to.price - from.price) * r, FIB_EXTENSION_LEVELS),
-        thin(d.style.color, 'dashed', 0.6, a, b, o),
+        thin(guide(d), 'dashed', 0.6, a, b, o),
       ]
     },
     handles: asPoints,

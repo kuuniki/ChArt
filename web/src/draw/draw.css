@@ -112,18 +112,18 @@
   padding-left: 12px;
   white-space: nowrap;
 }
-/* The phone's first row: as tall in every state, so the chart never moves. */
-.phone-bar > .draw-hint,
-.phone-bar > .draw-strip,
-.phone-bar > .draw-row-bar {
+/* The phone's row of tools, or its top row where that holds them: as tall in every state, so the chart never moves. */
+:is(.phone-bar, .pane-header.acting) > .draw-hint,
+:is(.phone-bar, .pane-header.acting) > .draw-strip,
+:is(.phone-bar, .pane-header.acting) > .draw-row-bar {
   flex: 1 0 100%;
   height: 44px;
 }
-.phone-bar > .draw-hint {
+:is(.phone-bar, .pane-header.acting) > .draw-hint {
   gap: 10px;
   padding-left: 10px;
 }
-.phone-bar > * > .draw-link {
+:is(.phone-bar, .pane-header.acting) > * > .draw-link {
   margin-left: auto;
   color: var(--beeswax);
 }
@@ -159,6 +159,30 @@
 .draw-colors {
   display: grid;
   grid-template-columns: repeat(5, var(--side));
+}
+.draw-each {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--side);
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.draw-each[aria-pressed='true'] {
+  border-color: var(--beeswax);
+}
+@media (hover: hover) {
+  .draw-each:hover {
+    background: var(--seam);
+  }
 }
 .draw-custom {
   grid-column: 1 / -1;
