@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import worker from '../../../cloudflare/worker'
 import { REST, WS } from '../../src/direct/binance'
+import * as hyperliquid from '../../src/direct/hyperliquid'
 
 const KEY = 'a-long-secret'
 const ASSETS = {
@@ -40,9 +41,9 @@ describe('the preview on Cloudflare', () => {
     expect([missing.status, missing.headers.get('Cache-Control')]).toEqual([404, 'private, no-cache'])
   })
 
-  it('lets the page reach every address that the Binance feed asks', async () => {
+  it('lets the page reach every address that the Binance and Hyperliquid feeds ask', async () => {
     const policy = (await get('/', KEY)).headers.get('Content-Security-Policy')!
-    for (const address of [...REST, ...WS]) expect(policy).toContain(` ${new URL(address).origin}`)
+    for (const address of [...REST, ...WS, hyperliquid.REST, hyperliquid.WS]) expect(policy).toMatch(new RegExp(` ${new URL(address).origin}[ ;]`))
   })
 
   it('starts the app on the Home Screen with the private link', async () => {

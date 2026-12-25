@@ -371,6 +371,7 @@ export class Engine {
     clearTimeout(topic.linger)
     topic.linger = undefined
     topic.sinks.add(sink)
+    if (live.feed.notice) sink({ type: 'notice', symbol, message: live.feed.notice })
     const now = s.message(tf)
     if (now) sink(now)
     // A new base timeframe of a product whose trades already flow gets no `ready` of its own.

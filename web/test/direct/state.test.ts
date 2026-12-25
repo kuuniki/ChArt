@@ -71,10 +71,12 @@ describe('saved state', () => {
       ['coinbase', 'always', null],
       ['kraken', 'always', null],
       ['binance', 'always', null],
+      ['hyperliquid', 'always', null],
       ['alpaca', 'us_stocks', false],
       ['oanda', 'forex', false],
     ])
-    expect(await ask('/api/symbols?q=aapl&market=us_stocks')).toEqual([])
+    // A tab the preview has never heard of holds nothing, and costs no exchange a request.
+    expect(await ask('/api/symbols?q=aapl&market=moon')).toEqual([])
     expect(await ask('/api/alerts')).toEqual({ alerts: [], log: [] })
   })
 
@@ -190,5 +192,29 @@ describe('search', () => {
   it('leaves the lists themselves alone', () => {
     found('eth')
     expect(markets.some((m) => 'busier' in m)).toBe(false)
+  })
+
+  const contract = (base: string, name: string, kind = 'stock') => ({ ...s(`hyperliquid:${base}`, base, 'USD', name), kind })
+  const contracts = [
+    contract('TQQQ', 'Stock contract · nasdaq100, etf'),
+    contract('STX', 'Stock contract · seagate, hdd'),
+    contract('XYZ100', 'Index contract · nasdaq, qqq', 'index'),
+    contract('U', 'Stock contract · unity, gaming'),
+    contract('TSLA', 'Stock contract · tesla, ev'),
+  ]
+  const bases = (q: string) => search(contracts, q, 10).map((x) => x.base)
+
+  it('finds a contract by the words that say what it follows, a whole word before the start of one', () => {
+    expect(bases('tesla')).toEqual(['TSLA'])
+    expect(bases('nasdaq')).toEqual(['XYZ100', 'TQQQ'])
+    expect(bases('nas')).toEqual(['TQQQ', 'XYZ100'])
+    expect(bases('index contract')).toEqual(['XYZ100'])
+  })
+
+  it('shows a list as its exchange gave it while nothing is typed', () => {
+    // Not the shortest name first, and not the share that has the letters of a coin.
+    expect(bases('')).toEqual(['TQQQ', 'STX', 'XYZ100', 'U', 'TSLA'])
+    const coins = [s('a:STX-USD', 'STX', 'USD', 'Stacks'), s('a:ZZZ-USD', 'ZZZ', 'USD', 'ZZZ'), s('a:SOL-USD', 'SOL', 'USD', 'Solana')]
+    expect(search([...contracts, ...coins], '', 3).map((x) => x.id)).toEqual(['a:SOL-USD', 'a:STX-USD', 'hyperliquid:TQQQ'])
   })
 })

@@ -77,6 +77,22 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
   stream takes any name without a word. So the page asks `/api/v3/ticker/price`, the smallest list of every name, to tell an unknown
   symbol from a lost connection. The server reads these refusals, which a page cannot: code -1121 is an unknown symbol, and after a 429 or a
   418 (banned) it stays away for as long as `Retry-After` says.
+* **Hyperliquid** (preview only so far, `web/src/direct/hyperliquid.ts`): contracts that follow stocks, indices, metals, oil and currencies,
+  in its group of markets `xyz`; every name is written `xyz:TSLA`. REST is one address, `POST https://api.hyperliquid.xyz/info` with a JSON
+  question: `{"type":"metaAndAssetCtxs","dex":"xyz"}` (every market with its price and 24-hour volume), `{"type":"perpConciseAnnotations"}`
+  (what each market follows: stocks, indices, commodities, fx, preipo, with a few search words) and
+  `{"type":"candleSnapshot","req":{"coin","interval","startTime","endTime"}}`. It keeps about the newest 5000 candles with trades per
+  timeframe and answers with at most 5000, the newest of what was asked. Between its first and its last trade it has a candle for every
+  interval, flat with a trade count of 0 where nothing traded: those are dropped to match the others. So an answer that begins later than
+  asked, or is empty before a known bar, is the end of what it has; an empty answer up to now only means no trade since. Bars that are over
+  are kept on the device, as for Kraken. Limit: a weight of 1200 a minute per IP address; a request weighs 20, plus 1 per 60 candles.
+  WS `wss://api.hyperliquid.xyz/ws`, one `{"method":"subscribe","subscription":{…}}` per stream: `candle` (the whole bar with every trade,
+  but nothing until the next trade, so the bars up to now are fetched when it confirms), `trades` (first the trades made before: the last
+  one is the price for the lists) and `activeAssetCtx` (once a second; `prevDayPx` is the price of a day ago). Trade ids are not in order,
+  so lost trades could not be noticed: bars come from `candle`, not from trades. An unknown name closes the connection on `candle` and
+  `trades`, and is HTTP 500 with `null` on REST, so names are checked against the list of markets first. It closes a connection it has
+  sent nothing to for a minute: `{"method":"ping"}` every five seconds. Its prices are the contract's own, so each market is named
+  a contract in the search and every chart of it carries a `notice` that says so.
 * A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`, `WICKIT_BINANCE_REST`, `_WS`) exists for tests.
 * **Alpaca** (keys): history from the full market feed older than 15 minutes, live trades from IEX, 30 symbols, one connection for the whole account.
   `Coverage` says for each bar whether its volume is the whole market's; the chart draws and labels the rest as partial. Prices are split-adjusted;

@@ -27,6 +27,9 @@ const EXCHANGES = [
   'wss://data-stream.binance.vision',
   'https://api.binance.com',
   'wss://stream.binance.com:9443',
+  // As `REST` and `WS` in `web/src/direct/hyperliquid.ts`.
+  'https://api.hyperliquid.xyz',
+  'wss://api.hyperliquid.xyz',
 ].join(' ')
 /** As in `crates/server/src/api.rs`, and the exchanges on top. */
 const SAFETY: Record<string, string> = {

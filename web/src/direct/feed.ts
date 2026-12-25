@@ -35,6 +35,8 @@ export interface Feed {
   readonly id: string
   readonly name: string
   readonly notes: string
+  /** Said on every chart of this source, when its prices are not what the symbol alone would make one think. */
+  readonly notice?: string
   readonly native: readonly Timeframe[]
   /** `trades`: the engine builds forming bars and corrects them over REST. `bars`: the exchange sends them. */
   readonly live: 'trades' | 'bars'

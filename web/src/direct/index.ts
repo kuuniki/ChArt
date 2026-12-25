@@ -9,6 +9,7 @@ import { Coinbase } from './coinbase'
 import { makeCopy, putBack, readCopy } from './copy'
 import { Engine } from './engine'
 import { DirectError } from './errors'
+import { Hyperliquid } from './hyperliquid'
 import { Kraken } from './kraken'
 import { Shelf } from './scripts'
 import { LocalSocket } from './socket'
@@ -17,8 +18,8 @@ import { TradingView } from './tradingview'
 
 /*
  * Wickit without its server, for the preview on Cloudflare: the HTTP API and the `/ws` protocol, answered in
- * the page from the public endpoints of Coinbase Exchange, Kraken and Binance. What someone makes stays in this
- * browser. Nothing runs until the first call.
+ * the page from the public endpoints of Coinbase Exchange, Kraken, Binance and Hyperliquid. What someone makes
+ * stays in this browser. Nothing runs until the first call.
  */
 
 interface Parts {
@@ -31,7 +32,7 @@ let made: Parts | undefined
 function parts(): Parts {
   if (!made) {
     const store = new ChunkStore()
-    const feeds = [new Coinbase(store), new Kraken(store), new Binance(store)]
+    const feeds = [new Coinbase(store), new Kraken(store), new Binance(store), new Hyperliquid(store)]
     const reader = { read: async (code: Parameters<typeof readScript>[0]) => (await readScript(code)).learned, needs: librariesOf }
     made = {
       engine: new Engine(feeds),
@@ -127,11 +128,8 @@ async function route(path: string, init: RequestInit): Promise<Response> {
       return reply([...engine.providers(), ...ELSEWHERE])
     case '/api/hours':
       return reply({ us_stocks: [], us_extended: [], forex: [] })
-    case '/api/symbols': {
-      const market = query.get('market')
-      if (market && market !== 'always') return reply([])
-      return reply(await catalog.search(query.get('q') ?? '', whole(query.get('limit'), 50, 1, 200)!))
-    }
+    case '/api/symbols':
+      return reply(await catalog.search(query.get('q') ?? '', whole(query.get('limit'), 50, 1, 200)!, query.get('market')))
     case '/api/candles':
       return reply(
         await engine.candles(

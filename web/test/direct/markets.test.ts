@@ -93,6 +93,27 @@ describe('how much a market trades', () => {
   })
 })
 
+describe('the tabs of the search', () => {
+  const market = (id: string, kind: string): SymbolInfo => ({ id, provider: id.split(':')[0]!, base: id.split(':')[1]!, quote: 'USD', name: id, tick: 0.01, kind })
+  const feed = (id: string, list: SymbolInfo[]) => ({ id, symbols: async () => list }) as unknown as Feed
+  const catalog = new Catalog(
+    [
+      feed('a', [market('a:BTC', 'crypto'), market('a:EUR', 'forex')]),
+      feed('b', [market('b:TSLA', 'stock'), market('b:SPY', 'etf'), market('b:SP500', 'index'), market('b:GOLD', 'commodity'), market('b:JPY', 'forex')]),
+    ],
+    new ChunkStore(),
+  )
+  const tab = async (market?: string) => (await catalog.search('', 10, market)).map((s) => s.id)
+
+  it('hold a market by what it is, not by the hours its source keeps', async () => {
+    expect(await tab('always')).toEqual(['a:BTC'])
+    expect(await tab('us_stocks')).toEqual(['b:TSLA', 'b:SPY', 'b:SP500'])
+    expect(await tab('forex')).toEqual(['a:EUR', 'b:GOLD', 'b:JPY'])
+    expect((await tab()).length).toBe(7)
+    expect(await tab('moon')).toEqual([])
+  })
+})
+
 describe('the saved list of an exchange', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
