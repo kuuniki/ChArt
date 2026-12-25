@@ -29,6 +29,10 @@ export class Limiter {
   }
 }
 
+/** What `job` gives, or `instead` when it fails or takes longer than `ms`. For answers that are good to have, not needed. */
+export const orElse = <T>(job: Promise<T>, ms: number, instead: T): Promise<T> =>
+  Promise.race([job.catch(() => instead), sleep(ms).then(() => instead)])
+
 /** Reports why an answer with status 200 is still a failure. */
 export type Verdict = 'ok' | 'busy' | 'unknown' | 'bad'
 

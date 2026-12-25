@@ -5,8 +5,10 @@ import type { Feed } from './feed'
 import { aggregate, baseOf, bucketCeil, orderBars, tidy } from './timeframes'
 
 const LINGER_MS = 30000
-/** At most five updates a second per series. */
-const PACE_MS = 200
+/** A chart paints once a frame, so a bar goes out once a frame at most. A lone trade does not wait at all. */
+const BAR_PACE_MS = 16
+/** Prices in a list are read, not watched: five a second for each is plenty. */
+const QUOTE_PACE_MS = 200
 const KEEP = 12
 const SEED_BARS = 10
 /** The exchange's candle is final this long after the close. */
@@ -15,21 +17,24 @@ const GAP_REFETCH_MS = 10000
 
 export type Sink = (msg: object) => void
 
-/** Sends the newest value at most every PACE_MS; `now` skips the wait. */
+/** Sends the newest value at most every `pace` milliseconds; `now` skips the wait. */
 class Paced {
   private last = 0
   private timer: ReturnType<typeof setTimeout> | undefined
+  private readonly pace: number
   private readonly make: () => object | null
   private readonly out: Sink
 
-  constructor(make: () => object | null, out: Sink) {
+  constructor(pace: number, make: () => object | null, out: Sink) {
+    this.pace = pace
     this.make = make
     this.out = out
   }
 
   push(now = false): void {
-    const wait = this.last + PACE_MS - Date.now()
-    if (now || wait <= 0) this.send()
+    const wait = this.last + this.pace - Date.now()
+    // A wait longer than the pace means the clock of the device was set back.
+    if (now || wait <= 0 || wait > this.pace) this.send()
     else this.timer ??= setTimeout(() => this.send(), wait)
   }
 
@@ -354,6 +359,7 @@ export class Engine {
       const series = s
       const sinks = new Set<Sink>()
       const paced = new Paced(
+        BAR_PACE_MS,
         () => series.message(tf),
         (msg) => {
           for (const to of sinks) to(msg)
@@ -421,6 +427,7 @@ export class Engine {
           sinks,
           last: null,
           paced: new Paced(
+            QUOTE_PACE_MS,
             () => entry.last,
             (msg) => {
               for (const to of sinks) to(msg)

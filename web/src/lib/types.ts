@@ -8,6 +8,10 @@ export interface SymbolInfo {
   name: string
   tick: number
   kind: string
+  /** What traded in the last 24 hours, in units of the base. Missing when the source does not say. */
+  volume?: number
+  /** The market of the same base that trades at least twenty times as much, when there is one. Set by the search. */
+  busier?: string
 }
 
 export type FeedState = 'live' | 'connecting' | 'down' | 'idle'

@@ -1,8 +1,9 @@
 import { bucketStart, tfSeconds, type Timeframe } from '../lib/timeframe'
 import type { BarTuple, FeedState, SymbolInfo } from '../lib/types'
+import { volumeOf } from './catalog'
 import { CHUNK_BARS, joinChunks, type ChunkStore } from './chunks'
 import type { Feed, FeedEvents, HistoryPage, Wanted } from './feed'
-import { getJson, Limiter, type Verdict } from './http'
+import { getJson, Limiter, orElse, type Verdict } from './http'
 import { nameOf } from './names'
 import { orderBars, tidy } from './timeframes'
 import { Upstream } from './upstream'
@@ -13,6 +14,8 @@ const WS = 'wss://ws.kraken.com/v2'
 const NEWEST = 720
 const NEWEST_TTL_MS = 2000
 const SETTLE_S = 60
+/** How long the list of symbols waits for the volumes. */
+const EXTRA_MS = 4000
 const NATIVE: readonly Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1D']
 const FIAT = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'AED', 'NZD'])
 /** The pair list still uses Kraken's old codes; OHLC and the v2 socket want the common ones. */
@@ -76,12 +79,20 @@ export class Kraken implements Feed {
   }
 
   async symbols(): Promise<SymbolInfo[]> {
-    const body = await getJson(`${REST}/AssetPairs`, this.name, [this.all], judge)
-    const pairs = Object.values((body as { result: Record<string, Record<string, unknown>> }).result)
+    const [body, ticker] = await Promise.all([
+      getJson(`${REST}/AssetPairs`, this.name, [this.all], judge),
+      // How much each market trades, under the same names. The list is worth having without it, so it neither
+      // waits long for this nor lets its retries hold back the bars.
+      orElse(getJson(`${REST}/Ticker`, this.name, [new Limiter(1, 1)], judge), EXTRA_MS, null),
+    ])
+    const pairs = Object.entries((body as { result: Record<string, Record<string, unknown>> }).result)
+    const days = (ticker as { result?: Record<string, { v?: unknown } | undefined> } | null)?.result ?? {}
     return pairs
-      .filter((p) => p['status'] === 'online' && typeof p['wsname'] === 'string')
-      .map((p) => {
+      .filter(([, p]) => p['status'] === 'online' && typeof p['wsname'] === 'string')
+      .map(([key, p]) => {
         const [base = '', quote = ''] = String(p['wsname']).split('/').map(modern)
+        // `v` is today and the last 24 hours.
+        const day = days[key]?.v
         return {
           id: `kraken:${base}/${quote}`,
           provider: 'kraken',
@@ -90,6 +101,7 @@ export class Kraken implements Feed {
           name: nameOf(base),
           tick: num(p['tick_size']) || 10 ** -num(p['pair_decimals']) || 0.01,
           kind: FIAT.has(base) && FIAT.has(quote) ? 'forex' : 'crypto',
+          ...volumeOf(Array.isArray(day) ? day[1] : undefined),
         }
       })
   }

@@ -188,6 +188,8 @@ fn symbol(instrument: &Instrument) -> Option<SymbolInfo> {
         name,
         tick: 10f64.powi(-instrument.display_precision),
         kind: kind.into(),
+        volume: None,
+        busier: None,
     })
 }
 

@@ -4,7 +4,11 @@ import type { Feed } from './feed'
 import { isNamed } from './names'
 
 const FRESH_MS = 6 * 3600 * 1000
+/** A list that came without volumes is asked for again sooner. */
+const BARE_MS = 10 * 60 * 1000
 const RETRY_MS = 15000
+/** Lists saved by an older version know no volumes and are fetched again. */
+const FORM = 2
 const QUOTES = ['USD', 'USDT', 'EUR', 'USDC', 'GBP', 'BTC', 'ETH']
 const POPULAR = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'ADA', 'LINK', 'AVAX', 'LTC', 'SUI', 'XLM', 'HBAR', 'DOT', 'UNI']
 
@@ -43,27 +47,98 @@ function score(s: SymbolInfo, words: readonly string[], whole: string): number |
   return worst
 }
 
+/** A market counts as quiet next to one that trades this many times as much. */
+const FAR_BUSIER = 20
+const DOLLARS = new Set(['USD', 'USDT', 'USDC'])
+/** Markets that show the same price: one base, paid for in the same money or in any kind of dollar. */
+const alike = (s: SymbolInfo): string => `${s.base}|${DOLLARS.has(s.quote) ? 'USD' : s.quote}`
+const quoteRank = (s: SymbolInfo): number => (QUOTES.includes(s.quote) ? QUOTES.indexOf(s.quote) : QUOTES.length)
+
+/** The `volume` of a symbol from what an exchange sent, or nothing when it did not say. */
+export function volumeOf(raw: unknown): { volume?: number } {
+  // An empty text would count as zero.
+  const v = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN
+  return Number.isFinite(v) && v >= 0 ? { volume: v } : {}
+}
+
+interface Seat {
+  /** How good the quote of the seat is: dollars first. */
+  rank: number
+  /** Where the seat stood in the list. */
+  at: number
+}
+
+/**
+ * Who trades most. The markets of one base swap seats: the busiest takes the first one, and those with
+ * no volume come last. Without volumes every market keeps its own seat, so the order is the one it always was.
+ */
+function busy(all: readonly SymbolInfo[]): { seat: Map<SymbolInfo, Seat>; top: Map<string, SymbolInfo> } {
+  const bases = new Map<string, { s: SymbolInfo; rank: number; at: number }[]>()
+  const top = new Map<string, SymbolInfo>()
+  all.forEach((s, at) => {
+    const market = { s, rank: quoteRank(s), at }
+    const group = bases.get(s.base)
+    if (group) group.push(market)
+    else bases.set(s.base, [market])
+    if (s.volume === undefined) return
+    const best = top.get(alike(s))
+    if (!best || s.volume > best.volume!) top.set(alike(s), s)
+  })
+  const seat = new Map<SymbolInfo, Seat>()
+  for (const group of bases.values()) {
+    const seats = group.sort((a, b) => a.rank - b.rank || a.at - b.at)
+    // Equal volumes keep the order of the seats.
+    const byTrade = [...seats].sort((a, b) => (b.s.volume ?? -1) - (a.s.volume ?? -1))
+    byTrade.forEach(({ s }, k) => seat.set(s, { rank: seats[k]!.rank, at: seats[k]!.at }))
+  }
+  return { seat, top }
+}
+
+function busierThan(s: SymbolInfo, top: ReadonlyMap<string, SymbolInfo>): SymbolInfo | undefined {
+  if (s.volume === undefined) return undefined
+  const best = top.get(alike(s))
+  return best && best !== s && best.volume! > 0 && best.volume! >= FAR_BUSIER * s.volume ? best : undefined
+}
+
 export function search(all: readonly SymbolInfo[], q: string, limit: number): SymbolInfo[] {
   const text = q.trim().toUpperCase()
   const words = text.split(/[\s/:_-]+/).filter(Boolean)
   const whole = flat(text)
   if (text && !whole) return []
-  const quoteRank = (s: SymbolInfo) => (QUOTES.includes(s.quote) ? QUOTES.indexOf(s.quote) : QUOTES.length)
-  return all
-    .flatMap((s, i) => {
+  const { seat, top } = busy(all)
+  const hits = all
+    .flatMap((s) => {
       const hit = score(s, words, whole)
-      return hit === null ? [] : [{ s, i, key: hit * 100 + (isNamed(s.base) ? 0 : 50) + quoteRank(s) }]
+      if (hit === null) return []
+      const { rank, at } = seat.get(s)!
+      return [{ s, at, hit, key: hit * 100 + (isNamed(s.base) ? 0 : 50) + rank }]
     })
-    .sort((a, b) => a.key - b.key || a.s.base.length - b.s.base.length || a.i - b.i)
-    .slice(0, limit)
-    .map((x) => x.s)
+    .sort((a, b) => a.key - b.key || a.s.base.length - b.s.base.length || a.at - b.at)
+  // Whoever types a quiet market by its name, as "ETHUSDT", gets to see the busy one right after it.
+  const first = hits[0]
+  const better = first && busierThan(first.s, top)
+  if (better && !hits.slice(0, limit).some((h) => h.s === better)) {
+    let at = 1
+    while (hits[at]?.hit === first.hit && hits[at]?.s.base === first.s.base) at++
+    hits.splice(at, 0, { ...first, s: better })
+  }
+  return hits.slice(0, limit).map(({ s }) => {
+    const busier = busierThan(s, top)?.id
+    return busier ? { ...s, busier } : s
+  })
+}
+
+interface Held {
+  at: number
+  form: number
+  list: SymbolInfo[]
 }
 
 /** Every exchange's list, kept on the device so that search works at once on the next visit. */
 export class Catalog {
   private readonly feeds: readonly Feed[]
   private readonly store: ChunkStore
-  private readonly held = new Map<string, { at: number; list: SymbolInfo[] }>()
+  private readonly held = new Map<string, Held>()
   private readonly loading = new Map<string, Promise<SymbolInfo[]>>()
   private readonly failedAt = new Map<string, number>()
 
@@ -76,10 +151,12 @@ export class Catalog {
     const key = `symbols:${feed.id}`
     let held = this.held.get(feed.id)
     if (!held) {
-      held = await this.store.getMeta<{ at: number; list: SymbolInfo[] }>(key)
+      held = await this.store.getMeta<Held>(key)
+      if (held?.form !== FORM) held = undefined
       if (held) this.held.set(feed.id, held)
     }
-    const stale = !held || Date.now() - held.at > FRESH_MS
+    const bare = !held?.list.some((s) => s.volume !== undefined)
+    const stale = !held || Date.now() - held.at > (bare ? BARE_MS : FRESH_MS)
     const resting = Date.now() - (this.failedAt.get(feed.id) ?? 0) < RETRY_MS
     if (!stale || (held && resting)) return held!.list
     let job = this.loading.get(feed.id)
@@ -88,7 +165,7 @@ export class Catalog {
         .symbols()
         .then(
           (list) => {
-            const fresh = { at: Date.now(), list }
+            const fresh: Held = { at: Date.now(), form: FORM, list }
             this.held.set(feed.id, fresh)
             this.store.putMeta(key, fresh)
             return list

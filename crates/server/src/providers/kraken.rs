@@ -11,12 +11,14 @@ use wickit_core::{Bar, Timeframe, date};
 
 use super::{
     Backoff, LiveEvent, Provider, ProviderError, ProviderInfo, Result, State, Sub, SymbolInfo,
+    amount,
     http::{Http, Verdict},
     kind_of,
     limiter::Limiter,
     names::name_of,
     positive,
     socket::{End, Socket, keep_connected},
+    soon,
 };
 use crate::clock;
 
@@ -58,6 +60,13 @@ struct Pair {
     pair_decimals: i32,
     #[serde(default)]
     status: String,
+}
+
+#[derive(Deserialize)]
+struct Summary {
+    /// Volume: today, and the last 24 hours.
+    #[serde(default)]
+    v: Vec<String>,
 }
 
 /// `[time, open, high, low, close, vwap, volume, trades]`
@@ -130,10 +139,17 @@ fn common(code: &str) -> &str {
     }
 }
 
-fn pairs(rows: BTreeMap<String, Pair>) -> Vec<SymbolInfo> {
-    rows.into_values()
-        .filter(|p| p.status != "cancel_only")
-        .filter_map(|p| {
+/// Base units traded in the last 24 hours, by the same keys as the pairs.
+fn volumes(rows: BTreeMap<String, Summary>) -> BTreeMap<String, f64> {
+    rows.into_iter()
+        .filter_map(|(key, s)| Some((key, amount(s.v.get(1)?)?)))
+        .collect()
+}
+
+fn pairs(rows: BTreeMap<String, Pair>, volumes: &BTreeMap<String, f64>) -> Vec<SymbolInfo> {
+    rows.into_iter()
+        .filter(|(_, p)| p.status != "cancel_only")
+        .filter_map(|(key, p)| {
             let (base, quote) = p.wsname.as_deref()?.split_once('/')?;
             let (base, quote) = (common(base), common(quote));
             Some(SymbolInfo {
@@ -148,6 +164,8 @@ fn pairs(rows: BTreeMap<String, Pair>) -> Vec<SymbolInfo> {
                     .and_then(positive)
                     .unwrap_or_else(|| 10f64.powi(-p.pair_decimals)),
                 kind: kind_of(base, quote).into(),
+                volume: volumes.get(&key).copied(),
+                busier: None,
             })
         })
         .collect()
@@ -184,9 +202,23 @@ impl Provider for Kraken {
         &self.info
     }
 
+    fn tells_volume(&self) -> bool {
+        true
+    }
+
     async fn symbols(&self) -> Result<Vec<SymbolInfo>> {
-        let url = format!("{}/0/public/AssetPairs", self.rest);
-        self.http.get(&url, &[], judge).await.map(pairs)
+        let list = format!("{}/0/public/AssetPairs", self.rest);
+        let ticker = format!("{}/0/public/Ticker", self.rest);
+        let (rows, ticker) = tokio::join!(
+            self.http.get(&list, &[], judge),
+            soon(self.http.get(&ticker, &[], judge)),
+        );
+        // The list is worth having without volumes.
+        let volumes = ticker.map(volumes).unwrap_or_else(|e| {
+            tracing::warn!(provider = "kraken", error = %e, "24-hour volumes failed");
+            BTreeMap::new()
+        });
+        Ok(pairs(rows?, &volumes))
     }
 
     async fn history(
@@ -623,10 +655,21 @@ mod tests {
         let Verdict::Done(rows) = judge(answer) else {
             panic!("refused")
         };
-        let list = pairs(rows);
+        let ticker = serde_json::from_str(
+            r#"{"error":[],"result":{
+              "XXBTZUSD":{"c":["1556.9","0.03"],"v":["63877.32126021","64762.62788914"],"t":[53182,54012]},
+              "XDGEUR":{"v":["1","nonsense"]}}}"#,
+        )
+        .unwrap();
+        let Verdict::Done(ticker) = judge(ticker) else {
+            panic!("refused")
+        };
+        let list = pairs(rows, &volumes(ticker));
         let of = |id: &str| list.iter().find(|s| s.id == id).unwrap();
         assert_eq!(list.len(), 3);
         assert_eq!(of("kraken:BTC/USD").tick, 0.1);
+        assert_eq!(of("kraken:BTC/USD").volume, Some(64762.62788914));
+        assert_eq!(of("kraken:DOGE/EUR").volume, None);
         assert_eq!(of("kraken:DOGE/EUR").name, "Dogecoin");
         assert!((of("kraken:DOGE/EUR").tick - 1e-7).abs() < 1e-15);
         assert_eq!(of("kraken:EUR/USD").kind, "forex");

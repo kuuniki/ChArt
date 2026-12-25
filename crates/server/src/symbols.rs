@@ -1,6 +1,7 @@
 //! Symbol lists and search.
 
 use std::{
+    collections::{BTreeMap, HashMap},
     sync::{Arc, RwLock},
     time::Duration,
 };
@@ -14,6 +15,8 @@ use crate::{
 
 const REFRESH: Duration = Duration::from_secs(12 * 3600);
 const RETRY: Duration = Duration::from_secs(60);
+/// A list that came without its volumes is asked for again sooner.
+const BARE: Duration = Duration::from_secs(600);
 /// A request that needs the list does not hammer an exchange that just failed.
 const COOL_DOWN: Duration = Duration::from_secs(10);
 
@@ -80,7 +83,7 @@ impl Catalog {
         let id = self.provider.info().id;
         let result = self.provider.symbols().await;
         *last = Some(Instant::now());
-        let list = match result {
+        let mut list = match result {
             Ok(list) if !list.is_empty() => list,
             Ok(_) => return RETRY,
             // Only other keys can change this answer.
@@ -90,6 +93,19 @@ impl Catalog {
                 return RETRY;
             }
         };
+        // The volumes are a request of their own, which can fail alone. Until it works again,
+        // what was known of them is better than nothing.
+        let bare = self.provider.tells_volume() && list.iter().all(|s| s.volume.is_none());
+        if bare {
+            let held = self.list();
+            let known: HashMap<&str, f64> = held
+                .iter()
+                .filter_map(|s| Some((s.id.as_str(), s.volume?)))
+                .collect();
+            for s in &mut list {
+                s.volume = known.get(s.id.as_str()).copied();
+            }
+        }
         tracing::info!(provider = id, count = list.len(), "symbol list loaded");
         let key = self.key();
         if let Ok(json) = serde_json::to_string(&list) {
@@ -99,7 +115,7 @@ impl Catalog {
             }
         }
         *self.list.write().unwrap() = Arc::new(list);
-        REFRESH
+        if bare { BARE } else { REFRESH }
     }
 
     /// What the list says about a symbol.
@@ -144,6 +160,74 @@ fn position(list: &[&str], item: &str) -> u32 {
     list.iter().position(|x| *x == item).unwrap_or(list.len()) as u32
 }
 
+/// Another market trades "far more" from this many times the volume on.
+const BUSIER: f64 = 20.0;
+
+/// Quotes whose markets can stand in for one another: any dollar for any dollar.
+fn family(quote: &str) -> &str {
+    match quote {
+        "USD" | "USDT" | "USDC" => "USD",
+        other => other,
+    }
+}
+
+/// The market with the most known volume for each base and family of quotes; the first of equals.
+type Busiest<'a> = HashMap<(&'a str, &'a str), (&'a SymbolInfo, f64)>;
+
+fn busiest(lists: &[Arc<Vec<SymbolInfo>>]) -> Busiest<'_> {
+    let mut out = Busiest::new();
+    for s in lists.iter().flat_map(|list| list.iter()) {
+        let Some(volume) = s.volume else { continue };
+        let best = out
+            .entry((s.base.as_str(), family(&s.quote)))
+            .or_insert((s, volume));
+        if volume > best.1 {
+            *best = (s, volume);
+        }
+    }
+    out
+}
+
+/// The market to offer instead of `s`.
+fn busier<'a>(table: &Busiest<'a>, s: &'a SymbolInfo) -> Option<&'a SymbolInfo> {
+    let volume = s.volume?;
+    let (best, most) = *table.get(&(s.base.as_str(), family(&s.quote)))?;
+    (!std::ptr::eq(best, s) && most > 0.0 && most >= BUSIER * volume).then_some(best)
+}
+
+/// Where a market stands among those of its base: by quote, then by source.
+type Seat<'a> = (u32, &'a str, usize);
+
+/// Every symbol with its seat. The markets of one base swap seats: the most traded takes the
+/// first one, and unknown volumes come last. Without volumes every market keeps its own seat,
+/// so the order is the one it always was.
+fn seated(lists: &[Arc<Vec<SymbolInfo>>]) -> Vec<(Seat<'_>, &SymbolInfo)> {
+    let mut bases: BTreeMap<&str, Vec<(Seat<'_>, &SymbolInfo)>> = BTreeMap::new();
+    for (source, list) in lists.iter().enumerate() {
+        for s in list.iter() {
+            let seat = (position(&QUOTES, &s.quote), s.quote.as_str(), source);
+            bases.entry(&s.base).or_default().push((seat, s));
+        }
+    }
+    let mut out = Vec::new();
+    for mut markets in bases.into_values() {
+        markets.sort_by(|a, b| a.0.cmp(&b.0));
+        let seats: Vec<_> = markets.iter().map(|(seat, _)| *seat).collect();
+        // Equal volumes keep the order of the seats. `None` is the smallest, so it comes last.
+        markets.sort_by(|a, b| {
+            let (a, b) = (a.1.volume, b.1.volume);
+            b.partial_cmp(&a).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        out.extend(
+            seats
+                .into_iter()
+                .zip(markets)
+                .map(|(seat, (_, s))| (seat, s)),
+        );
+    }
+    out
+}
+
 /// Lower is better; `None` is no match.
 fn score(s: &SymbolInfo, query: &str) -> Option<u32> {
     if query.is_empty() {
@@ -183,33 +267,54 @@ pub fn search(lists: &[Arc<Vec<SymbolInfo>>], query: &str, limit: usize) -> Vec<
     if let Some(rest) = query.strip_prefix("XBT") {
         query = format!("BTC{rest}");
     }
-    let mut hits: Vec<_> = lists
-        .iter()
-        .enumerate()
-        .flat_map(|(source, list)| list.iter().map(move |s| (source, s)))
-        .filter_map(|(source, s)| {
+    let mut hits: Vec<_> = seated(lists)
+        .into_iter()
+        .filter_map(|((quote, name, source), s)| {
             let rank = (
                 score(s, &query)?,
                 position(&MAJORS, &s.base),
-                position(&QUOTES, &s.quote),
+                quote,
                 s.base.len(),
                 &s.base,
-                &s.quote,
+                name,
                 source,
             );
             Some((rank, s))
         })
         .collect();
     hits.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-    hits.into_iter()
+    let table = busiest(lists);
+    // What was typed may be a quiet market, so its busy sibling is shown too, even unasked.
+    let offer = hits.first().and_then(|(rank, first)| {
+        let other = busier(&table, first)?;
+        let shown = hits.iter().take(limit);
+        if shown.into_iter().any(|(_, s)| std::ptr::eq(*s, other)) {
+            return None;
+        }
+        let run = hits
+            .iter()
+            .take_while(|(r, s)| r.0 == rank.0 && s.base == first.base)
+            .count();
+        Some((run, other))
+    });
+    let mut found: Vec<&SymbolInfo> = hits.into_iter().map(|(_, s)| s).collect();
+    if let Some((at, other)) = offer {
+        found.insert(at, other);
+    }
+    found
+        .into_iter()
         .take(limit)
-        .map(|(_, s)| s.clone())
+        .map(|s| SymbolInfo {
+            busier: busier(&table, s).map(|other| other.id.clone()),
+            ..s.clone()
+        })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::providers::ProviderInfo;
 
     fn list(provider: &str, pairs: &[(&str, &str, &str)]) -> Arc<Vec<SymbolInfo>> {
         Arc::new(
@@ -223,6 +328,8 @@ mod tests {
                     name: (*name).into(),
                     tick: 0.01,
                     kind: "crypto".into(),
+                    volume: None,
+                    busier: None,
                 })
                 .collect(),
         )
@@ -277,5 +384,238 @@ mod tests {
         assert_eq!(ids("bitcoin cash"), ["a:BCH-USD"]);
         assert!(ids("zzz").is_empty());
         assert_eq!(ids("").len(), 8);
+    }
+
+    /// `list` with what traded in the last day.
+    fn traded(provider: &str, rows: &[(&str, &str, Option<f64>)]) -> Arc<Vec<SymbolInfo>> {
+        let pairs: Vec<_> = rows
+            .iter()
+            .map(|(base, quote, _)| (*base, *quote, ""))
+            .collect();
+        let mut out = list(provider, &pairs);
+        for (s, row) in Arc::make_mut(&mut out).iter_mut().zip(rows) {
+            s.volume = row.2;
+        }
+        out
+    }
+
+    /// Ids and what each one points to.
+    fn found(
+        lists: &[Arc<Vec<SymbolInfo>>],
+        query: &str,
+        limit: usize,
+    ) -> Vec<(String, Option<String>)> {
+        search(lists, query, limit)
+            .into_iter()
+            .map(|s| (s.id, s.busier))
+            .collect()
+    }
+
+    fn hit(id: &str, busier: Option<&str>) -> (String, Option<String>) {
+        (id.into(), busier.map(str::to_owned))
+    }
+
+    /// Answers with one list after the other.
+    struct Lists {
+        info: ProviderInfo,
+        answers: std::sync::Mutex<Vec<Arc<Vec<SymbolInfo>>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for Lists {
+        fn info(&self) -> &ProviderInfo {
+            &self.info
+        }
+        async fn symbols(&self) -> crate::providers::Result<Vec<SymbolInfo>> {
+            Ok(self.answers.lock().unwrap().remove(0).to_vec())
+        }
+        fn tells_volume(&self) -> bool {
+            true
+        }
+        async fn history(
+            &self,
+            _: &str,
+            _: wickit_core::Timeframe,
+            _: Option<i64>,
+            _: usize,
+        ) -> crate::providers::Result<Vec<wickit_core::Bar>> {
+            Ok(Vec::new())
+        }
+        async fn run(
+            &self,
+            _: tokio::sync::watch::Receiver<std::collections::BTreeSet<crate::providers::Sub>>,
+            _: tokio::sync::mpsc::Sender<crate::providers::LiveEvent>,
+        ) {
+        }
+    }
+
+    #[tokio::test]
+    async fn a_list_without_its_volumes_keeps_the_old_ones_and_is_asked_for_again_soon() {
+        let full = traded("a", &[("ETH", "USD", Some(7.0)), ("ETH", "EUR", Some(2.0))]);
+        let bare = traded("a", &[("ETH", "USD", None), ("SOL", "USD", None)]);
+        let provider = Arc::new(Lists {
+            info: ProviderInfo {
+                id: "a",
+                name: "A",
+                notes: "",
+                native: &[],
+                page: 1,
+                deep: true,
+                hours: crate::providers::Hours::Always,
+                volume: crate::providers::Volume::Exchange,
+            },
+            answers: vec![bare.clone(), full.clone(), bare].into(),
+        });
+        let catalog = Catalog::new(provider, Arc::new(Store::in_memory().unwrap()));
+        let volumes = |catalog: &Catalog| -> Vec<_> {
+            let list = catalog.list();
+            list.iter().map(|s| (s.id.clone(), s.volume)).collect()
+        };
+        let pair = |id: &str, volume| (id.to_owned(), volume);
+
+        assert_eq!(catalog.refresh().await, BARE, "nothing known yet");
+        assert_eq!(
+            volumes(&catalog),
+            [pair("a:ETH-USD", None), pair("a:SOL-USD", None)]
+        );
+        assert_eq!(catalog.refresh().await, REFRESH);
+        assert_eq!(
+            volumes(&catalog),
+            [pair("a:ETH-USD", Some(7.0)), pair("a:ETH-EUR", Some(2.0))]
+        );
+        assert_eq!(catalog.refresh().await, BARE);
+        assert_eq!(
+            volumes(&catalog),
+            [pair("a:ETH-USD", Some(7.0)), pair("a:SOL-USD", None)]
+        );
+    }
+
+    #[test]
+    fn without_volumes_the_order_stays_by_quote() {
+        let lists = [
+            list("a", &[("BBB", "EUR", ""), ("AAA", "USDT", "")]),
+            list("b", &[("AAA", "USD", ""), ("AAA", "USDT", "")]),
+        ];
+        let ids: Vec<_> = found(&lists, "", 50).into_iter().map(|h| h.0).collect();
+        assert_eq!(ids, ["b:AAA-USD", "a:AAA-USDT", "b:AAA-USDT", "a:BBB-EUR"]);
+    }
+
+    #[test]
+    fn the_most_traded_market_of_a_base_comes_first() {
+        let lists = [
+            traded(
+                "a",
+                &[
+                    ("ETH", "USD", Some(10.0)),
+                    ("ETH", "EUR", Some(30.0)),
+                    ("ETH", "GBP", None),
+                ],
+            ),
+            traded("b", &[("ETH", "USD", Some(20.0))]),
+        ];
+        let ids: Vec<_> = found(&lists, "eth", 50).into_iter().map(|h| h.0).collect();
+        assert_eq!(ids, ["a:ETH-EUR", "b:ETH-USD", "a:ETH-USD", "a:ETH-GBP"]);
+    }
+
+    #[test]
+    fn twenty_times_the_volume_is_busier() {
+        let at = |volume| {
+            let lists = [traded(
+                "a",
+                &[("ETH", "USDT", Some(10.0)), ("ETH", "USD", Some(volume))],
+            )];
+            found(&lists, "eth", 50)
+        };
+        assert_eq!(
+            at(200.0),
+            [hit("a:ETH-USD", None), hit("a:ETH-USDT", Some("a:ETH-USD"))]
+        );
+        assert_eq!(at(199.0), [hit("a:ETH-USD", None), hit("a:ETH-USDT", None)]);
+    }
+
+    #[test]
+    fn busier_stays_within_the_quote_family() {
+        let lists = [
+            traded(
+                "a",
+                &[
+                    ("ETH", "USD", Some(100_000.0)),
+                    ("ETH", "BTC", Some(1.0)),
+                    ("ETH", "EUR", Some(5.0)),
+                ],
+            ),
+            traded("b", &[("ETH", "EUR", Some(100.0))]),
+        ];
+        assert_eq!(
+            found(&lists, "eth", 50),
+            [
+                hit("a:ETH-USD", None),
+                hit("b:ETH-EUR", None),
+                hit("a:ETH-EUR", Some("b:ETH-EUR")),
+                hit("a:ETH-BTC", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn unknown_volume_is_last_and_points_nowhere() {
+        let lists = [traded(
+            "a",
+            &[("ETH", "USD", None), ("ETH", "USDT", Some(5.0))],
+        )];
+        assert_eq!(
+            found(&lists, "eth", 50),
+            [hit("a:ETH-USDT", None), hit("a:ETH-USD", None)]
+        );
+    }
+
+    fn quiet_usdt() -> [Arc<Vec<SymbolInfo>>; 2] {
+        [
+            traded(
+                "a",
+                &[("ETH", "USDT", Some(3.0)), ("ETH", "USD", Some(110_000.0))],
+            ),
+            traded("b", &[("ETH", "USDT", Some(2.0))]),
+        ]
+    }
+
+    #[test]
+    fn a_quiet_market_brings_the_busy_one_along() {
+        assert_eq!(
+            found(&quiet_usdt(), "ethusdt", 50),
+            [
+                hit("a:ETH-USDT", Some("a:ETH-USD")),
+                hit("b:ETH-USDT", Some("a:ETH-USD")),
+                hit("a:ETH-USD", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_offered_market_respects_the_limit() {
+        let lists = quiet_usdt();
+        assert_eq!(
+            found(&lists, "ethusdt", 2),
+            [
+                hit("a:ETH-USDT", Some("a:ETH-USD")),
+                hit("b:ETH-USDT", Some("a:ETH-USD")),
+            ]
+        );
+        assert_eq!(found(&lists, "ethusdt", 3).len(), 3);
+        assert!(found(&lists, "ethusdt", 0).is_empty());
+    }
+
+    #[test]
+    fn unknown_volume_and_busier_are_left_out_of_the_answer() {
+        let plain = list("a", &[("ETH", "USD", "Ethereum")]);
+        let json = serde_json::to_value(&search(&[plain], "eth", 1)[0]).unwrap();
+        let fields = json.as_object().unwrap();
+        assert!(!fields.contains_key("volume") && !fields.contains_key("busier"));
+
+        let json = serde_json::to_value(&search(&quiet_usdt(), "ethusdt", 1)[0]).unwrap();
+        assert_eq!(
+            (&json["volume"], &json["busier"]),
+            (&serde_json::json!(3.0), &serde_json::json!("a:ETH-USD"))
+        );
     }
 }

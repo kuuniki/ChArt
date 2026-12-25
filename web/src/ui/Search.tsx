@@ -152,8 +152,15 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
                   {parts.quote && <i>/{parts.quote}</i>}
                 </b>
                 <span class="hit-name">{s.name}</span>
-                <span class="badge" data-provider={s.provider}>
-                  {providerName(s.provider)}
+                <span class="badges">
+                  {s.busier && (
+                    <span class="quiet" title={`Another ${parts.base} market trades at least 20 times as much`}>
+                      Few trades
+                    </span>
+                  )}
+                  <span class="badge" data-provider={s.provider}>
+                    {providerName(s.provider)}
+                  </span>
                 </span>
               </button>
               <button

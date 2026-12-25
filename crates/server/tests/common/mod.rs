@@ -64,6 +64,10 @@ pub struct FakeState {
     /// Added to the volume of every bar, to tell answers apart.
     pub extra: f64,
     pub fail_rest: bool,
+    /// The route with the 24-hour volumes answers 500.
+    pub fail_stats: bool,
+    /// That route never answers.
+    pub hang_stats: bool,
     /// Kraken: the one interval that each symbol has.
     pub ohlc: Vec<(String, i64)>,
 }
@@ -90,6 +94,8 @@ impl Fake {
             silence: (0, 0),
             extra: 0.0,
             fail_rest: false,
+            fail_stats: false,
+            hang_stats: false,
             ohlc: Vec::new(),
         }));
         let ctx = Ctx {
@@ -107,6 +113,7 @@ impl Fake {
     pub async fn coinbase() -> Self {
         let router = Router::new()
             .route("/products", get(coinbase_products))
+            .route("/products/stats", get(coinbase_stats))
             .route("/products/{id}/candles", get(coinbase_candles))
             .route(
                 "/",
@@ -120,6 +127,7 @@ impl Fake {
     pub async fn kraken() -> Self {
         let router = Router::new()
             .route("/0/public/AssetPairs", get(kraken_pairs))
+            .route("/0/public/Ticker", get(kraken_ticker))
             .route("/0/public/OHLC", get(kraken_ohlc))
             .route(
                 "/v2",
@@ -202,6 +210,27 @@ async fn coinbase_products() -> Json<Value> {
     )
 }
 
+async fn hang(ctx: &Ctx) {
+    let hangs = ctx.state.lock().unwrap().hang_stats;
+    if hangs {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// QUIET-USD has no entry, so its volume stays unknown.
+async fn coinbase_stats(State(ctx): State<Ctx>) -> Response {
+    hang(&ctx).await;
+    if ctx.state.lock().unwrap().fail_stats {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let day = |volume: &str| {
+        json!({"stats_30day": {"volume": "5370662.99", "rfq_volume": "43901.0"},
+            "stats_24hour": {"open": "1524.45", "high": "1602.44", "low": "1519.53",
+                "last": "1556.5", "volume": volume, "rfq_volume": "589.29"}})
+    };
+    Json(json!({"BTC-USD": day("9120.5"), "ETH-USD": day("184876.95873021")})).into_response()
+}
+
 #[derive(serde::Deserialize)]
 struct CandleQuery {
     granularity: i64,
@@ -268,6 +297,22 @@ async fn kraken_pairs() -> Json<Value> {
         "XXBTZUSD": {"altname": "XBTUSD", "wsname": "XBT/USD", "pair_decimals": 1, "tick_size": "0.1", "status": "online"},
         "XETHZUSD": {"altname": "ETHUSD", "wsname": "ETH/USD", "pair_decimals": 2, "tick_size": "0.01", "status": "online"},
     }}))
+}
+
+async fn kraken_ticker(State(ctx): State<Ctx>) -> Response {
+    hang(&ctx).await;
+    if ctx.state.lock().unwrap().fail_stats {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let day = |volume: &str| {
+        json!({"c": ["1556.91000", "0.03050132"], "v": ["63877.32126021", volume],
+            "t": [53182, 54012], "o": "1524.55000"})
+    };
+    Json(json!({"error": [], "result": {
+        "XXBTZUSD": day("2500.25"),
+        "XETHZUSD": day("64762.62788914"),
+    }}))
+    .into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -452,6 +497,18 @@ impl Server {
         let response = reqwest::get(self.url(path)).await.unwrap();
         let status = response.status().as_u16();
         (status, response.json().await.unwrap())
+    }
+
+    /// Search hits, once the source's list has arrived.
+    pub async fn symbols(&self, query: &str) -> Vec<Value> {
+        for _ in 0..200 {
+            let (_, list) = self.get(&format!("/api/symbols?q={query}")).await;
+            if let Some(list) = list.as_array().filter(|l| !l.is_empty()) {
+                return list.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no symbols");
     }
 
     /// A request from our own page.

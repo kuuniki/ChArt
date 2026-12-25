@@ -115,4 +115,69 @@ describe('search', () => {
     expect(ids('btc kraken')).toEqual(['kraken:BTC/USD'])
     expect(ids('***')).toEqual([])
   })
+
+  it('keeps its order where no exchange says how much trades', () => {
+    const plain = [s('a:BBB-EUR', 'BBB', 'EUR', 'B'), s('a:AAA-USDT', 'AAA', 'USDT', 'A'), s('b:AAA-USD', 'AAA', 'USD', 'A')]
+    expect(search(plain, '', 10).map((x) => x.id)).toEqual(['b:AAA-USD', 'a:AAA-USDT', 'a:BBB-EUR'])
+  })
+
+  const traded = (id: string, volume?: number) => {
+    const [base = '', quote = ''] = id.split(':')[1]!.split(/[-/]/)
+    return { ...s(id, base, quote, base), ...(volume === undefined ? {} : { volume }) }
+  }
+  const markets = [
+    traded('coinbase:ETH-USDT', 1300),
+    traded('coinbase:ETH-BTC', 900),
+    traded('coinbase:ETH-EUR', 500),
+    traded('coinbase:ETH-USD', 180000),
+    traded('kraken:ETH/USDT', 5500),
+    traded('kraken:ETH/USD', 64000),
+    traded('kraken:ETH/EUR', 10000),
+    traded('kraken:ETH/GBP'),
+    traded('coinbase:SOL-USD', 2000),
+    traded('kraken:SOL/USD', 100),
+    traded('kraken:SOL/USDC', 100.01),
+  ]
+  const found = (q: string, limit = 20) => search(markets, q, limit).map((x) => [x.id, x.busier])
+
+  it('lists the markets of a coin by how much they trade, and says which have few trades', () => {
+    expect(found('eth')).toEqual([
+      ['coinbase:ETH-USD', undefined],
+      ['kraken:ETH/USD', undefined],
+      ['kraken:ETH/EUR', undefined],
+      ['kraken:ETH/USDT', 'coinbase:ETH-USD'],
+      ['coinbase:ETH-USDT', 'coinbase:ETH-USD'],
+      // A price in bitcoin is another thing than a price in dollars, however little it trades.
+      ['coinbase:ETH-BTC', undefined],
+      // Twenty times less than the same pair elsewhere.
+      ['coinbase:ETH-EUR', 'kraken:ETH/EUR'],
+      // Unknown is not the same as little.
+      ['kraken:ETH/GBP', undefined],
+    ])
+  })
+
+  it('draws the line at twenty times', () => {
+    expect(found('sol')).toEqual([
+      ['coinbase:SOL-USD', undefined],
+      ['kraken:SOL/USDC', undefined],
+      ['kraken:SOL/USD', 'coinbase:SOL-USD'],
+    ])
+  })
+
+  it('offers the busy market to whoever types a quiet one by name', () => {
+    expect(found('ethusdt')).toEqual([
+      ['kraken:ETH/USDT', 'coinbase:ETH-USD'],
+      ['coinbase:ETH-USDT', 'coinbase:ETH-USD'],
+      ['coinbase:ETH-USD', undefined],
+    ])
+    expect(found('ethusdt', 2).map((x) => x[0])).toEqual(['kraken:ETH/USDT', 'coinbase:ETH-USDT'])
+    // Already in the list: not a second time.
+    expect(found('eth').filter((x) => x[0] === 'coinbase:ETH-USD').length).toBe(1)
+    expect(found('eth usd kraken')).toEqual([['kraken:ETH/USD', undefined]])
+  })
+
+  it('leaves the lists themselves alone', () => {
+    found('eth')
+    expect(markets.some((m) => 'busier' in m)).toBe(false)
+  })
 })

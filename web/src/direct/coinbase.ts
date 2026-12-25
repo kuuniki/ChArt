@@ -1,8 +1,9 @@
 import { bucketStart, tfSeconds, type Timeframe } from '../lib/timeframe'
 import type { BarTuple, SymbolInfo } from '../lib/types'
+import { volumeOf } from './catalog'
 import { CHUNK_BARS, type ChunkStore } from './chunks'
 import type { Feed, FeedEvents, HistoryPage, Wanted } from './feed'
-import { getJson, Limiter } from './http'
+import { getJson, Limiter, orElse } from './http'
 import { nameOf } from './names'
 import { orderBars, tidy } from './timeframes'
 import { Upstream } from './upstream'
@@ -19,6 +20,8 @@ const MAX_BLOCKS = 4
 /** Extra blocks to look through when all of those turn out empty. */
 const MAX_EMPTY = 3
 const TAIL_TTL_MS = 1500
+/** How long the list of symbols waits for the volumes. */
+const EXTRA_MS = 4000
 /** Always subscribed to, so that a healthy connection is never silent. */
 const PULSE = 'BTC-USD'
 const NATIVE: readonly Timeframe[] = ['1m', '5m', '15m', '1h', '1D']
@@ -50,7 +53,8 @@ export class Coinbase implements Feed {
   private events: FeedEvents | null = null
   private link: Upstream | undefined
   private wanted: Wanted = { bars: new Map(), quotes: new Set() }
-  private readonly sent = { matches: new Set<string>(), ticker_batch: new Set<string>() }
+  // `ticker` tells of every trade. `ticker_batch` would only report every five seconds.
+  private readonly sent = { matches: new Set<string>(), ticker: new Set<string>() }
   private acked = new Set<string>()
   private readonly refused = new Set<string>()
   private readonly lastTrade = new Map<string, number>()
@@ -61,11 +65,18 @@ export class Coinbase implements Feed {
   }
 
   async symbols(): Promise<SymbolInfo[]> {
-    const rows = await getJson(`${REST}/products`, this.name, this.limits, (b) => (Array.isArray(b) ? 'ok' : 'bad'))
+    const isMap = (b: unknown) => (typeof b === 'object' && b !== null && !Array.isArray(b) ? 'ok' : 'bad')
+    const [rows, stats] = await Promise.all([
+      getJson(`${REST}/products`, this.name, this.limits, (b) => (Array.isArray(b) ? 'ok' : 'bad')),
+      // How much each market trades. The list is worth having without it, so it neither waits long for this
+      // nor lets its retries hold back the candles.
+      orElse(getJson(`${REST}/products/stats`, this.name, [new Limiter(1, 1)], isMap), EXTRA_MS, {}),
+    ])
     return (rows as Record<string, unknown>[])
       .filter((p) => p['status'] === 'online' && typeof p['id'] === 'string')
       .map((p) => {
         const base = String(p['base_currency'])
+        const day = (stats as Record<string, { stats_24hour?: { volume?: unknown } } | undefined>)[String(p['id'])]
         return {
           id: `coinbase:${String(p['id'])}`,
           provider: 'coinbase',
@@ -74,6 +85,7 @@ export class Coinbase implements Feed {
           name: nameOf(base),
           tick: num(p['quote_increment']) || 0.01,
           kind: 'crypto',
+          ...volumeOf(day?.stats_24hour?.volume),
         }
       })
   }
@@ -179,7 +191,7 @@ export class Coinbase implements Feed {
       onOpen: (again) => {
         this.acked.clear()
         this.sent.matches.clear()
-        this.sent.ticker_batch.clear()
+        this.sent.ticker.clear()
         this.lastTrade.clear()
         this.link!.send({ type: 'subscribe', product_ids: [PULSE], channels: ['heartbeat'] })
         this.diff()
@@ -203,8 +215,8 @@ export class Coinbase implements Feed {
 
   private diff(): void {
     if (!this.link?.live) return
-    const goals = { matches: this.wanted.bars, ticker_batch: this.wanted.quotes }
-    for (const channel of ['matches', 'ticker_batch'] as const) {
+    const goals = { matches: this.wanted.bars, ticker: this.wanted.quotes }
+    for (const channel of ['matches', 'ticker'] as const) {
       const sent = this.sent[channel]
       const goal = goals[channel]
       const add = [...goal.keys()].filter((n) => !sent.has(n) && !this.refused.has(n))
@@ -260,7 +272,7 @@ export class Coinbase implements Feed {
     this.refused.add(bad)
     this.events?.refused(bad, `Coinbase does not list ${bad}.`)
     this.sent.matches.clear()
-    this.sent.ticker_batch.clear()
+    this.sent.ticker.clear()
     this.diff()
   }
 }
