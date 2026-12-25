@@ -8,7 +8,9 @@ COPY crates/ crates/
 
 # The indicators for the browser, and the engine for scripts. The server gets the same ones for alerts.
 FROM source AS wasm
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# Downloads of its own: this stage and the server build at the same time, and two cargos that unpack into one
+# folder stop with "File exists".
+RUN --mount=type=cache,target=/usr/local/cargo/registry,id=wickit-wasm-registry \
     --mount=type=cache,target=/src/target,id=wickit-wasm \
     cargo build --release --locked --target wasm32-unknown-unknown -p wickit-indicators-wasm --no-default-features \
     && install -D -m 0644 target/wasm32-unknown-unknown/release/wickit_indicators_wasm.wasm /out/indicators.wasm \
