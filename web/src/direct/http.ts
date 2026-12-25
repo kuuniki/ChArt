@@ -45,8 +45,6 @@ export async function getJson(
   who: string,
   limits: readonly Limiter[],
   judge: (body: unknown) => Verdict = () => 'ok',
-  /** What an answer that is not 200 means at this exchange, or null for the usual reading. It may throw to end the tries. */
-  refusal?: (status: number, body: unknown) => Verdict | null,
 ): Promise<unknown> {
   let busy = false
   for (let attempt = 0; attempt < TRIES; attempt++) {
@@ -70,8 +68,7 @@ export async function getJson(
       busy = status === 429
       continue
     }
-    const said = status === 200 ? null : (refusal?.(status, body) ?? null)
-    const verdict = said ?? (status === 404 ? 'unknown' : status === 200 && body !== undefined ? judge(body) : 'bad')
+    const verdict = status === 404 ? 'unknown' : status === 200 && body !== undefined ? judge(body) : 'bad'
     if (verdict === 'ok') return body
     if (verdict === 'unknown') throw new DirectError(404, `${who} does not list this symbol.`)
     if (verdict === 'bad') throw new DirectError(502, `${who} sent an answer that could not be read.`)

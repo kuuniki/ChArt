@@ -38,21 +38,15 @@ const FIAT = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'AED', 'N
 const UNREACHABLE = 'Binance could not be reached from here. It does not serve some countries, the United States among them.'
 /** What Binance calls its markets. Anything else would be refused as a badly written request, which says less. */
 const SYMBOL = /^[A-Z0-9]{2,32}$/
+/** How long the list of every name counts as complete. */
+const NAMES_TTL_MS = 10 * 60 * 1000
+const unlisted = () => new DirectError(404, 'Binance does not list this symbol.')
 
 const now = () => Math.floor(Date.now() / 1000)
 const num = (x: unknown): number => (typeof x === 'string' || typeof x === 'number' ? Number(x) : NaN)
 const interval = (tf: Timeframe): string => tf.toLowerCase()
 const isMap = (b: unknown): Verdict => (typeof b === 'object' && b !== null && !Array.isArray(b) ? 'ok' : 'bad')
 const isList = (b: unknown): Verdict => (Array.isArray(b) ? 'ok' : 'bad')
-
-/** What Binance means by an answer that is not 200: `{ code, msg }`. */
-function refusal(status: number, body: unknown): Verdict | null {
-  const code = (body as { code?: unknown } | undefined)?.code
-  // A ban grows with every request made during it, so this one is not tried again.
-  if (status === 418) throw new DirectError(503, 'Binance asked for fewer requests. Try again in a few minutes.')
-  if (code === -1003) return 'busy'
-  return code === -1121 ? 'unknown' : null
-}
 
 /**
  * Binance sends `[open time, open, high, low, close, volume, close time, quote volume, trades, …]`, oldest
@@ -82,6 +76,11 @@ export class Binance implements Feed {
   private readonly loading = new Map<string, Promise<BarTuple[]>>()
   private readonly tails = new Map<string, { at: number; bars: Promise<BarTuple[]> }>()
   private base: Promise<string> | undefined
+  private names: { at: number; all: Promise<Set<string> | null> } | undefined
+  /** Symbols whose candles have come once. */
+  private readonly answered = new Set<string>()
+  /** Symbols that were not among the names, and when. */
+  private readonly absent = new Map<string, number>()
   private awayUntil = 0
   private events: FeedEvents | null = null
   private link: Upstream | undefined
@@ -130,7 +129,7 @@ export class Binance implements Feed {
   private async get(path: string, judge: (body: unknown) => Verdict, limits = this.limits): Promise<unknown> {
     const host = await this.host()
     try {
-      return await getJson(host + path, this.name, limits, judge, refusal)
+      return await getJson(host + path, this.name, limits, judge)
     } catch (error) {
       // The address may have stopped answering: look for one again next time.
       if (error instanceof DirectError && error.status === 502) this.base = undefined
@@ -168,11 +167,40 @@ export class Binance implements Feed {
       })
   }
 
+  /**
+   * Whether Binance knows this name, or null when that cannot be found out. Binance refuses an unknown symbol
+   * without the header a page needs to read the answer, so to the page it looks like a lost connection. The
+   * prices of everything, trading or paused, are the smallest list of every name.
+   */
+  private listed(native: string): Promise<boolean | null> {
+    if (!this.names || Date.now() - this.names.at > NAMES_TTL_MS) {
+      const all = this.get('/api/v3/ticker/price', isList, [new Limiter(1, 1)]).then(
+        (rows) => new Set((rows as Record<string, unknown>[]).map((r) => String(r['symbol']))),
+        () => null,
+      )
+      const held = (this.names = { at: Date.now(), all })
+      void all.then((got) => !got && this.names === held && (this.names = undefined))
+    }
+    return this.names.all.then((all) => (all ? all.has(native) : null))
+  }
+
   private async klines(native: string, tf: Timeframe, query: Record<string, number>): Promise<BarTuple[]> {
-    if (!SYMBOL.test(native)) throw new DirectError(404, 'Binance does not list this symbol.')
+    if (!SYMBOL.test(native) || Date.now() - (this.absent.get(native) ?? -Infinity) < NAMES_TTL_MS) throw unlisted()
     const words = new URLSearchParams({ symbol: native, interval: interval(tf) })
     for (const [name, value] of Object.entries(query)) words.set(name, String(value))
-    return readKlines(await this.get(`/api/v3/klines?${words}`, isList))
+    const path = `/api/v3/klines?${words}`
+    if (this.answered.has(native)) return readKlines(await this.get(path, isList))
+    // The first time, the names are asked for beside the candles: the tries for a symbol that is not there
+    // take seconds to run out. They pause a limiter of their own, so that the other charts do not wait with them.
+    const rows = this.get(path, isList, [new Limiter(10, 10), ...this.limits])
+    const checked = this.listed(native).then((listed) => {
+      if (listed !== false) return rows
+      this.absent.set(native, Date.now())
+      throw unlisted()
+    })
+    const bars = readKlines(await Promise.race([rows, checked]))
+    this.answered.add(native)
+    return bars
   }
 
   /** One block of candles, complete up to now. A block that is over is asked for once and then kept. */
@@ -269,6 +297,8 @@ export class Binance implements Feed {
       onState: (state) => events.state(state),
       onOpen: (again) => {
         this.tried = false
+        // Binance is in reach after all: a short loss of the network must not keep the candles away for a minute.
+        this.awayUntil = 0
         this.sent.clear()
         this.asked.clear()
         this.outbox = []

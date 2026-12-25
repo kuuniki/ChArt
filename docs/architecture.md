@@ -73,7 +73,9 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
   once a second for the lists. `@kline` only speaks every two seconds, so it is not used. At most five messages a second to Binance.
   Two sets of addresses: `data-api.binance.vision` and `data-stream.binance.vision` hand out prices and nothing else and come first;
   `api.binance.com` and `stream.binance.com:9443` refuse some countries with HTTP 451 and without the CORS header, so a page only sees a
-  failed request. An unknown symbol is HTTP 400 with code -1121 over REST; the stream takes any name without a word.
+  failed request. The same goes for every refusal: an unknown symbol is HTTP 400 with code -1121, again without the CORS header, and the
+  stream takes any name without a word. So the page asks `/api/v3/ticker/price`, the smallest list of every name, to tell an unknown
+  symbol from a lost connection.
 * A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`) exists for tests.
 * **Alpaca** (keys): history from the full market feed older than 15 minutes, live trades from IEX, 30 symbols, one connection for the whole account.
   `Coverage` says for each bar whether its volume is the whole market's; the chart draws and labels the rest as partial. Prices are split-adjusted;

@@ -157,6 +157,11 @@ describe('search', () => {
     ])
   })
 
+  it('keeps a market paid for in money that few know behind the others, however much it trades', () => {
+    const odd = [traded('binance:BTC-U', 53000), traded('binance:BTC-USDT', 30000), traded('coinbase:BTC-USD', 9000), traded('binance:BTC-TRY', 300)]
+    expect(search(odd, 'btc', 10).map((x) => x.id)).toEqual(['binance:BTC-USDT', 'coinbase:BTC-USD', 'binance:BTC-U', 'binance:BTC-TRY'])
+  })
+
   it('leaves a market with no volume where it was, such as a share with the letters of a coin', () => {
     const mixed = [traded('alpaca:T-USD'), traded('coinbase:T-USD', 5), traded('coinbase:T-EUR', 50)]
     expect(search(mixed, 't', 10).map((x) => x.id)).toEqual(['alpaca:T-USD', 'coinbase:T-EUR', 'coinbase:T-USD'])

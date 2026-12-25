@@ -19,8 +19,16 @@ interface Fake {
   listed?: number
   /** Addresses that answer at all. */
   up?: readonly string[]
-  /** Other paths, by name. A number is an HTTP error with Binance's `{ code }` as its body. */
+  /** Other paths, by name. A number is an HTTP error. */
   routes?: Record<string, unknown>
+}
+
+/**
+ * Binance sends its refusals without the header that lets a page read them. The browser then reports a
+ * failed request, as it does for an address that is not there.
+ */
+const unreadable = (): never => {
+  throw new TypeError('Failed to fetch')
 }
 
 /** Answers like Binance: oldest first, times in milliseconds, at most `limit` rows, from `startTime` on or up to `endTime`. */
@@ -31,20 +39,20 @@ function binance({ traded = () => true, listed = 0, up = REST, routes = {} }: Fa
     vi.fn(async (input: string) => {
       const url = new URL(input)
       asked.push(input)
-      if (!up.includes(url.origin)) throw new TypeError('Failed to fetch')
+      if (!up.includes(url.origin)) return unreadable()
       if (url.pathname === '/api/v3/ping') return Response.json({})
       if (url.pathname in routes) {
         const answer = routes[url.pathname]
         if (answer === 'never') return new Promise<Response>(() => {})
-        return typeof answer === 'number' ? Response.json({ code: -1000, msg: 'An unknown error occurred.' }, { status: answer }) : Response.json(answer)
+        return typeof answer === 'number' ? unreadable() : Response.json(answer)
       }
-      if (url.pathname !== '/api/v3/klines') return new Response('', { status: 404 })
+      // Every name, trading or not.
+      if (url.pathname === '/api/v3/ticker/price') return Response.json([{ symbol: 'XUSDT', price: '11' }, { symbol: 'OLDUSDT', price: '1' }])
+      if (url.pathname !== '/api/v3/klines') return unreadable()
       const q = url.searchParams
-      if (q.get('symbol') !== 'XUSDT') return Response.json({ code: -1121, msg: 'Invalid symbol.' }, { status: 400 })
       const size = SIZES[q.get('interval') ?? '']
-      if (!size) return Response.json({ code: -1120, msg: 'Invalid interval.' }, { status: 400 })
       const limit = Number(q.get('limit') ?? 500)
-      if (limit > 1000) return Response.json({ code: -1130, msg: 'Too many.' }, { status: 400 })
+      if (q.get('symbol') !== 'XUSDT' || !size || limit > 1000) return unreadable()
       const born = Math.floor(listed / size) * size
       const newest = Math.floor(Date.now() / 1000 / size) * size
       const until = q.has('endTime') ? Math.min(newest, Math.floor(Number(q.get('endTime')) / 1000 / size) * size) : newest
@@ -169,21 +177,46 @@ describe('Binance history', () => {
     expect(asked.length).toBe(4)
   })
 
-  it('tells an unknown symbol from a fault', async () => {
-    binance()
+  const outcome = (engine: Engine, symbol: string) =>
+    engine.candles(symbol, '1h', null, 100).then(
+      () => 'worked',
+      (e: { status: number; message: string }) => `${e.status} ${e.message}`,
+    )
+
+  it('tells an unknown symbol from a lost connection, though Binance answers both the same way', async () => {
+    const asked = binance()
     const engine = new Engine([new Binance(new ChunkStore())])
-    const fails = (symbol: string) => engine.candles(symbol, '1h', null, 100).then(() => 'worked', (e: { status: number; message: string }) => `${e.status} ${e.message}`)
-    expect(await fails('binance:NOPEUSDT')).toBe('404 Binance does not list this symbol.')
-    // Binance would call this a badly written request.
-    expect(await fails('binance:X-USDT')).toBe('404 Binance does not list this symbol.')
+    const began = Date.now()
+    expect(await outcome(engine, 'binance:NOPEUSDT')).toBe('404 Binance does not list this symbol.')
+    // The answer does not wait for the tries of the candles to run out.
+    expect(Date.now() - began).toBeLessThan(500)
+    // A name that Binance cannot even read is not asked about at all.
+    expect(await outcome(engine, 'binance:X-USDT')).toBe('404 Binance does not list this symbol.')
+    await vi.advanceTimersByTimeAsync(20000)
+    const before = asked.length
+    expect(await outcome(engine, 'binance:NOPEUSDT')).toBe('404 Binance does not list this symbol.')
+    expect(asked.length).toBe(before)
+    // A symbol that answered once is not checked again.
+    expect(await outcome(engine, 'binance:XUSDT')).toBe('worked')
+    expect(asked.filter((u) => u.includes('/ticker/price')).length).toBe(1)
   })
 
-  it('stops asking when Binance bans the address for a while', async () => {
-    const asked = binance({ routes: { '/api/v3/klines': 418 } })
+  it('does not hold the other charts back while it finds out about an unknown symbol', async () => {
+    binance({ routes: { '/api/v3/ticker/price': 'never' } })
     const engine = new Engine([new Binance(new ChunkStore())])
-    const answer = await engine.candles('binance:XUSDT', '1h', null, 100).then(() => 'worked', (e: { status: number }) => e.status)
-    expect(answer).toBe(503)
-    expect(klines(asked).length).toBeLessThanOrEqual(2)
+    void outcome(engine, 'binance:NOPEUSDT')
+    await vi.advanceTimersByTimeAsync(1000)
+    const began = Date.now()
+    expect(await outcome(engine, 'binance:XUSDT')).toBe('worked')
+    expect(Date.now() - began).toBeLessThan(500)
+  })
+
+  it('calls it a lost connection when the names cannot be had either', async () => {
+    binance({ routes: { '/api/v3/ticker/price': 500 } })
+    const engine = new Engine([new Binance(new ChunkStore())])
+    const answer = outcome(engine, 'binance:NOPEUSDT')
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(await answer).toMatch(/^502 Binance could not be reached/)
   })
 })
 
@@ -422,5 +455,17 @@ describe('Binance live', () => {
     // Trade ids begin anew for the listener: the gap is the engine's to fill.
     third.say(trade('ETHUSDT', 50, '2000', '1'))
     expect(s.only('missed')).toEqual([])
+  })
+
+  it('asks for candles again as soon as the stream is back, not a minute after the network was lost', async () => {
+    const asked = binance({ up: [] })
+    const s = setup()
+    await expect(s.feed.recent('XUSDT', '1m', 10)).rejects.toMatchObject({ status: 502 })
+    binance()
+    await expect(s.feed.recent('XUSDT', '1m', 10)).rejects.toMatchObject({ status: 502 })
+    expect(asked.length).toBe(2)
+    s.want(['XUSDT'])
+    Socket.made[0]!.open()
+    expect((await s.feed.recent('XUSDT', '1m', 10)).length).toBe(10)
   })
 })
