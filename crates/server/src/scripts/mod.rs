@@ -20,7 +20,7 @@ use tradingview::{Fetched, Found, TradingView};
 
 /// Every indicator that comes from a script has an id that begins like this.
 pub const PREFIX: &str = "script:";
-pub const MOST: usize = 300;
+pub const MOST: usize = 600;
 pub const MAX_SOURCE: usize = 1024 * 1024;
 const MAX_LIBRARIES: usize = 40;
 /// Reading goes as deep as the code is nested.

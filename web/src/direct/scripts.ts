@@ -2,7 +2,7 @@ import type { Code, Learned, ScriptInfo, Wanted } from '../indicators/types'
 import { DirectError } from './errors'
 import type { Fetched, TradingView } from './tradingview'
 
-const MOST = 300
+const MOST = 600
 const MAX_SOURCE = 1024 * 1024
 const MAX_LIBRARIES = 40
 /** How long a removed script can be put back, in seconds. */
