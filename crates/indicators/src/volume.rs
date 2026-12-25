@@ -23,6 +23,7 @@ pub const ALL: &[Meta] = &[
         id: "volume",
         name: "Volume",
         short: "Vol",
+        upright: true,
         format: Format::Volume,
         params: &[
             Param::length("length", "Average length", 20),

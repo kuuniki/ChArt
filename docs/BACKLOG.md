@@ -21,6 +21,7 @@
 | Public GitHub Pages version | Left out: crypto only, no alerts or sync, and the page would be public |
 | Preview on Cloudflare | A private link to try Wickit without the NAS. Has the same limits: see [preview.md](preview.md) |
 | Order of work | Crypto charts, indicators, stocks and forex, drawing tools, alerts, own indicators |
+| Flip chart | Per chart. Indicator panes turn with it, except those that say only how much (volume, ATR, ADX, Aroon, Choppiness). Up and down colours swap while flipped, with a switch to leave them |
 
 ## Data and licence limits
 

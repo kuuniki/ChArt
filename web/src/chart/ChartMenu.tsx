@@ -1,6 +1,6 @@
 import { hoursOf } from '../data/market'
 import type { ChartConfig } from '../lib/workspace'
-import { layout, updateChart } from '../state/app'
+import { layout, prefs, setPrefs, updateChart } from '../state/app'
 import { pickReplay } from '../state/replay'
 import { chartAnchor, isPhone, openSearch, overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
@@ -80,10 +80,12 @@ function ChartMenu({ config, anchor }: { config: ChartConfig; anchor: Element })
         ))}
       </div>
       <div class="chart-switches">
-        {config.compare.length === 0 && <Switch label="Log scale" on={config.log} flip={() => updateChart(config.id, { log: !config.log })} />}
-        <Switch label="Volume" on={config.volume} flip={() => updateChart(config.id, { volume: !config.volume })} />
+        <Switch label="Flip chart" on={config.flip} press={() => updateChart(config.id, { flip: !config.flip })} />
+        <Switch label="Swap colours when flipped" hint="On all charts" on={prefs.value.flipColors} press={() => setPrefs({ flipColors: !prefs.peek().flipColors })} />
+        {config.compare.length === 0 && <Switch label="Log scale" on={config.log} press={() => updateChart(config.id, { log: !config.log })} />}
+        <Switch label="Volume" on={config.volume} press={() => updateChart(config.id, { volume: !config.volume })} />
         {hoursOf(config.symbol) === 'us_stocks' && (
-          <Switch label="Extended hours" on={config.ext} flip={() => updateChart(config.id, { ext: !config.ext })} />
+          <Switch label="Extended hours" on={config.ext} press={() => updateChart(config.id, { ext: !config.ext })} />
         )}
       </div>
       <div class="chart-actions">
@@ -118,10 +120,13 @@ function Action({ icon, label, hint, run, close }: { icon: IconName; label: stri
   )
 }
 
-function Switch({ label, on, flip }: { label: string; on: boolean; flip: () => void }) {
+function Switch({ label, hint, on, press }: { label: string; hint?: string; on: boolean; press: () => void }) {
   return (
-    <button type="button" class="switch-row" role="switch" aria-checked={on} onClick={flip}>
-      <span>{label}</span>
+    <button type="button" class="switch-row" role="switch" aria-checked={on} onClick={press}>
+      <span>
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
       <i class="switch" />
     </button>
   )

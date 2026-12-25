@@ -308,6 +308,7 @@ pub const ALL: &[Meta] = &[
         id: "atr",
         name: "Average true range",
         short: "ATR",
+        upright: true,
         format: Format::Price,
         params: &[
             Param::length("length", "Length", 14),
@@ -325,6 +326,7 @@ pub const ALL: &[Meta] = &[
         id: "chop",
         name: "Choppiness index",
         short: "CHOP",
+        upright: true,
         params: &[Param::int("length", "Length", 14, 2, crate::MAX_LENGTH)],
         outputs: &[line("chop", "CHOP", SKY)],
         levels: &[

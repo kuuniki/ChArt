@@ -34,7 +34,7 @@ import { Glyph, Icon } from '../ui/Icon'
 import { canAlert } from '../alerts/draft'
 import type { Drawing, DrawingLayer } from '../draw/index'
 import { TypeGlyph } from './ChartMenu'
-import { CANDLES } from './colors'
+import { chartColors } from './colors'
 import { ChartController, type Look, type Reading } from './controller'
 import { ReplayBar } from './ReplayBar'
 import { TYPE_NAMES } from './types'
@@ -44,7 +44,7 @@ const put = (el: HTMLElement | null, text: string): void => {
 }
 
 export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidden: boolean; slot: number }) {
-  const { id, symbol, tf, type, log, volume } = config
+  const { id, symbol, tf, type, log, flip, volume } = config
   const feed = feedId(symbol, config.ext)
   const market = hoursOf(symbol)
   const sessions = sessionsOf(symbol, config.ext)
@@ -56,7 +56,8 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const grid = layout.value.grid
   const linkCrosshair = layout.value.link.crosshair && !phone
   const logo = phone || full || gridCount(grid) < 4 || slot === gridCount(grid) - 1
-  const colors = CANDLES[prefs.value.colors]
+  const colors = chartColors(prefs.value, config)
+  const inverted = colors.swapped === true
   const zone = prefs.value.zone
   const fontSize = phone ? 12 : 13
 
@@ -89,7 +90,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     currency: info?.quote ?? quote,
     base: info?.base ?? base,
   }
-  const look: Look = { colors, type, zone, log, logo, fontSize, linkCrosshair, volume, market, symbol: about }
+  const look: Look = { colors, type, zone, log, flip, logo, fontSize, linkCrosshair, volume, market, symbol: about }
 
   useLayoutEffect(() => {
     const c = new ChartController(host.current!, look, {
@@ -132,7 +133,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   useEffect(() => renewInfo(symbol), [symbol])
   useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
-  useEffect(() => ctl?.applyLook(look), [ctl, colors, type, zone, log, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
+  useEffect(() => ctl?.applyLook(look), [ctl, colors, type, zone, log, flip, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
 
   const waiting = useComputed(() =>
     alerts.value.flatMap(({ id, symbol: of, status, condition: { left, right } }) =>
@@ -199,6 +200,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
       class="pane"
       data-active={active}
       data-chart={id}
+      data-swapped={inverted}
       hidden={hidden}
       aria-label={`${label}, ${tfName(tf)}`}
       onPointerDownCapture={() => selectChart(id)}
@@ -295,7 +297,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
       <div class="wick" aria-hidden="true" data-past={past}>
         {!past && <i ref={wick} />}
       </div>
-      <div class="plot">
+      <div class="plot" style={inverted ? { '--up': colors.up, '--down': colors.down } : {}}>
         <div
           ref={host}
           class="canvas"
@@ -307,6 +309,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
           }}
         />
         <div ref={legend} class="legend">
+          {flip && <em>Flipped</em>}
           <span>
             O <b />
           </span>
@@ -411,6 +414,17 @@ function PhoneTools({ config, draw }: { config: ChartConfig; draw: () => void })
       >
         <Icon name="bell" />
         <span>Alert</span>
+      </button>
+      <button
+        type="button"
+        class="tool flip"
+        title="Turn the chart upside down"
+        aria-label="Flip chart"
+        aria-pressed={config.flip}
+        onClick={() => updateChart(config.id, { flip: !config.flip })}
+      >
+        <Icon name="up-down-arrow" />
+        <span>Flip</span>
       </button>
       <span class="spacer" />
       <button
@@ -593,6 +607,15 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
           Log
         </button>
       )}
+      <button
+        type="button"
+        class="tool"
+        aria-pressed={config.flip}
+        title="Turn the chart upside down (Alt+I)"
+        onClick={() => updateChart(config.id, { flip: !config.flip })}
+      >
+        Flip
+      </button>
       <button
         type="button"
         class="tool"

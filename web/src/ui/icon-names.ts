@@ -35,6 +35,7 @@ export const ICON_NAMES = [
   'straight-ruler',
   'unlocked',
   'up-arrow',
+  'up-down-arrow',
   'warning',
   'wastebasket',
 ] as const

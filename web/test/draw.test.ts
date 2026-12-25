@@ -154,6 +154,20 @@ describe('scene', () => {
     expect(say(make('short', [at(2, 100), at(8, 85), at(8, 110)]))).toContain('R:R 1.50')
     expect(say(make('measure', [at(2, 100), at(8, 90)]))).toMatch(/−10\.00 \(−10\.00%\).*6 bars, 6h/)
   })
+  it('keeps target and stop outside their boxes, whichever way up the chart is', () => {
+    const flipped: Camera = { ...camera(), y: (p) => p * 2 }
+    for (const cam of [camera(), flipped]) {
+      for (const d of [make('long', [at(2, 100), at(8, 130), at(8, 90)]), make('short', [at(2, 100), at(8, 85), at(8, 110)])]) {
+        const [entry, target, stop] = d.points.map((p) => cam.y(p.price)) as [number, number, number]
+        const labels = place(d, new Positions(), cam)!.shapes.flatMap((s) => (s.t === 'label' ? [s] : []))
+        for (const [name, y] of [['Target', target], ['Stop', stop]] as const) {
+          const l = labels.find((l) => l.lines[0]!.startsWith(name))!
+          // The label lies on the far side of its line, seen from the entry.
+          expect(Math.sign((l.box.y0 + l.box.y1) / 2 - y)).toBe(Math.sign(y - entry))
+        }
+      }
+    }
+  })
   it('keeps the entry between target and stop', () => {
     const pts = [at(2, 100), at(8, 130), at(8, 90)]
     expect(TOOLS.long.drag(pts, 1, at(2, 50))[1]!.price).toBe(100)

@@ -98,6 +98,8 @@ export interface Meta {
   format: Format
   uses_volume: boolean
   cumulative: boolean
+  /** Its pane stays the right way up on a flipped chart. */
+  upright: boolean
   params: Param[]
   outputs: Output[]
   levels: { value: number; name: string }[]

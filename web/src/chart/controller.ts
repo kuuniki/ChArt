@@ -55,6 +55,7 @@ export interface Look {
   type: ChartType
   zone: Zone
   log: boolean
+  flip: boolean
   logo: boolean
   fontSize: number
   linkCrosshair: boolean
@@ -304,7 +305,9 @@ export class ChartController {
     if (before.type !== look.type) this.changeFace()
     if (look.type === 'bars') this.face?.applyOptions({ upColor: up, downColor: down })
     this.applyMode()
+    // Margins keep their place on the screen, so the volume still has its room underneath.
     this.candles.priceScale().applyOptions({
+      invertScale: look.flip,
       scaleMargins: { top: 0.12, bottom: look.volume ? 0.2 : 0.08 },
     })
     this.volume.applyOptions({ visible: look.volume })
@@ -324,7 +327,7 @@ export class ChartController {
       onFrame(this.draw)
     }
     const same = JSON.stringify(before.symbol) === JSON.stringify(look.symbol)
-    if (before.colors !== look.colors || before.market !== look.market || !same) this.syncLayer()
+    if (before.colors !== look.colors || before.market !== look.market || before.flip !== look.flip || !same) this.syncLayer()
     if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
   }
 
@@ -616,9 +619,11 @@ export class ChartController {
     const made = this.plain(b)
     const { type, colors } = this.look
     if (type === 'hollow') {
-      // Filled when it closed under its open, colored by the close before.
+      // Filled when it closed under its open, colored by the close before. With swapped colours a fall
+      // is what looks like a rise, so that one is left hollow.
       const edge = color ?? (b[4] >= (this.series?.bars[i - 1]?.[4] ?? b[1]) ? colors.up : colors.down)
-      return { ...made, color: b[4] >= b[1] ? CLEAR : edge, borderColor: edge, wickColor: edge }
+      const hollow = colors.swapped ? b[4] <= b[1] : b[4] >= b[1]
+      return { ...made, color: hollow ? CLEAR : edge, borderColor: edge, wickColor: edge }
     }
     const a = type === 'heikin' ? this.averages[i] : undefined
     if (a) [made.open, made.high, made.low, made.close] = a
@@ -760,7 +765,7 @@ export class ChartController {
     const tick = this.usedTick || 0.01
     const priceFormat = { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } as const
     const symbol = { ...this.look.symbol, tick }
-    this.layer.configure(lib, configs, tf, this.look.market, { ...this.look.colors, priceFormat, symbol }, split)
+    this.layer.configure(lib, configs, tf, this.look.market, { ...this.look.colors, priceFormat, symbol, flip: this.look.flip }, split)
     const need = Math.max(0, ...configs.map((c) => (lib.find(c.kind) ? barsNeeded(lib.find(c.kind)!, c, tf) : 0)))
     this.series.ensure(need)
   }

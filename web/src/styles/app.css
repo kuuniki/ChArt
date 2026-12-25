@@ -451,6 +451,16 @@ a {
 .legend.partial i {
   display: inline;
 }
+/* A chart that is upside down says so on the chart, or a falling market could be read as a rising one. */
+.legend em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--beeswax);
+}
+/* With the candle colours swapped, a coloured change in the header would say the opposite of the chart. */
+.pane[data-swapped='true'] .now .change {
+  color: var(--ash);
+}
 .legend[data-tone='up'] .legend-change b {
   color: var(--up);
 }
@@ -709,10 +719,10 @@ a {
   font-weight: 600;
 }
 [data-up='true'] {
-  color: var(--up);
+  color: var(--gain);
 }
 [data-down='true'] {
-  color: var(--down);
+  color: var(--loss);
 }
 /* Beside the row, not in it, so that the plate behind a name is no wider than its words. They take no room
    until they are wanted, or the ones of a long row would reach out of a small chart. */
@@ -2390,8 +2400,21 @@ a.button {
 .phone .phone-bar .tool[aria-pressed] {
   color: var(--ash);
 }
-.phone .phone-bar .tool[aria-pressed='true'] {
+.phone .phone-bar .tool[aria-pressed='true'],
+.phone .pane-header .tool[aria-pressed='true'] {
   color: var(--beeswax);
+}
+/* Off, it is a button like its neighbours, not a faded one. */
+.phone .phone-bar .flip[aria-pressed='false'] {
+  color: var(--linen);
+}
+/* Five buttons on a small phone: closer together, so that no name runs into the next icon. */
+@media (max-width: 379px) {
+  .phone .phone-bar .tool {
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 14px;
+  }
 }
 .bottom-nav {
   display: flex;

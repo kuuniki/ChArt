@@ -194,8 +194,9 @@ function position(kind: 'long' | 'short', name: string): Tool {
       if (mid < -200 || mid > c.w + 200) return out
       const say = (y: number, v: 'top' | 'bottom' | 'middle', text: string, back: string) =>
         out.push(label(c, { x: mid, y, h: 'center', v, lines: [text], size: 11, color: GROUND, back }))
-      say(t.y, side > 0 ? 'bottom' : 'top', `Target ${c.price(target.price)}${part(gain)}`, UP)
-      say(s.y, side > 0 ? 'top' : 'bottom', `Stop ${c.price(stop.price)}${part(risk)}`, DOWN)
+      // Outside the boxes, which change places on a flipped chart.
+      say(t.y, t.y <= e.y ? 'bottom' : 'top', `Target ${c.price(target.price)}${part(gain)}`, UP)
+      say(s.y, s.y >= e.y ? 'top' : 'bottom', `Stop ${c.price(stop.price)}${part(risk)}`, DOWN)
       say(e.y, 'middle', `Entry ${c.price(entry.price)}  R:R ${risk > 0 ? (gain / risk).toFixed(2) : '–'}`, LINEN)
       return out
     },

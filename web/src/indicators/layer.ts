@@ -41,6 +41,8 @@ export interface LayerLook {
   down: string
   priceFormat: PriceFormat
   symbol: About
+  /** The candles are upside down, and what follows their direction goes with them. */
+  flip: boolean
 }
 
 // The library's own green and rose stand for up and down, so they follow the chosen candle colours.
@@ -168,6 +170,7 @@ class Face implements ISeriesPrimitive<Time> {
         width: bitmapSize.width,
         height: bitmapSize.height,
         ratio: vr,
+        flip: home.priceScale().options().invertScale,
         here: (main) => everything || main === this.main,
         table: (place, height) => this.stack(item, this.main, place, height / vr) * vr,
       }
@@ -462,7 +465,11 @@ export class IndicatorLayer {
       return
     }
     const priceFormat = this.formatOf(item.meta)
+    // Volume, ATR and their like say how much, not which way: upside down they would only read wrong.
+    const upright = item.meta.upright || (item.isScript && item.meta.format === 'volume')
+    const invertScale = this.look!.flip && !upright
     if (item.anchor) {
+      item.anchor.priceScale().applyOptions({ invertScale })
       item.anchor.applyOptions({ priceFormat })
       this.tag(item)
       return
@@ -479,7 +486,7 @@ export class IndicatorLayer {
       },
       this.separate().indexOf(item) + 1,
     )
-    anchor.priceScale().applyOptions({ autoScale: true, mode: 0, scaleMargins: { top: 0.2, bottom: 0.08 }, entireTextOnly: true })
+    anchor.priceScale().applyOptions({ autoScale: true, mode: 0, invertScale, scaleMargins: { top: 0.2, bottom: 0.08 }, entireTextOnly: true })
     item.anchor = anchor
     put(anchor, false)
     // Drawings only say where they belong once they are there.
