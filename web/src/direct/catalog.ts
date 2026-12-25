@@ -11,9 +11,10 @@ const RETRY_MS = 15000
 const FORM = 2
 const QUOTES = ['USD', 'USDT', 'EUR', 'USDC', 'GBP', 'BTC', 'ETH']
 /** What each tab of the search holds. A contract on a share belongs with the shares, whatever hours its source keeps. */
+const SHARES = ['stock', 'etf', 'index']
 const MARKETS: Record<string, readonly string[]> = {
   always: ['crypto'],
-  us_stocks: ['stock', 'etf', 'index'],
+  us_stocks: SHARES,
   forex: ['forex', 'commodity'],
 }
 const POPULAR = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'ADA', 'LINK', 'AVAX', 'LTC', 'SUI', 'XLM', 'HBAR', 'DOT', 'UNI']
@@ -63,8 +64,14 @@ function score(s: SymbolInfo, words: readonly string[], whole: string): number |
 /** A market counts as quiet next to one that trades this many times as much. */
 const FAR_BUSIER = 20
 const DOLLARS = new Set(['USD', 'USDT', 'USDC'])
+/**
+ * What a base stands for. The same letters can be a coin, a share and a metal: Seagate's STX is no market
+ * of the coin STX.
+ */
+const sortOf = (s: SymbolInfo): string => (SHARES.includes(s.kind) ? 'share' : s.kind === 'commodity' ? 'metal' : 'money')
+const baseOf = (s: SymbolInfo): string => `${s.base}|${sortOf(s)}`
 /** Markets that show the same price: one base, paid for in the same money or in any kind of dollar. */
-const alike = (s: SymbolInfo): string => `${s.base}|${DOLLARS.has(s.quote) ? 'USD' : s.quote}`
+const alike = (s: SymbolInfo): string => `${baseOf(s)}|${DOLLARS.has(s.quote) ? 'USD' : s.quote}`
 const quoteRank = (s: SymbolInfo): number => (QUOTES.includes(s.quote) ? QUOTES.indexOf(s.quote) : QUOTES.length)
 
 /** The `volume` of a symbol from what an exchange sent, or nothing when it did not say. */
@@ -92,9 +99,9 @@ function busy(all: readonly SymbolInfo[]): { seat: Map<SymbolInfo, Seat>; top: M
   const top = new Map<string, SymbolInfo>()
   all.forEach((s, at) => {
     const market = { s, rank: quoteRank(s), at }
-    const group = bases.get(s.base)
+    const group = bases.get(baseOf(s))
     if (group) group.push(market)
-    else bases.set(s.base, [market])
+    else bases.set(baseOf(s), [market])
     if (s.volume === undefined) return
     const best = top.get(alike(s))
     if (!best || s.volume > best.volume!) top.set(alike(s), s)

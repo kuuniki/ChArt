@@ -33,7 +33,7 @@ Your Tailscale login lets you in. Settings, then your name, has the rest:
 * **Passkeys.** Bitwarden, iCloud Keychain, Windows Hello and security keys all work. On an iPhone, Bitwarden needs iOS 17 and its switch in Settings, General, AutoFill & Passwords.
   With one saved, "Always ask for a passkey" stops Tailscale alone from letting anyone in.
 * **Another device.** "Sign in another device" shows a QR code and a short code to type. An app on the iPhone's Home Screen needs the typed one.
-* **People.** Invite someone by link. They have their own layouts, drawings, alerts and indicators, and see crypto only. Their device has to reach your address, so share the NAS with them in Tailscale.
+* **People.** Invite someone by link. They have their own layouts, drawings, alerts and indicators, and see only the sources that need no keys: crypto, and Hyperliquid's contracts. Their device has to reach your address, so share the NAS with them in Tailscale.
 * **Recovery code.** Lets you in once without a passkey. Keep it in your password manager.
 
 Locked out? Run this on the NAS, then choose "Use a code":

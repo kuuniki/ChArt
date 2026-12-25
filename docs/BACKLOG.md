@@ -10,7 +10,7 @@
 | Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). Binance since the owner asked for it: the busiest by far, full history. It refuses some countries, so the app asks its price-only addresses first and works without it |
 | Stocks | Alpaca free plan: 30 live symbols from the IEX exchange only, whole-market prices and volume after 15 minutes. Regular hours by default, "Ext" adds the hours before and after |
 | Forex, gold, oil | OANDA practice account, for UK/US. In the US it has no gold or oil: Kraken PAXG and Alpaca USO stand in. Capital.com is not used: it would add nothing |
-| Stocks, indices, gold, oil without keys | Hyperliquid, since the owner chose it: contracts that follow them, traded day and night, no account. Each is named a contract, because its price is its own and not the exchange's. In the preview so far |
+| Stocks, indices, gold, oil without keys | Hyperliquid, since the owner chose it: contracts that follow them, traded day and night, no account. Each is named a contract, because its price is its own and not the exchange's. In the preview and on the server |
 | Keys | Entered in Settings, tested before they are saved, encrypted on the NAS, never sent back to a browser |
 | Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
 | Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
@@ -53,7 +53,8 @@
 * Safari and the installed iPhone app. Only Chromium is available where this was built.
 * Binance from a UK connection. It was run from the United States, where only its price-only addresses answer: bars equal Binance's own
   at 1m, 4h, 1D and 1W, for a busy and a quiet market, live and from history. The move to its main addresses was tested against a stand-in.
-* Hyperliquid from a UK connection, and on the NAS: so far it is in the preview only. It was run from the United States on a public holiday,
-  with few trades: bars equal Hyperliquid's own at 1m, 2h, 4h and 1D, for a busy and a quiet market, live and from history.
+* Hyperliquid from a UK connection, on the NAS itself, and on a busy trading day. The preview and the server were run from the United
+  States on a public holiday, with few trades: bars equal Hyperliquid's own at 1m, 15m, 2h, 4h and 1D, for a busy and a quiet market, live
+  and from history.
 * Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead,
   and indicator values with TA-Lib and two rewrites of the documented formulas on 3,000 live bars at 15m, 1h, 4h and 1D.

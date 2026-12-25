@@ -169,6 +169,14 @@ describe('search', () => {
     expect(search(mixed, 't', 10).map((x) => x.id)).toEqual(['alpaca:T-USD', 'coinbase:T-EUR', 'coinbase:T-USD'])
   })
 
+  it('does not take a share for a quiet market of the coin with its letters', () => {
+    const mixed = [{ ...traded('hyperliquid:STX-USD', 1), kind: 'stock' }, traded('binance:STX-USDT', 1000000)]
+    expect(search(mixed, 'stx', 10).map((x) => [x.id, x.busier])).toEqual([
+      ['binance:STX-USDT', undefined],
+      ['hyperliquid:STX-USD', undefined],
+    ])
+  })
+
   it('draws the line at twenty times', () => {
     expect(found('sol')).toEqual([
       ['coinbase:SOL-USD', undefined],

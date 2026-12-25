@@ -11,6 +11,7 @@ use crate::{
         binance::{self, Binance},
         coinbase::{self, Coinbase},
         demo::Demo,
+        hyperliquid::{self, Hyperliquid},
         kraken::{self, Kraken},
         oanda::{self, Oanda},
     },
@@ -32,6 +33,8 @@ pub struct Config {
     /// One address, or two separated by a comma: the second is for when the first does not answer.
     pub binance_rest: String,
     pub binance_ws: String,
+    pub hyperliquid_rest: String,
+    pub hyperliquid_ws: String,
     /// Prices, paper trading, live prices.
     pub alpaca: [String; 3],
     /// Requests, live prices.
@@ -106,6 +109,8 @@ impl Config {
             kraken_ws: url("WICKIT_KRAKEN_WS", kraken::WS),
             binance_rest: url("WICKIT_BINANCE_REST", binance::REST),
             binance_ws: url("WICKIT_BINANCE_WS", binance::WS),
+            hyperliquid_rest: url("WICKIT_HYPERLIQUID_REST", hyperliquid::REST),
+            hyperliquid_ws: url("WICKIT_HYPERLIQUID_WS", hyperliquid::WS),
             alpaca: [
                 url("WICKIT_ALPACA_DATA", alpaca::DATA),
                 url("WICKIT_ALPACA_PAPER", alpaca::PAPER),
@@ -156,6 +161,12 @@ impl Config {
             vault.clone(),
             self.backoff.clone(),
         )));
+        // Last: a share from its own exchange comes before the contract on it.
+        all.push(Arc::new(Hyperliquid::new(
+            self.hyperliquid_rest.clone(),
+            self.hyperliquid_ws.clone(),
+            self.backoff.clone(),
+        )));
         all
     }
 }
@@ -182,7 +193,7 @@ mod tests {
         assert!(!c.demo);
         assert_eq!(c.key_file, PathBuf::from("./data/vault.key"));
         let vault: Arc<dyn Credentials> = Arc::new(MemoryVault::default());
-        assert_eq!(c.providers(&vault).len(), 5);
+        assert_eq!(c.providers(&vault).len(), 6);
     }
 
     #[test]

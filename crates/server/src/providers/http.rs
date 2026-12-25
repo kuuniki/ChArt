@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use reqwest::{
-    Client, Response, StatusCode,
+    Client, RequestBuilder, Response, StatusCode,
     header::{self, HeaderName, HeaderValue},
 };
 use serde::de::DeserializeOwned;
@@ -110,7 +110,13 @@ impl Http {
 
     async fn ask(&self, url: &str, query: &[(&str, &str)], headers: &Headers) -> Result<Answer> {
         self.turn().await;
-        let answer = self.once(url, query, headers).await?;
+        let request = self.client.get(url).query(query);
+        self.heed(with(request, headers)).await
+    }
+
+    /// Sends and tells a fault apart from an answer. Call [`Self::turn`] first.
+    async fn heed(&self, request: RequestBuilder) -> Result<Answer> {
+        let answer = read(request).await?;
         if answer.status == StatusCode::TOO_MANY_REQUESTS {
             self.limiter.pause(Duration::from_secs(2));
             return Err(ProviderError::Busy);
@@ -135,22 +141,8 @@ impl Http {
         query: &[(&str, &str)],
         headers: &Headers,
     ) -> Result<Answer> {
-        let unreachable = |e| ProviderError::Unreachable(reason(&e));
-        let request = with(self.client.get(url).query(query), headers);
-        let response = request.send().await.map_err(unreachable)?;
-        let status = response.status();
-        let text = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
-        let location = text(header::LOCATION).map(str::to_owned);
-        let retry_after = text(header::RETRY_AFTER)
-            .and_then(|v| v.parse().ok())
-            .map(Duration::from_secs);
-        let body = response.bytes().await.map_err(unreachable)?.into();
-        Ok(Answer {
-            status,
-            location,
-            retry_after,
-            body,
-        })
+        let request = self.client.get(url).query(query);
+        read(with(request, headers)).await
     }
 
     pub async fn get<B: DeserializeOwned, T>(
@@ -159,10 +151,37 @@ impl Http {
         query: &[(&str, &str)],
         judge: impl Fn(B) -> Verdict<T>,
     ) -> Result<T> {
+        let request = self.client.get(url).query(query);
+        self.judged(request, 1, judge).await
+    }
+
+    /// Like [`Self::get`], for a question sent as JSON. A source that weighs its requests
+    /// has each try take `turns` turns.
+    pub async fn post<B: DeserializeOwned, T>(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+        turns: u32,
+        judge: impl Fn(B) -> Verdict<T>,
+    ) -> Result<T> {
+        let request = self.client.post(url).json(body);
+        self.judged(request, turns, judge).await
+    }
+
+    async fn judged<B: DeserializeOwned, T>(
+        &self,
+        request: RequestBuilder,
+        turns: u32,
+        judge: impl Fn(B) -> Verdict<T>,
+    ) -> Result<T> {
         let mut error = ProviderError::Busy;
         for attempt in 0..TRIES {
             pause(attempt).await;
-            let answer = match self.ask(url, query, &[]).await {
+            for _ in 0..turns {
+                self.turn().await;
+            }
+            let again = request.try_clone().expect("the body is not a stream");
+            let answer = match self.heed(again).await {
                 Ok(answer) => answer,
                 Err(e) => {
                     error = e;
@@ -190,7 +209,25 @@ impl Http {
     }
 }
 
-fn with(request: reqwest::RequestBuilder, headers: &Headers) -> reqwest::RequestBuilder {
+async fn read(request: RequestBuilder) -> Result<Answer> {
+    let unreachable = |e| ProviderError::Unreachable(reason(&e));
+    let response = request.send().await.map_err(unreachable)?;
+    let status = response.status();
+    let text = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
+    let location = text(header::LOCATION).map(str::to_owned);
+    let retry_after = text(header::RETRY_AFTER)
+        .and_then(|v| v.parse().ok())
+        .map(Duration::from_secs);
+    let body = response.bytes().await.map_err(unreachable)?.into();
+    Ok(Answer {
+        status,
+        location,
+        retry_after,
+        body,
+    })
+}
+
+fn with(request: RequestBuilder, headers: &Headers) -> RequestBuilder {
     headers
         .iter()
         .fold(request, |r, (name, value)| r.header(name, value.clone()))

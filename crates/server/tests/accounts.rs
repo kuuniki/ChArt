@@ -366,10 +366,13 @@ async fn people_are_invited_and_see_only_what_is_theirs() {
         .iter()
         .map(|s| &s["id"])
         .collect();
-    assert_eq!(sources, ["demo", "coinbase", "kraken", "binance"]);
+    assert_eq!(
+        sources,
+        ["demo", "coinbase", "kraken", "binance", "hyperliquid"]
+    );
     assert_eq!(
         me.get("/api/providers").await.1.as_array().unwrap().len(),
-        6
+        7
     );
     for (method, path) in [
         ("POST", "/api/people"),

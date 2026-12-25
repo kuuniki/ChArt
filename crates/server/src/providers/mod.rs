@@ -19,6 +19,7 @@ pub mod demo;
 mod drive;
 mod forex;
 pub(crate) mod http;
+pub mod hyperliquid;
 pub mod kraken;
 pub(crate) mod limiter;
 mod names;

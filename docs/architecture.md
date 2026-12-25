@@ -77,7 +77,7 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
   stream takes any name without a word. So the page asks `/api/v3/ticker/price`, the smallest list of every name, to tell an unknown
   symbol from a lost connection. The server reads these refusals, which a page cannot: code -1121 is an unknown symbol, and after a 429 or a
   418 (banned) it stays away for as long as `Retry-After` says.
-* **Hyperliquid** (preview only so far, `web/src/direct/hyperliquid.ts`): contracts that follow stocks, indices, metals, oil and currencies,
+* **Hyperliquid** (server, and preview in `web/src/direct/hyperliquid.ts`): contracts that follow stocks, indices, metals, oil and currencies,
   in its group of markets `xyz`; every name is written `xyz:TSLA`. REST is one address, `POST https://api.hyperliquid.xyz/info` with a JSON
   question: `{"type":"metaAndAssetCtxs","dex":"xyz"}` (every market with its price and 24-hour volume), `{"type":"perpConciseAnnotations"}`
   (what each market follows: stocks, indices, commodities, fx, preipo, with a few search words) and
@@ -91,9 +91,14 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
   one is the price for the lists) and `activeAssetCtx` (once a second; `prevDayPx` is the price of a day ago). Trade ids are not in order,
   so lost trades could not be noticed: bars come from `candle`, not from trades. An unknown name closes the connection on `candle` and
   `trades`, and is HTTP 500 with `null` on REST, so names are checked against the list of markets first. It closes a connection it has
-  sent nothing to for a minute: `{"method":"ping"}` every five seconds. Its prices are the contract's own, so each market is named
+  sent nothing to for a minute: `{"method":"ping"}` every five seconds in the preview, every fifteen on the server. Its prices are the contract's own, so each market is named
   a contract in the search and every chart of it carries a `notice` that says so.
-* A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`, `WICKIT_BINANCE_REST`, `_WS`) exists for tests.
+  The server has it as `deep`, because otherwise the engine would ask for a whole page on every refresh; the engine then takes a short
+  page for the start of the series, so `history` gives one only when there is truly nothing older, and an error when it cannot finish.
+  The engine counts what is missing in intervals, and a quiet market has far fewer bars than intervals, so every refresh would walk back
+  through thousands of flat candles. The server therefore keeps the newest bars of a chart in memory (1500 bars, 64 charts) and reads only
+  the last two candles again; the preview keeps its chunks for the same reason.
+* A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`, `WICKIT_BINANCE_REST`, `_WS`, `WICKIT_HYPERLIQUID_REST`, `_WS`) exists for tests.
 * **Alpaca** (keys): history from the full market feed older than 15 minutes, live trades from IEX, 30 symbols, one connection for the whole account.
   `Coverage` says for each bar whether its volume is the whole market's; the chart draws and labels the rest as partial. Prices are split-adjusted;
   a daily check drops the saved bars of a symbol that split.
@@ -135,6 +140,7 @@ are skipped; 14 daily and 12 monthly files stay. Putting one back saves what is 
 * `GET /api/hours` → `{us_stocks,us_extended,forex}`, each `[[date,open,close],…]` from a week ago until two weeks ahead, for countdowns
 * `GET /api/keys` → the forms and whether they are filled in; `PUT /api/keys/{provider}` `{fields}` tests and then saves; `POST …/test`; `DELETE`
 * `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind,volume?,busier?}]`, best match first (exact base, then major quotes USD/USDT/EUR).
+  `market` is a tab of the search and goes by `kind`: `always` crypto; `us_stocks` stock, etf, index; `forex` forex, commodity.
   `volume` is what traded in the last 24 hours, in units of the base, where the source says. The markets of one base whose volume is known
   swap places among themselves so that the most traded comes first; a market without a volume stays where its quote puts it. `busier` is the id of the market of the same base,
   priced in the same money (USD, USDT and USDC count as one), that traded at least 20 times as much. The app marks such a market
