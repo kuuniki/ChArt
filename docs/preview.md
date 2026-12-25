@@ -7,7 +7,7 @@ calls: `web/src/direct` speaks the HTTP API and the `/ws` protocol of the server
 |---|---|---|
 | Crypto, indicators, drawings, layouts, replay, results of strategies | yes | yes |
 | TradingView scripts by link, name or pasted code | yes | yes |
-| Contracts that follow stocks, indices, gold, oil and currencies (Hyperliquid) | yes | not yet |
+| Contracts that follow stocks, indices, gold, oil and currencies (Hyperliquid) | yes | yes |
 | Stocks and forex at the prices of their own exchanges | no: the keys belong on a server | yes |
 | Alerts and notifications | no: nothing runs while the page is closed | yes |
 | Accounts, other devices | no: everything stays in that browser | yes |

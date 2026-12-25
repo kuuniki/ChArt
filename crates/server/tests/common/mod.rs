@@ -16,7 +16,7 @@ use axum::{
     },
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -61,6 +61,8 @@ pub struct FakeState {
     pub listed: i64,
     /// No trades in this span.
     pub silence: (i64, i64),
+    /// Hyperliquid: no trade from this time on.
+    pub until: Option<i64>,
     /// Added to the volume of every bar, to tell answers apart.
     pub extra: f64,
     pub fail_rest: bool,
@@ -94,6 +96,7 @@ impl Fake {
             requests: Vec::new(),
             listed: 0,
             silence: (0, 0),
+            until: None,
             extra: 0.0,
             fail_rest: false,
             fail_stats: false,
@@ -152,6 +155,16 @@ impl Fake {
                     up.on_upgrade(|ws| socket(ctx, ws, binance_answer))
                 }),
             );
+        Self::start(router).await
+    }
+
+    pub async fn hyperliquid() -> Self {
+        let router = Router::new().route("/info", post(hyperliquid_info)).route(
+            "/ws",
+            get(|State(ctx): State<Ctx>, up: WebSocketUpgrade| async move {
+                up.on_upgrade(|ws| socket(ctx, ws, hyperliquid_answer))
+            }),
+        );
         Self::start(router).await
     }
 
@@ -508,6 +521,116 @@ fn binance_answer(_: &mut FakeState, request: &Value) -> Vec<Value> {
     vec![json!({"result": null, "id": request["id"]})]
 }
 
+/// OLD no longer trades, so it is a known name and not a symbol.
+const HYPERLIQUID: [&str; 3] = ["xyz:TSLA", "xyz:GOLD", "xyz:OLD"];
+
+async fn hyperliquid_info(State(ctx): State<Ctx>, Json(q): Json<Value>) -> Response {
+    let mut state = ctx.state.lock().unwrap();
+    match q["type"].as_str().unwrap() {
+        "metaAndAssetCtxs" => {
+            assert_eq!(q["dex"], "xyz");
+            let universe = json!([
+                {"name": "xyz:TSLA", "szDecimals": 3},
+                {"name": "xyz:GOLD", "szDecimals": 4},
+                {"name": "xyz:OLD", "szDecimals": 2, "isDelisted": true},
+            ]);
+            let day = |price: &str, volume: &str| {
+                json!({"markPx": price, "dayBaseVlm": volume, "dayNtlVlm": volume,
+                    "prevDayPx": price})
+            };
+            let days = [day("392.59", "100"), day("3641.1", "50"), day("20", "0")];
+            Json(json!([{"universe": universe}, days])).into_response()
+        }
+        "perpConciseAnnotations" => Json(json!([
+            ["xyz:TSLA", {"category": "stocks", "keywords": ["tesla", "ev"]}],
+            ["xyz:GOLD", {"category": "commodities", "keywords": ["xau"]}],
+        ]))
+        .into_response(),
+        "candleSnapshot" => hyperliquid_candles(&mut state, &q["req"]),
+        other => panic!("no question {other}"),
+    }
+}
+
+/// A candle for every interval from the first trade to the last, flat where nothing traded, and of
+/// what was asked for the newest 5000. A name it does not know gets the answer of a broken server.
+fn hyperliquid_candles(state: &mut FakeState, req: &Value) -> Response {
+    let coin = req["coin"].as_str().unwrap();
+    let interval = req["interval"].as_str().unwrap();
+    let start = req["startTime"].as_i64().unwrap() / 1000;
+    let end = req["endTime"].as_i64().unwrap() / 1000;
+    state
+        .requests
+        .push(format!("{coin} {interval} {start} {end}"));
+    if state.fail_rest || !HYPERLIQUID.contains(&coin) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(Value::Null)).into_response();
+    }
+    let step = match interval {
+        "1m" => 60,
+        "5m" => 300,
+        "15m" => 900,
+        "30m" => 1800,
+        "1h" => 3600,
+        "2h" => 7200,
+        "4h" => 14_400,
+        "1d" => 86_400,
+        other => panic!("no interval {other}"),
+    };
+    let flat = |t: i64| t >= state.silence.0 && t + step <= state.silence.1;
+    let mut first = (state.listed + step - 1) / step * step;
+    let mut last = state
+        .until
+        .map_or(clock::now(), |u| clock::now().min(u - 1))
+        / step
+        * step;
+    while first <= last && flat(first) {
+        first += step;
+    }
+    while last >= first && flat(last) {
+        last -= step;
+    }
+    let newest = last.min(end / step * step);
+    let oldest = first.max((start + step - 1) / step * step);
+    let mut rows: Vec<Value> = (0..5000)
+        .map(|n| newest - n * step)
+        .take_while(|t| *t >= oldest)
+        .map(|t| {
+            let p = price(t);
+            let (o, h, l, c, v, n) = if flat(t) {
+                (p, p, p, p, 0.0, 0)
+            } else {
+                (p, p + 1.0, p - 1.0, p + 0.5, 10.0 + state.extra, 3)
+            };
+            json!({"t": t * 1000, "T": (t + step) * 1000 - 1, "s": coin, "i": interval,
+                "o": o.to_string(), "h": h.to_string(), "l": l.to_string(), "c": c.to_string(),
+                "v": v.to_string(), "n": n})
+        })
+        .collect();
+    rows.reverse();
+    Json(rows).into_response()
+}
+
+/// No candle until the next trade, and the trades made before for whoever asks for trades. A name it
+/// does not know costs the connection.
+fn hyperliquid_answer(_: &mut FakeState, request: &Value) -> Vec<Value> {
+    if request["method"] == "ping" {
+        return vec![json!({"channel": "pong"})];
+    }
+    let asked = &request["subscription"];
+    let coin = asked["coin"].as_str().unwrap();
+    assert!(HYPERLIQUID.contains(&coin), "the connection closes: {coin}");
+    let mut out = vec![json!({"channel": "subscriptionResponse", "data": request})];
+    if request["method"] == "subscribe" && asked["type"] == "trades" {
+        let trade = |px: &str, time: i64| json!({"coin": coin, "px": px, "sz": "1", "time": time});
+        let data = [trade("390.5", 1000), trade("392.5", 2000)];
+        out.push(json!({"channel": "trades", "data": data}));
+    }
+    if request["method"] == "subscribe" && asked["type"] == "activeAssetCtx" {
+        let data = json!({"coin": coin, "ctx": {"prevDayPx": "380"}});
+        out.push(json!({"channel": "activeAssetCtx", "data": data}));
+    }
+    out
+}
+
 /// A running Wickit.
 /// Takes the place of Apple's and Google's notification services.
 #[derive(Default)]
@@ -559,6 +682,8 @@ pub fn config(auth: Mode) -> Config {
         kraken_ws: "ws://127.0.0.1:1".into(),
         binance_rest: "http://127.0.0.1:1".into(),
         binance_ws: "ws://127.0.0.1:1".into(),
+        hyperliquid_rest: "http://127.0.0.1:1".into(),
+        hyperliquid_ws: "ws://127.0.0.1:1".into(),
         alpaca: [
             "http://127.0.0.1:1",
             "http://127.0.0.1:1",
@@ -628,6 +753,13 @@ impl Server {
         let mut c = config(Mode::Open);
         c.binance_rest = format!("http://{}", fake.addr);
         c.binance_ws = format!("ws://{}/ws", fake.addr);
+        Self::start(c).await
+    }
+
+    pub async fn with_hyperliquid(fake: &Fake) -> Self {
+        let mut c = config(Mode::Open);
+        c.hyperliquid_rest = format!("http://{}/info", fake.addr);
+        c.hyperliquid_ws = format!("ws://{}/ws", fake.addr);
         Self::start(c).await
     }
 

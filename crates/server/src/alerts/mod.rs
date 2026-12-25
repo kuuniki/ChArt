@@ -371,7 +371,7 @@ impl Alerts {
                 ..Symbol::default()
             };
         };
-        let share = matches!(&*info.kind, "stock" | "etf");
+        let share = matches!(&*info.kind, "stock" | "etf" | "index");
         Symbol {
             ticker: if share {
                 info.base.clone()

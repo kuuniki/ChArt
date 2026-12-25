@@ -18,6 +18,14 @@ impl Limiter {
         }
     }
 
+    /// Like [`Self::new`], with the burst there from the start instead of earned by waiting.
+    pub fn ready(every: Duration, burst: u32) -> Self {
+        let limiter = Self::new(every, burst);
+        let now = Instant::now();
+        *limiter.next.lock().unwrap() = now.checked_sub(every * burst).unwrap_or(now);
+        limiter
+    }
+
     pub async fn wait(&self) {
         let at = {
             let mut next = self.next.lock().unwrap();
