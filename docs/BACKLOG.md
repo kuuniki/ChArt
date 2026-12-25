@@ -44,7 +44,8 @@
 
 ## Not checked yet
 
-* A run on the real VM and NAS. The deploy script was tested against a stand-in: first install, update, broken update, taken port, taken address, removal.
+* The first install ran on the real VM and NAS. `deploy.sh --no-password` has only run against a stand-in NAS (Docker 24, OpenSSH, sudo), not DSM:
+  setup, updates, a lost `sudo` rule, removal, and hostile image files. Broken update, taken port and taken address were tested on a stand-in too.
 * Passkeys with the real Bitwarden, on the PC and on an iPhone. The checks use the made-up passkeys of Chromium. Firefox for iOS may not offer passkeys at all: use a code there.
 * Alpaca and OANDA with real keys. Both were built from their documentation and tested against stand-ins that answer the same way.
 * The owner's 14 favourite scripts side by side with TradingView. Their lines and signals were compared with separate calculations in Python instead.
