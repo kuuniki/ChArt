@@ -2,6 +2,7 @@ import type { Me } from '../account/types'
 import type { Wanted } from '../indicators/types'
 import { librariesOf, readScript } from '../indicators/engine'
 import type { ProviderInfo } from '../lib/types'
+import { Binance } from './binance'
 import { Catalog } from './catalog'
 import { ChunkStore } from './chunks'
 import { Coinbase } from './coinbase'
@@ -16,7 +17,7 @@ import { TradingView } from './tradingview'
 
 /*
  * Wickit without its server, for the preview on Cloudflare: the HTTP API and the `/ws` protocol, answered in
- * the page from the public endpoints of Coinbase Exchange and Kraken. What someone makes stays in this
+ * the page from the public endpoints of Coinbase Exchange, Kraken and Binance. What someone makes stays in this
  * browser. Nothing runs until the first call.
  */
 
@@ -30,7 +31,7 @@ let made: Parts | undefined
 function parts(): Parts {
   if (!made) {
     const store = new ChunkStore()
-    const feeds = [new Coinbase(store), new Kraken(store)]
+    const feeds = [new Coinbase(store), new Kraken(store), new Binance(store)]
     const reader = { read: async (code: Parameters<typeof readScript>[0]) => (await readScript(code)).learned, needs: librariesOf }
     made = {
       engine: new Engine(feeds),

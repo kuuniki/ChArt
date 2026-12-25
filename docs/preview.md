@@ -1,7 +1,7 @@
 # The preview on Cloudflare
 
 Wickit in a browser without the NAS, to look at and try. A free Cloudflare plan cannot run the server, so the page answers its own
-calls: `web/src/direct` speaks the HTTP API and the `/ws` protocol of the server, and gets prices straight from Coinbase Exchange and Kraken.
+calls: `web/src/direct` speaks the HTTP API and the `/ws` protocol of the server, and gets prices straight from Coinbase Exchange, Kraken and Binance.
 
 | | Preview | On the NAS |
 |---|---|---|

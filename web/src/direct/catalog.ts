@@ -71,7 +71,8 @@ interface Seat {
 /**
  * Who trades most. The markets of one base whose volume is known swap seats among themselves: the busiest
  * takes the best one. A market with no volume keeps its seat, so a list without volumes keeps its order,
- * and a share does not end up behind a coin that has its letters.
+ * and a share does not end up behind a coin that has its letters. So does a market paid for in money that
+ * is not in `QUOTES`: an exchange's own new coin, traded without fees for a while, would come before the dollar.
  */
 function busy(all: readonly SymbolInfo[]): { seat: Map<SymbolInfo, Seat>; top: Map<string, SymbolInfo> } {
   const bases = new Map<string, { s: SymbolInfo; rank: number; at: number }[]>()
@@ -89,7 +90,7 @@ function busy(all: readonly SymbolInfo[]): { seat: Map<SymbolInfo, Seat>; top: M
   for (const group of bases.values()) {
     group.sort((a, b) => a.rank - b.rank || a.at - b.at)
     for (const { s, rank, at } of group) seat.set(s, { rank, at })
-    const known = group.filter((m) => m.s.volume !== undefined)
+    const known = group.filter((m) => m.s.volume !== undefined && m.rank < QUOTES.length)
     // Equal volumes keep the order of the seats.
     const byTrade = [...known].sort((a, b) => b.s.volume! - a.s.volume!)
     byTrade.forEach(({ s }, k) => seat.set(s, { rank: known[k]!.rank, at: known[k]!.at }))

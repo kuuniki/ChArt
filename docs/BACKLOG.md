@@ -7,7 +7,7 @@
 | Name | Wickit |
 | Where it runs | NAS, folder `/volume1/docker/wickit`, port 8095 on the NAS itself only, tailnet HTTPS 8446. Built on the VM |
 | Look | Dark only, "Leaf and rose" candles by default, Fluent Emoji Flat icons, Atkinson Hyperlegible Next |
-| Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). No Binance: it refuses some countries |
+| Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). Binance since the owner asked for it: the busiest by far, full history, in the preview only so far. It refuses some countries, so the app asks its price-only addresses first and works without it |
 | Stocks | Alpaca free plan: 30 live symbols from the IEX exchange only, whole-market prices and volume after 15 minutes. Regular hours by default, "Ext" adds the hours before and after |
 | Forex, gold, oil | OANDA practice account, for UK/US. In the US it has no gold or oil: Kraken PAXG and Alpaca USO stand in. Capital.com is not used: it would add nothing |
 | Keys | Entered in Settings, tested before they are saved, encrypted on the NAS, never sent back to a browser |
@@ -24,6 +24,8 @@
 ## Data and licence limits
 
 * Coinbase, Kraken, Alpaca and OANDA data is for the owner's own use. A public version needs paid display licences or each user's own keys.
+* Binance gives its market data free for personal, non-commercial use (API Market Data Terms 1.0 of 4 December 2026, CC BY-NC-SA 4.0), with
+  Binance named as the source. Passing the feed on, hosting it for others or selling it is not covered. Wickit names the exchange on every symbol.
 * TradingView's Advanced Charts library is not licensed for private apps, so it is not used.
 * Open Pine scripts are MPL 2.0 unless their code says otherwise, and some forbid commercial use. They are the owner's data, never part of this
   repository, and show their author, link and licence.

@@ -70,6 +70,7 @@ describe('saved state', () => {
     expect(sources.map((s) => [s.id, s.hours, s.keys])).toEqual([
       ['coinbase', 'always', null],
       ['kraken', 'always', null],
+      ['binance', 'always', null],
       ['alpaca', 'us_stocks', false],
       ['oanda', 'forex', false],
     ])
@@ -154,6 +155,11 @@ describe('search', () => {
       // Twenty times less than the same pair elsewhere.
       ['coinbase:ETH-EUR', 'kraken:ETH/EUR'],
     ])
+  })
+
+  it('keeps a market paid for in money that few know behind the others, however much it trades', () => {
+    const odd = [traded('binance:BTC-U', 53000), traded('binance:BTC-USDT', 30000), traded('coinbase:BTC-USD', 9000), traded('binance:BTC-TRY', 300)]
+    expect(search(odd, 'btc', 10).map((x) => x.id)).toEqual(['binance:BTC-USDT', 'coinbase:BTC-USD', 'binance:BTC-U', 'binance:BTC-TRY'])
   })
 
   it('leaves a market with no volume where it was, such as a share with the letters of a coin', () => {

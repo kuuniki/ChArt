@@ -17,7 +17,17 @@ const PATIENCE_MS = 20_000
 /** Workers send no name of their own, and TradingView refuses whoever gives none. The server says `wickit` too. */
 const ASKING = { redirect: 'manual', headers: { 'User-Agent': 'wickit' } } as const
 
-const EXCHANGES = 'https://api.exchange.coinbase.com https://api.kraken.com wss://ws-feed.exchange.coinbase.com wss://ws.kraken.com'
+const EXCHANGES = [
+  'https://api.exchange.coinbase.com',
+  'wss://ws-feed.exchange.coinbase.com',
+  'https://api.kraken.com',
+  'wss://ws.kraken.com',
+  // As `REST` and `WS` in `web/src/direct/binance.ts`.
+  'https://data-api.binance.vision',
+  'wss://data-stream.binance.vision',
+  'https://api.binance.com',
+  'wss://stream.binance.com:9443',
+].join(' ')
 /** As in `crates/server/src/api.rs`, and the exchanges on top. */
 const SAFETY: Record<string, string> = {
   'Content-Security-Policy': `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${EXCHANGES}; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,

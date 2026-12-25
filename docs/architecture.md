@@ -66,6 +66,16 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
   `ticker` tells of every trade; `ticker_batch` would only report every 5 seconds.
   Deep paged history. Emit `Trade`; the engine builds the forming bar, and re-fetches it from REST on
   subscribe, on reconnect and shortly after each close, so missed trades cannot leave a wrong bar.
+* **Binance** (preview only so far, `web/src/direct/binance.ts`): REST `/api/v3/exchangeInfo?symbolStatus=TRADING`, `/api/v3/ticker/24hr?type=MINI`
+  (24-hour volume of every market, for the search), `/api/v3/klines?symbol=&interval=&startTime=&endTime=&limit=` (max 1000 bars, oldest first,
+  times in milliseconds; an interval without trades comes as a flat candle with a trade count of 0, which is dropped to match the others).
+  WS raw streams, asked for with `{"method":"SUBSCRIBE","params":[…],"id":n}`: `<symbol>@aggTrade` for every trade, `<symbol>@miniTicker`
+  once a second for the lists. `@kline` only speaks every two seconds, so it is not used. At most five messages a second to Binance.
+  Two sets of addresses: `data-api.binance.vision` and `data-stream.binance.vision` hand out prices and nothing else and come first;
+  `api.binance.com` and `stream.binance.com:9443` refuse some countries with HTTP 451 and without the CORS header, so a page only sees a
+  failed request. The same goes for every refusal: an unknown symbol is HTTP 400 with code -1121, again without the CORS header, and the
+  stream takes any name without a word. So the page asks `/api/v3/ticker/price`, the smallest list of every name, to tell an unknown
+  symbol from a lost connection.
 * A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`) exists for tests.
 * **Alpaca** (keys): history from the full market feed older than 15 minutes, live trades from IEX, 30 symbols, one connection for the whole account.
   `Coverage` says for each bar whether its volume is the whole market's; the chart draws and labels the rest as partial. Prices are split-adjusted;

@@ -201,7 +201,8 @@ type Seat<'a> = (u32, &'a str, usize);
 /// Every symbol with its seat. The markets of one base whose volume is known swap seats among
 /// themselves: the most traded takes the best one. A market with no volume keeps its seat, so a
 /// list without volumes keeps its order, and a share does not end up behind a coin that has
-/// its letters.
+/// its letters. So does a market paid for in money that is not in `QUOTES`: an exchange's own
+/// new coin, traded without fees for a while, would come before the dollar.
 fn seated(lists: &[Arc<Vec<SymbolInfo>>]) -> Vec<(Seat<'_>, &SymbolInfo)> {
     let mut bases: BTreeMap<&str, Vec<(Seat<'_>, &SymbolInfo)>> = BTreeMap::new();
     for (source, list) in lists.iter().enumerate() {
@@ -214,7 +215,7 @@ fn seated(lists: &[Arc<Vec<SymbolInfo>>]) -> Vec<(Seat<'_>, &SymbolInfo)> {
     for mut markets in bases.into_values() {
         markets.sort_by(|a, b| a.0.cmp(&b.0));
         let mut known: Vec<usize> = (0..markets.len())
-            .filter(|i| markets[*i].1.volume.is_some())
+            .filter(|i| markets[*i].1.volume.is_some() && (markets[*i].0.0 as usize) < QUOTES.len())
             .collect();
         let seats: Vec<_> = known.iter().map(|i| markets[*i].0).collect();
         // Equal volumes keep the order of the seats.
@@ -517,6 +518,23 @@ mod tests {
         ];
         let ids: Vec<_> = found(&lists, "eth", 50).into_iter().map(|h| h.0).collect();
         assert_eq!(ids, ["a:ETH-EUR", "b:ETH-USD", "a:ETH-USD", "a:ETH-GBP"]);
+    }
+
+    #[test]
+    fn money_that_few_know_stays_behind_however_much_it_trades() {
+        let lists = [
+            traded(
+                "a",
+                &[
+                    ("BTC", "U", Some(53.0)),
+                    ("BTC", "USDT", Some(30.0)),
+                    ("BTC", "TRY", Some(0.3)),
+                ],
+            ),
+            traded("b", &[("BTC", "USD", Some(9.0))]),
+        ];
+        let ids: Vec<_> = found(&lists, "btc", 50).into_iter().map(|h| h.0).collect();
+        assert_eq!(ids, ["a:BTC-USDT", "b:BTC-USD", "a:BTC-TRY", "a:BTC-U"]);
     }
 
     #[test]

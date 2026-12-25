@@ -4,7 +4,8 @@ const SILENCE_MS = 15000
 const MAX_WAIT_MS = 30000
 
 export interface UpstreamHooks {
-  url: string
+  /** A function is asked before every attempt, for an exchange with more than one address. */
+  url: string | (() => string)
   /** Fresh connection: subscribe to everything wanted. */
   onOpen(again: boolean): void
   onMessage(msg: Record<string, unknown>): void
@@ -67,7 +68,8 @@ export class Upstream {
     clearTimeout(this.retry)
     if (this.ws || !this.wanted) return
     this.hooks.onState('connecting', this.opened)
-    const ws = new WebSocket(this.hooks.url)
+    const { url } = this.hooks
+    const ws = new WebSocket(typeof url === 'function' ? url() : url)
     this.ws = ws
     this.heard = Date.now()
     this.watch = setInterval(() => Date.now() - this.heard > SILENCE_MS && this.lost(), 3000)
