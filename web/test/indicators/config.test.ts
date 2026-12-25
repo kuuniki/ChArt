@@ -121,6 +121,56 @@ describe('a new line over the candles', () => {
   })
 })
 
+describe("a script's lines", () => {
+  const script = (outputs: { color: string }[], pane = 'overlay') =>
+    meta({
+      id: 'script:x',
+      name: 'Script',
+      short: 'Script',
+      group: 'script',
+      pane,
+      outputs: outputs.map((o, i) => ({ id: `p${i}`, name: `p${i}`, plot: 'line', ...o })),
+    })
+  const find = (kind: string) => (kind === 'ema' ? ema : undefined)
+  // One average in sky is already on the chart.
+  const present = [{ id: 'a', kind: 'ema', settings: {}, styles: { ma: { color: '#3790c9' } } }]
+  const luma = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  // Checked here by hand, not with the code under test.
+  const seen = (hex: string) => (Math.max(luma(hex), luma('#1b1820')) + 0.05) / (Math.min(luma(hex), luma('#1b1820')) + 0.05)
+
+  it('keeps its colours, unless one is the colour of a line already there', () => {
+    const made = freshIndicator(script([{ color: '#3790c9' }, { color: '#7cc36a' }]), present, 'b', find)
+    // Sky is taken. The first colour of the palette that is free takes its place.
+    expect(made.styles!['p0']!.color).toBe('#e8b84a')
+    // Green is the colour of up candles, and no line takes it unasked.
+    expect(made.styles!['p1']).toBeUndefined()
+  })
+
+  it('is made easy to see on the dark ground, in the same hue', () => {
+    const made = freshIndicator(script([{ color: '#800080' }, { color: '#0000ff80' }]), [], 'c', find)
+    const purple = made.styles!['p0']!.color!
+    expect(seen(purple)).toBeGreaterThanOrEqual(3)
+    // Still purple: each channel only grows towards white.
+    expect([1, 3, 5].every((i) => parseInt(purple.slice(i, i + 2), 16) >= parseInt('#800080'.slice(i, i + 2), 16))).toBe(true)
+    // How far a colour can be seen through stays.
+    const blue = made.styles!['p1']!.color!
+    expect(blue.slice(7)).toBe('80')
+    expect(seen(blue.slice(0, 7))).toBeGreaterThanOrEqual(3)
+  })
+
+  it('shares its own pane with nothing, but is still made easy to see', () => {
+    const made = freshIndicator(script([{ color: '#3790c9' }, { color: '#000080' }], 'separate'), present, 'd', find)
+    expect(made.styles!['p0']).toBeUndefined()
+    expect(seen(made.styles!['p1']!.color!)).toBeGreaterThanOrEqual(3)
+  })
+})
+
 describe('colours saved before the palette changed', () => {
   it('follow to the new palette, and others stay', () => {
     const got = migrateIndicators(

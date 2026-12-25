@@ -4,7 +4,7 @@ import { clipLine, simplify } from '../src/draw/geometry'
 import { pick, place, posOf, Positions, type Camera } from '../src/draw/scene'
 import { MAX_BYTES, readDrawing } from '../src/draw/schema'
 import { DrawingStore } from '../src/draw/store'
-import { FIB_LEVELS, TOOLS } from '../src/draw/tools'
+import { FIB_EXTENSION_LEVELS, FIB_LEVELS, RAINBOW_LEVELS, TOOLS } from '../src/draw/tools'
 import { forexDay, nyOffset } from '../src/lib/newyork'
 import { KINDS, type BarLike, type Drawing, type Kind, type Point } from '../src/draw/types'
 
@@ -118,16 +118,18 @@ describe('scene', () => {
     expect(text).toContain('1.618  200.90')
   })
   it('gives each Fibonacci level its own colour until one colour is chosen', () => {
-    const lines = (style: Partial<Drawing['style']>) => {
-      const d = make('fib', [at(2, 100), at(8, 200)])
+    const lines = (style: Partial<Drawing['style']>, kind: 'fib' | 'fibext' = 'fib') => {
+      const points = kind === 'fib' ? [at(2, 100), at(8, 200)] : [at(1, 100), at(3, 150), at(5, 120)]
+      const d = make(kind, points)
       const p = place({ ...d, style: { ...d.style, ...style } }, new Positions(), { ...camera(), h: 1000, y: (v) => v })!
       return p.shapes.flatMap((s) => (s.t === 'line' && s.look === 'solid' ? [s.color] : []))
     }
     const many = lines({ many: true })
     expect(many).toHaveLength(FIB_LEVELS.length)
-    many.slice(1).forEach((color, i) => expect(color).not.toBe(many[i]))
-    // Both ends of the move are the same neutral.
-    expect(many[0]).toBe(many[FIB_LEVELS.indexOf(1)])
+    // Every level has a colour of its own, and they run through the rainbow in order, ends included.
+    expect(many).toEqual([...RAINBOW_LEVELS])
+    expect(new Set(lines({ many: true }, 'fibext'))).toEqual(new Set(RAINBOW_LEVELS))
+    expect(lines({ many: true }, 'fibext')).toHaveLength(FIB_EXTENSION_LEVELS.length)
     // One saved before there was a choice, in a colour that somebody picked, keeps to it.
     expect(new Set(lines({}))).toEqual(new Set(['#3790c9']))
     expect(new Set(lines({ color: '#e5657a' }))).toEqual(new Set(['#e5657a']))

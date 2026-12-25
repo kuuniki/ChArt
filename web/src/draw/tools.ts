@@ -116,23 +116,21 @@ export const FIB_EXTENSION_LEVELS = [0, 0.382, 0.618, 1, 1.272, 1.618, 2, 2.618]
 export const FIRST_COLOR = '#3790c9'
 export const ASH = '#a89fb1'
 /**
- * One colour for each ratio, so that a level can be followed across the chart and told from its neighbours.
- * The two ends are neutral, and the golden ratio is the colour of honey.
+ * Each level in a colour of its own, in the order of the rainbow: rose at the start, pink at the far end. Both tools
+ * have eight levels, so a level has the same colour in either. Every colour is one of the palette's, so each one
+ * can be seen on the dark ground.
  */
-const LEVEL_COLORS: Readonly<Record<string, string>> = {
-  0: ASH,
-  0.236: '#b095ff',
-  0.382: '#3790c9',
-  0.5: '#49d6f6',
-  0.618: '#e8b84a',
-  0.786: '#c47901',
-  1: ASH,
-  1.272: '#49d6f6',
-  1.618: '#ffa3c1',
-  2: '#b095ff',
-  2.618: '#3790c9',
-}
-const RAINBOW = 'conic-gradient(#b095ff, #3790c9, #49d6f6, #e8b84a, #c47901, #ffa3c1, #b095ff)'
+export const RAINBOW_LEVELS: readonly string[] = [
+  '#e5657a', // rose, red
+  '#c47901', // clay, orange
+  '#e8b84a', // honey, yellow
+  '#7cc36a', // leaf, green
+  '#49d6f6', // teal, cyan
+  '#3790c9', // sky, blue
+  '#b095ff', // plum, violet
+  '#ffa3c1', // pink
+]
+const RAINBOW = `conic-gradient(${[...RAINBOW_LEVELS, RAINBOW_LEVELS[0]].join(', ')})`
 /** Whether a drawing shows each of its levels in a colour of its own. */
 export const manyColors = (d: Pick<Drawing, 'kind' | 'style'>): boolean => (d.kind === 'fib' || d.kind === 'fibext') && d.style.many === true
 /** What a small square shows for the colour of a drawing, as a CSS background. */
@@ -147,7 +145,7 @@ function levels(d: Drawing, c: ShapeContext, x0: number, x1: number, at: (r: num
   ratios.forEach((r, i) => {
     const price = at(r)
     const y = c.y(price)
-    const color = many ? (LEVEL_COLORS[r] ?? ASH) : d.style.color
+    const color = many ? (RAINBOW_LEVELS[i] ?? ASH) : d.style.color
     // Faint, or the candles under eight bands are hard to read. With a colour on every line the bands stay grey.
     if (before !== null) out.push(area(many ? ASH : color, i % 2 ? 0.07 : 0.035, ...box(x0, before, x1, y)))
     before = y
