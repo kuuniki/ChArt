@@ -8,6 +8,7 @@ use crate::{
     providers::{
         Backoff, Provider,
         alpaca::{self, Alpaca},
+        binance::{self, Binance},
         coinbase::{self, Coinbase},
         demo::Demo,
         kraken::{self, Kraken},
@@ -28,6 +29,9 @@ pub struct Config {
     pub coinbase_ws: String,
     pub kraken_rest: String,
     pub kraken_ws: String,
+    /// One address, or two separated by a comma: the second is for when the first does not answer.
+    pub binance_rest: String,
+    pub binance_ws: String,
     /// Prices, paper trading, live prices.
     pub alpaca: [String; 3],
     /// Requests, live prices.
@@ -100,6 +104,8 @@ impl Config {
             coinbase_ws: url("WICKIT_COINBASE_WS", coinbase::WS),
             kraken_rest: url("WICKIT_KRAKEN_REST", kraken::REST),
             kraken_ws: url("WICKIT_KRAKEN_WS", kraken::WS),
+            binance_rest: url("WICKIT_BINANCE_REST", binance::REST),
+            binance_ws: url("WICKIT_BINANCE_WS", binance::WS),
             alpaca: [
                 url("WICKIT_ALPACA_DATA", alpaca::DATA),
                 url("WICKIT_ALPACA_PAPER", alpaca::PAPER),
@@ -133,6 +139,11 @@ impl Config {
         all.push(Arc::new(Kraken::new(
             self.kraken_rest.clone(),
             self.kraken_ws.clone(),
+            self.backoff.clone(),
+        )));
+        all.push(Arc::new(Binance::new(
+            &self.binance_rest,
+            self.binance_ws.clone(),
             self.backoff.clone(),
         )));
         all.push(Arc::new(Alpaca::new(
@@ -171,7 +182,7 @@ mod tests {
         assert!(!c.demo);
         assert_eq!(c.key_file, PathBuf::from("./data/vault.key"));
         let vault: Arc<dyn Credentials> = Arc::new(MemoryVault::default());
-        assert_eq!(c.providers(&vault).len(), 4);
+        assert_eq!(c.providers(&vault).len(), 5);
     }
 
     #[test]

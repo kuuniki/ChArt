@@ -78,7 +78,8 @@ pub enum End {
 }
 
 /// Runs `session` over and over: connects when something is wanted, retries with backoff when the
-/// line drops, and reports the state.
+/// line drops, and reports the state. `url` may hold several addresses separated by commas: the next
+/// one is tried when one cannot be connected to.
 pub async fn keep_connected<F, Fut>(
     id: &'static str,
     url: &str,
@@ -97,6 +98,8 @@ pub async fn keep_connected<F, Fut>(
             State::Connecting
         }
     };
+    let urls: Vec<&str> = url.split(',').map(str::trim).collect();
+    let mut at = 0;
     loop {
         if wanted.wait_for(|w| !w.is_empty()).await.is_err() {
             return;
@@ -106,9 +109,12 @@ pub async fn keep_connected<F, Fut>(
             return;
         }
         let started = Instant::now();
-        let end = match Socket::connect(url).await {
+        let end = match Socket::connect(urls[at]).await {
             Ok(socket) => session(socket, wanted.clone(), out.clone()).await,
-            Err(e) => End::Lost(e),
+            Err(e) => {
+                at = (at + 1) % urls.len();
+                End::Lost(e)
+            }
         };
         let (state, wait) = match end {
             End::Stop => return,

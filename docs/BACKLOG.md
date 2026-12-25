@@ -7,7 +7,7 @@
 | Name | Wickit |
 | Where it runs | NAS, folder `/volume1/docker/wickit`, port 8095 on the NAS itself only, tailnet HTTPS 8446. Built on the VM |
 | Look | Dark only, "Leaf and rose" candles by default, Fluent Emoji Flat icons, Atkinson Hyperlegible Next |
-| Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). Binance since the owner asked for it: the busiest by far, full history, in the preview only so far. It refuses some countries, so the app asks its price-only addresses first and works without it |
+| Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). Binance since the owner asked for it: the busiest by far, full history. It refuses some countries, so the app asks its price-only addresses first and works without it |
 | Stocks | Alpaca free plan: 30 live symbols from the IEX exchange only, whole-market prices and volume after 15 minutes. Regular hours by default, "Ext" adds the hours before and after |
 | Forex, gold, oil | OANDA practice account, for UK/US. In the US it has no gold or oil: Kraken PAXG and Alpaca USO stand in. Capital.com is not used: it would add nothing |
 | Keys | Entered in Settings, tested before they are saved, encrypted on the NAS, never sent back to a browser |
@@ -47,5 +47,7 @@
 * A notification on a real iPhone. Sending was tested against a stand-in and the examples in the standards. If Apple answers
   `BadJwtToken`, it does not like the made-up contact address: set `WICKIT_PUSH_CONTACT` to `mailto:` and a real one.
 * Safari and the installed iPhone app. Only Chromium is available where this was built.
+* Binance from a UK connection. It was run from the United States, where only its price-only addresses answer: bars equal Binance's own
+  at 1m, 4h, 1D and 1W, for a busy and a quiet market, live and from history. The move to its main addresses was tested against a stand-in.
 * Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead,
   and indicator values with TA-Lib and two rewrites of the documented formulas on 3,000 live bars at 15m, 1h, 4h and 1D.

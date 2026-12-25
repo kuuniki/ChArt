@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub mod alpaca;
+pub mod binance;
 pub mod coinbase;
 pub mod demo;
 mod drive;
