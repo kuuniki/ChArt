@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barsNeeded, freshIndicator, labelOf, migrateIndicators, settingsOf } from '../../src/indicators/config'
+import { barsNeeded, freshIndicator, labelOf, lineColors, migrateIndicators, settingsOf } from '../../src/indicators/config'
 import type { Meta } from '../../src/indicators/types'
 
 const line = { id: 'ma', name: 'Average', plot: 'line', color: '#e8b84a' }
@@ -57,6 +57,77 @@ describe('a second average', () => {
     expect(third.settings).toEqual({ length: 50 })
     const colours = [second, third].map((c) => c.styles!['ma']!.color)
     expect(new Set(['#e8b84a', ...colours]).size).toBe(3)
+  })
+})
+
+describe('a new line over the candles', () => {
+  const edge = (id: string) => ({ id, name: id, plot: 'line', color: '#3790c9' })
+  const bands = meta({ id: 'bb', group: 'bands', pane: 'overlay', outputs: [{ ...line, id: 'basis' }, edge('upper'), edge('lower')] })
+  const kinds: Record<string, Meta> = { ema: meta({ pane: 'overlay' }), bb: bands }
+  const find = (kind: string) => kinds[kind]
+  const first = freshIndicator(ema, [], 'a', find)
+  const second = freshIndicator(ema, [first], 'b', find)
+
+  it('takes colours that no other line there has', () => {
+    const made = freshIndicator(bands, [first, second], 'c', find)
+    const { basis, upper, lower } = made.styles!
+    // Honey and sky are taken by the two averages.
+    expect(second.styles!['ma']!.color).toBe('#3790c9')
+    expect(basis!.color).toBe('#c47901')
+    expect(upper!.color).toBe('#49d6f6')
+    // The edges of a band shared a colour, and still do.
+    expect(lower!.color).toBe(upper!.color)
+  })
+
+  it('keeps its own colours when they are free', () => {
+    expect(freshIndicator(bands, [], 'c', find).styles).toBeUndefined()
+    // The colour of a line that was changed counts, not the one it began with.
+    const moved = { ...first, styles: { ma: { color: '#b095ff' } } }
+    expect(freshIndicator(bands, [moved], 'c', find).styles).toBeUndefined()
+  })
+
+  it('never gets the green and rose of the candles, and gives up when the palette is used up', () => {
+    const many: ReturnType<typeof freshIndicator>[] = []
+    for (let i = 0; i < 12; i++) many.push(freshIndicator(ema, many, `e${i}`, find))
+    const colours = many.map((c) => c.styles?.['ma']?.color ?? '#e8b84a')
+    expect(colours).not.toContain('#7cc36a')
+    expect(colours).not.toContain('#e5657a')
+    expect(new Set(colours.slice(0, 8)).size).toBe(8)
+    expect(many[11]!.styles).toBeUndefined()
+  })
+
+  it('keeps away from the colour of a symbol that the chart is compared with', () => {
+    // Sky is the line of the other symbol, so the second average takes the next colour.
+    expect(freshIndicator(ema, [first], 'b', find, ['#3790C9']).styles!['ma']!.color).toBe('#c47901')
+    // A band that starts in sky moves away too, and its edges still share one colour.
+    const { upper, lower } = freshIndicator(bands, [], 'c', find, ['#3790c9']).styles!
+    expect(upper!.color).toBe('#c47901')
+    expect(lower!.color).toBe('#c47901')
+  })
+
+  it('tells which colours its lines have, for whatever else is drawn there', () => {
+    const rsi = meta({ id: 'rsi', group: 'momentum', pane: 'separate', outputs: [{ ...line, color: '#b095ff' }] })
+    const apart = { id: 'r', kind: 'rsi', settings: {} }
+    const all = (kind: string) => (kind === 'rsi' ? rsi : find(kind))
+    expect([...lineColors([first, second, apart], all)].sort()).toEqual(['#3790c9', '#e8b84a'])
+  })
+
+  it('is left alone in a pane of its own', () => {
+    const rsi = meta({ id: 'rsi', group: 'momentum', pane: 'separate' })
+    expect(freshIndicator(rsi, [first, second], 'c', find).styles).toBeUndefined()
+    // And such a pane takes no colour away from the lines over the candles.
+    const apart = { id: 'r', kind: 'rsi', settings: {} }
+    expect(freshIndicator(ema, [apart], 'd', (kind) => (kind === 'rsi' ? rsi : find(kind))).styles).toBeUndefined()
+  })
+})
+
+describe('colours saved before the palette changed', () => {
+  it('follow to the new palette, and others stay', () => {
+    const got = migrateIndicators(
+      [{ id: 'a', kind: 'ema', styles: { ma: { color: '#6AA9E9' }, band: { color: '#58c0b480' }, own: { color: '#123456' } } }],
+      id,
+    )
+    expect(got[0]!.styles).toEqual({ ma: { color: '#3790c9' }, band: { color: '#49d6f680' }, own: { color: '#123456' } })
   })
 })
 

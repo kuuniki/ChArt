@@ -17,7 +17,7 @@ const make = (kind: Kind, points: Point[], extra: Partial<Drawing> = {}): Drawin
   id: `d-${kind}`,
   kind,
   points,
-  style: { color: '#6fb1e0', width: 2, line: 'solid' },
+  style: { color: '#3790c9', width: 2, line: 'solid' },
   text: kind === 'text' ? 'Hi' : '',
   locked: false,
   hidden: false,
@@ -117,6 +117,37 @@ describe('scene', () => {
     const text = e.shapes.flatMap((s) => (s.t === 'label' ? s.lines : []))
     expect(text).toContain('1.618  200.90')
   })
+  it('gives each Fibonacci level its own colour until one colour is chosen', () => {
+    const lines = (style: Partial<Drawing['style']>) => {
+      const d = make('fib', [at(2, 100), at(8, 200)])
+      const p = place({ ...d, style: { ...d.style, ...style } }, new Positions(), { ...camera(), h: 1000, y: (v) => v })!
+      return p.shapes.flatMap((s) => (s.t === 'line' && s.look === 'solid' ? [s.color] : []))
+    }
+    const many = lines({ many: true })
+    expect(many).toHaveLength(FIB_LEVELS.length)
+    many.slice(1).forEach((color, i) => expect(color).not.toBe(many[i]))
+    // Both ends of the move are the same neutral.
+    expect(many[0]).toBe(many[FIB_LEVELS.indexOf(1)])
+    // One saved before there was a choice, in a colour that somebody picked, keeps to it.
+    expect(new Set(lines({}))).toEqual(new Set(['#3790c9']))
+    expect(new Set(lines({ color: '#e5657a' }))).toEqual(new Set(['#e5657a']))
+    expect(new Set(lines({ many: false }))).toEqual(new Set(['#3790c9']))
+    expect(new Set(lines({ color: '#e5657a', many: true })).size).toBeGreaterThan(1)
+  })
+  it('names Fibonacci levels at their right end, inside the chart', () => {
+    const cam = { ...camera(), h: 1000, y: (v: number) => v }
+    const labels = (d: Drawing) => place(d, new Positions(), cam)!.shapes.flatMap((s) => (s.t === 'label' ? [s] : []))
+    const inside = labels(make('fib', [at(2, 100), at(8, 200)]))
+    expect(inside).toHaveLength(FIB_LEVELS.length)
+    const end = cam.x0 + 8 * cam.spacing
+    for (const l of inside) {
+      expect(l.h).toBe('right')
+      expect(l.box.x1).toBeLessThanOrEqual(end)
+      expect(l.box.x1).toBeGreaterThan(end - 6)
+    }
+    // A tool that runs off the right edge still says what its levels are.
+    for (const l of labels(make('fib', [at(2, 100), at(200, 200)]))) expect(l.box.x1).toBeLessThanOrEqual(cam.w)
+  })
   it('states risk to reward and measures', () => {
     const say = (d: Drawing) => place(d, new Positions(), camera())!.shapes.flatMap((s) => (s.t === 'label' ? s.lines : [])).join(' ')
     expect(say(make('long', [at(2, 100), at(8, 130), at(8, 90)]))).toContain('R:R 3.00')
@@ -164,6 +195,21 @@ describe('saved drawings', () => {
   it('survive a round trip, unknown fields included', () => {
     for (const d of all) expect(readDrawing(JSON.parse(JSON.stringify({ ...d, later: 1 })))).toEqual({ ...d, later: 1 })
   })
+  it('move from the colours of old to the ones that took their place', () => {
+    const read = (kind: Kind, style: object = {}) =>
+      readDrawing({ ...all.find((d) => d.kind === kind)!, style: { color: '#6FB1E0', width: 2, line: 'solid', ...style } })!.style
+    expect(read('trend')).toEqual({ color: '#3790c9', width: 2, line: 'solid' })
+    // A Fibonacci tool in the colour that every drawing started in never had one chosen: a colour for each level.
+    expect(read('fib')).toEqual({ color: '#3790c9', width: 2, line: 'solid', many: true })
+    expect(read('fibext', { many: false })).toEqual({ color: '#3790c9', width: 2, line: 'solid', many: false })
+    // In another colour of old, somebody chose it.
+    expect(read('fib', { color: '#f08c4a' })).toEqual({ color: '#c47901', width: 2, line: 'solid' })
+    // A colour that was never in the list stays as it is.
+    expect(read('trend', { color: '#123456' }).color).toBe('#123456')
+    // Reading it again changes nothing more.
+    const once = readDrawing({ ...all.find((d) => d.kind === 'fib')!, style: { color: '#6fb1e0', width: 1, line: 'solid' } })!
+    expect(readDrawing(once)).toBe(once)
+  })
   const patches: [string, object][] = [
     ['unknown kind', { kind: 'constructor' }],
     ['bad id', { id: '<img>' }],
@@ -174,6 +220,7 @@ describe('saved drawings', () => {
     ['css colour', { style: { color: 'url(//x)', width: 2, line: 'solid' } }],
     ['bad width', { style: { color: '#ffffff', width: 9, line: 'solid' } }],
     ['bad line', { style: { color: '#ffffff', width: 1, line: 'wavy' } }],
+    ['bad choice of colours', { style: { color: '#ffffff', width: 1, line: 'solid', many: 1 } }],
     ['long text', { text: 'x'.repeat(501) }],
     ['bad flag', { locked: 1 }],
   ]

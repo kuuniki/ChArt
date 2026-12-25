@@ -30,7 +30,7 @@ export function MenuHost() {
   }
   return (
     <Modal class="menu" label={m.label} anchor={m.anchor} close={close}>
-      <div class="menu-items" role="menu" onKeyDown={walk}>
+      <div class={m.grid ? 'menu-items in-grid' : 'menu-items'} role="menu" onKeyDown={walk}>
         {m.items.map((item) => (
           <button
             type="button"

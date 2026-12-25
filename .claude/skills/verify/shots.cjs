@@ -3,9 +3,11 @@ const { chromium } = require('playwright')
 const { mkdirSync } = require('node:fs')
 
 const [, , address = 'http://127.0.0.1:8096', folder = 'shots'] = process.argv
+// A narrow window on a computer gets the phone's screens, with the tools in the top row.
 const SIZES = [
   ['phone', 402, 874, true],
   ['phone-small', 390, 844, true],
+  ['window', 694, 824, false],
   ['laptop', 1280, 800, false],
   ['monitor', 2560, 1440, false],
 ]
@@ -14,6 +16,10 @@ async function phone(page, shot) {
   await page.waitForSelector('.phone-chart canvas')
   await page.waitForTimeout(1500)
   await shot('chart')
+  await page.click('.tf-pick')
+  await page.waitForTimeout(400)
+  await shot('timeframes')
+  await page.keyboard.press('Escape')
   await page.click('.symbol')
   await page.keyboard.type('eth')
   await page.waitForTimeout(700)
@@ -51,7 +57,7 @@ async function desktop(page, shot) {
       colorScheme: 'dark',
       isMobile: touch,
       hasTouch: touch,
-      deviceScaleFactor: touch ? 2 : 1,
+      deviceScaleFactor: width <= 760 ? 2 : 1,
       serviceWorkers: 'block',
     })
     const page = await context.newPage()
@@ -59,7 +65,7 @@ async function desktop(page, shot) {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
     page.on('pageerror', (e) => errors.push(String(e)))
     await page.goto(address)
-    await (touch ? phone : desktop)(page, (part) => page.screenshot({ path: `${folder}/${name}-${part}.png` }))
+    await (width <= 760 ? phone : desktop)(page, (part) => page.screenshot({ path: `${folder}/${name}-${part}.png` }))
     console.log(name, errors.length ? errors : 'no console errors')
     await context.close()
   }

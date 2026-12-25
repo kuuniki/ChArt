@@ -246,6 +246,13 @@ database, so the tests feed it bars and read the answers. `crates/server/src/ale
 Name: Wickit. Dark only. Tokens in `web/src/styles/tokens.css`:
 smoke `#1b1820` (ground), wax-paper `#242029` (panels), seam `#383241` (lines), linen `#ece6ee` (text), ash `#a89fb1` (muted),
 beeswax `#e8b84a` (accent: active and focus only), leaf `#7cc36a` (up), rose `#e5657a` (down).
+Lines: honey `#e8b84a`, sky `#3790c9`, clay `#c47901`, teal `#49d6f6`, plum `#b095ff`, pink `#ffa3c1`, then linen and ash
+(`SWATCHES` in `web/src/indicators/config.ts`, the same for drawings; `crates/indicators/src/palette.rs` names the ones that
+indicators start in, which pink is not). No two of the six, and none of them and leaf, rose or linen, are closer than 14.0 in OKLab
+distance × 100 (honey and leaf, the closest pair); ash is 12.6 from plum. A new line over the candles takes the first colour that
+no other line there has, a symbol the chart is compared with included; leaf and rose stay with up and down. A Fibonacci tool has a
+colour for each level until one colour is chosen for it. Lines, drawings and compared symbols saved in the palette before this
+one are moved to it when they are read.
 Type: Atkinson Hyperlegible Next (self-hosted; unmistakable digits), tabular numerals. Sentence case, no all-caps labels.
 Icons: Fluent Emoji Flat SVGs, bundled, one shared `<Icon>` at 20 px (24 px in the phone nav).
 Signature: a 2 px beeswax "wick" under every chart header that burns down over the life of the bar; countdown text beside it.
@@ -256,8 +263,13 @@ It is the only decorative element.
   A column of drawing tools stands left of the charts and can be hidden; the buttons of the selected drawing float over its chart.
   Chart header: symbol button, last price and change, timeframe chips (collapse to one button when narrow), chart menu (type, scale, compare,
   replay, go to a date, picture), countdown, maximise. Keys do the same; `?` lists them.
-* **Phone**: one chart at a time full width, swipe on the header (never on the chart) or dots to change chart;
-  a tool row (indicators, draw, alert, chart menu; while drawing it holds the drawing tools instead) and timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
+* **Phone**: one chart at a time full width, swipe on the header (never on the chart) or dots to change chart.
+  Header: symbol button, a timeframe button with the countdown under it (it opens all timeframes as a sheet), last price and change.
+  One tool row in thumb reach (indicators, draw, alert, chart menu; while drawing or replaying it holds those buttons instead);
+  bottom nav Chart / Watchlist / Alerts / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
+  A narrow window on a computer, a tablet and a phone on its side get the same screens. From 600 px of width the tools stand in the
+  header and there is no tool row; while drawing or replaying, those buttons stand where the tools stood, so the chart keeps its
+  size and the symbol and the timeframe stay in reach. The price gives way to them where the header is short.
 * **Grids**: 1, 2 side by side, 2 stacked, 3, 4, 6, 8, 9, 12, 16. Shrinking a grid keeps the hidden charts' settings.
 * **States**: loading, empty, error with retry, feed offline, end of history. Text says what to do.
 * Lightweight Charts' TradingView attribution logo stays on (licence); in grids of 4+ show it on one chart and link in Settings.
