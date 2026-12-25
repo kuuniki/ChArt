@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barsNeeded, freshIndicator, labelOf, migrateIndicators, settingsOf } from '../../src/indicators/config'
+import { barsNeeded, freshIndicator, labelOf, lineColors, migrateIndicators, settingsOf } from '../../src/indicators/config'
 import type { Meta } from '../../src/indicators/types'
 
 const line = { id: 'ma', name: 'Average', plot: 'line', color: '#e8b84a' }
@@ -94,6 +94,22 @@ describe('a new line over the candles', () => {
     expect(colours).not.toContain('#e5657a')
     expect(new Set(colours.slice(0, 8)).size).toBe(8)
     expect(many[11]!.styles).toBeUndefined()
+  })
+
+  it('keeps away from the colour of a symbol that the chart is compared with', () => {
+    // Sky is the line of the other symbol, so the second average takes the next colour.
+    expect(freshIndicator(ema, [first], 'b', find, ['#3790C9']).styles!['ma']!.color).toBe('#c47901')
+    // A band that starts in sky moves away too, and its edges still share one colour.
+    const { upper, lower } = freshIndicator(bands, [], 'c', find, ['#3790c9']).styles!
+    expect(upper!.color).toBe('#c47901')
+    expect(lower!.color).toBe('#c47901')
+  })
+
+  it('tells which colours its lines have, for whatever else is drawn there', () => {
+    const rsi = meta({ id: 'rsi', group: 'momentum', pane: 'separate', outputs: [{ ...line, color: '#b095ff' }] })
+    const apart = { id: 'r', kind: 'rsi', settings: {} }
+    const all = (kind: string) => (kind === 'rsi' ? rsi : find(kind))
+    expect([...lineColors([first, second, apart], all)].sort()).toEqual(['#3790c9', '#e8b84a'])
   })
 
   it('is left alone in a pane of its own', () => {

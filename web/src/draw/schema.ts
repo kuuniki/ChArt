@@ -33,6 +33,20 @@ const LOOKS: readonly LineLook[] = ['solid', 'dashed', 'dotted']
 const MIN_TIME = -62135596800
 const MAX_TIME = 253402300799
 
+/**
+ * The colours that a drawing could be given before the palette was spread out, and the one that took the place of
+ * each. A saved drawing follows, or old and new ones would sit side by side, nearly alike.
+ */
+const FORMER: Readonly<Record<string, string>> = {
+  '#6fb1e0': '#3790c9',
+  '#4fc4b4': '#49d6f6',
+  '#f0d264': '#e8b84a',
+  '#f08c4a': '#c47901',
+  '#b98af0': '#b095ff',
+}
+/** The colour that every drawing started in then. A Fibonacci tool saved in it never had one chosen. */
+const FORMER_FIRST = '#6fb1e0'
+
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
 
@@ -55,6 +69,12 @@ export function readDrawing(x: unknown): Drawing | null {
   if (!isObj(style) || typeof style['color'] !== 'string' || !/^#[0-9a-f]{6}$/i.test(style['color'])) return null
   if (![1, 2, 3, 4].includes(style['width'] as Weight) || !LOOKS.includes(style['line'] as LineLook)) return null
   if (typeof text !== 'string' || text.length > MAX_TEXT || typeof locked !== 'boolean' || typeof hidden !== 'boolean') return null
+  if (style['many'] !== undefined && typeof style['many'] !== 'boolean') return null
   // Fields this version does not know stay, so that an old device does not erase what a new one saved.
-  return x as unknown as Drawing
+  const was = style['color'].toLowerCase()
+  const now = FORMER[was]
+  if (!now) return x as unknown as Drawing
+  const levelled = kind === 'fib' || kind === 'fibext'
+  const many = levelled && style['many'] === undefined && was === FORMER_FIRST
+  return { ...x, style: { ...style, color: now, ...(many ? { many: true } : {}) } } as unknown as Drawing
 }

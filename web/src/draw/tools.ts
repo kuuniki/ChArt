@@ -114,8 +114,6 @@ export const FIB_EXTENSION_LEVELS = [0, 0.382, 0.618, 1, 1.272, 1.618, 2, 2.618]
 
 /** The colour of new drawings until one is chosen. */
 export const FIRST_COLOR = '#3790c9'
-/** The first colour before that. A Fibonacci tool saved in it never had one chosen. */
-const FORMER_COLOR = '#6fb1e0'
 export const ASH = '#a89fb1'
 /**
  * One colour for each ratio, so that a level can be followed across the chart and told from its neighbours.
@@ -136,8 +134,7 @@ const LEVEL_COLORS: Readonly<Record<string, string>> = {
 }
 const RAINBOW = 'conic-gradient(#b095ff, #3790c9, #49d6f6, #e8b84a, #c47901, #ffa3c1, #b095ff)'
 /** Whether a drawing shows each of its levels in a colour of its own. */
-export const manyColors = (d: Pick<Drawing, 'kind' | 'style'>): boolean =>
-  (d.kind === 'fib' || d.kind === 'fibext') && (d.style.many ?? d.style.color.toLowerCase() === FORMER_COLOR)
+export const manyColors = (d: Pick<Drawing, 'kind' | 'style'>): boolean => (d.kind === 'fib' || d.kind === 'fibext') && d.style.many === true
 /** What a small square shows for the colour of a drawing, as a CSS background. */
 export const swatchOf = (d: Pick<Drawing, 'kind' | 'style'>): string => (manyColors(d) ? RAINBOW : d.style.color)
 /** The same for the choice of many colours itself. */

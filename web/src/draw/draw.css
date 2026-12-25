@@ -5,6 +5,7 @@
 .draw-pop {
   --side: 36px;
 }
+.phone .draw-hint,
 .phone .draw-strip,
 .phone .draw-row-bar,
 .phone .draw-pop {
@@ -119,9 +120,25 @@
   flex: 1 0 100%;
   height: 44px;
 }
+/* In the top row the symbol and the timeframe stay, so the buttons take what is left of it. They are never cut:
+   the words of a hint give way, and before any button the long name of a symbol does. */
+.pane-header.acting > :is(.draw-strip, .draw-row-bar) {
+  flex: 1 0 auto;
+}
+.pane-header.acting > .draw-hint {
+  flex: 1 1 0;
+  min-width: 0;
+}
 :is(.phone-bar, .pane-header.acting) > .draw-hint {
   gap: 10px;
   padding-left: 10px;
+}
+/* A long name of a tool gives way before the button that ends it does. */
+:is(.phone-bar, .pane-header.acting) > .draw-hint > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 :is(.phone-bar, .pane-header.acting) > * > .draw-link {
   margin-left: auto;

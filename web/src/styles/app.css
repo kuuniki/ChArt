@@ -691,16 +691,16 @@ a {
 [data-down='true'] {
   color: var(--down);
 }
-/* Beside the row, not in it, so that the plate behind a name is no wider than its words. */
+/* Beside the row, not in it, so that the plate behind a name is no wider than its words. They take no room
+   until they are wanted, or the ones of a long row would reach out of a small chart. */
 .indicator-buttons {
   position: absolute;
   top: 0;
   left: 100%;
-  display: flex;
+  display: none;
   border-radius: 4px;
   background: var(--wax-paper);
-  opacity: 0;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .indicator-buttons button {
   display: grid;
@@ -718,11 +718,12 @@ a {
     color: var(--linen);
   }
   .indicator-row:hover .indicator-buttons {
-    opacity: 1;
-    pointer-events: auto;
+    display: flex;
   }
-  /* Once the pointer is on a name, the numbers after it hold the row open on the way to its buttons. */
+  /* Once the pointer is on a name, the numbers after it hold the row open on the way to its buttons. A row that
+     reaches the prices gives its three buttons their 72 px, so that they stand before the prices, not on them. */
   .indicator-row:hover {
+    max-width: calc(100% - 72px);
     pointer-events: auto;
   }
   .indicator-buttons button:hover,
@@ -733,8 +734,10 @@ a {
   }
 }
 .indicator-row:focus-within .indicator-buttons {
-  opacity: 1;
-  pointer-events: auto;
+  display: flex;
+}
+.indicator-row:has(.indicator-buttons):focus-within {
+  max-width: calc(100% - 72px);
 }
 .dense .rows-main {
   display: flex;
@@ -746,6 +749,9 @@ a {
 .dense .rows-main .indicator-values,
 .dense .rows-main .indicator-buttons {
   display: none;
+}
+.dense .rows-main .indicator-row {
+  max-width: 100%;
 }
 .picker h3 {
   margin: 0;
@@ -1566,6 +1572,16 @@ dialog.anchored::backdrop {
   flex: 1 0 100%;
   height: 44px;
 }
+/* In the top row the symbol and the timeframe stay, so the buttons take what is left of it. They are never cut:
+   a long name of a symbol gives way first. */
+.pane-header.acting > .replay {
+  flex: 1 0 auto;
+}
+/* The top row makes its own square buttons small. These are pressed with a finger. */
+.pane-header .replay .square {
+  width: var(--hit);
+  height: var(--hit);
+}
 .replay .tool {
   height: var(--hit);
   background: none;
@@ -2246,9 +2262,26 @@ a.button {
     padding: 0 6px;
   }
 }
-/* While something is drawn or replayed, its buttons take the whole row. */
-.phone .pane-header.acting {
-  padding: 0 4px;
+/* While something is drawn or replayed, its buttons stand where the tools stood. The price gives way where
+   the row is short, because the chart shows it too. */
+.phone .pane-header.acting .now {
+  flex: none;
+}
+@container pane (max-width: 680px) {
+  .pane-header.acting .now {
+    display: none;
+  }
+}
+@container pane (max-width: 730px) {
+  .pane-header.acting:has(.pager) .now {
+    display: none;
+  }
+}
+/* Beside the button that steps through the charts, a replay fits the shortest such row when its buttons close up. */
+@container pane (max-width: 620px) {
+  .pane-header.acting:has(.pager) > .replay[role='group'] {
+    gap: 0;
+  }
 }
 .pager {
   display: grid;
@@ -2573,6 +2606,10 @@ a.button {
   }
   .bottom-nav button {
     flex: 0 1 64px;
+  }
+  /* No row stands under the chart here, so the chart itself keeps clear of the bar that iOS draws at the bottom edge. */
+  .phone > .phone-chart {
+    padding-bottom: max(0px, calc(var(--bottom) - 8px));
   }
   .phone .pane-header {
     height: 48px;

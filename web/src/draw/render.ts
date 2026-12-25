@@ -16,7 +16,8 @@ function makeRuler(): CanvasRenderingContext2D | null {
   if (typeof document === 'undefined') return null
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1
-  canvas.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none'
+  // At the top left corner: after everything else it would make the page a pixel taller than the screen.
+  canvas.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;pointer-events:none'
   canvas.setAttribute('aria-hidden', 'true')
   document.body.append(canvas)
   return canvas.getContext('2d')

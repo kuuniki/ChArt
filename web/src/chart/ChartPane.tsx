@@ -168,7 +168,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     () =>
       everySecond((nowMs) => {
         const el = count.current
-        if (!el && !wick.current) return
+        if (!el) return
         refreshHours()
         const now = nowMs / 1000
         const clock = sessions === undefined ? null : barClock(now, tf, sessions)
@@ -180,16 +180,11 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         } else put(el, 'Closed')
         const opens = clock && 'opens' in clock ? clock.opens : null
         const title = opens ? `The market opens ${formatStamp(opens, zone, false)}` : 'Time until this bar closes'
-        if (el && el.title !== title) el.title = title
+        if (el.title !== title) el.title = title
         if (wick.current) wick.current.style.transform = `scaleX(${left.toFixed(4)})`
       }),
-    // The countdown is a new element after the top row gave its place to other buttons and took it back.
-    [tf, sessions, zone, swapped],
+    [tf, sessions, zone],
   )
-  // The price in the top row is written by the chart, which has to hear that the row is back.
-  useEffect(() => {
-    if (!swapped) ctl?.readSoon()
-  }, [ctl, swapped])
   const pickTimeframe = (anchor: Element) =>
     openMenu(
       anchor,
@@ -209,96 +204,91 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
       onFocusCapture={() => selectChart(id)}
     >
       <PaneHeader acting={swapped}>
-        {swapped ? (
-          <PhoneActing ctl={ctl!} drawing={drawing} />
-        ) : (
+        <button type="button" class="symbol" onClick={() => openSearch('chart')} title="Change symbol">
+          <b>{label}</b>
+          <small>{providerName(providerOf(symbol))}</small>
+        </button>
+        {phone && (
+          <button type="button" class="tf-pick" title="Change timeframe" aria-label={`${tfName(tf)}. Change timeframe`} onClick={(e) => pickTimeframe(e.currentTarget)}>
+            <b>
+              {tf}
+              <Glyph shape="chevron" />
+            </b>
+            {!past && <small ref={count} class="countdown" />}
+          </button>
+        )}
+        {/* The buttons for what the finger is doing stand where the tools stood: the symbol and the timeframe stay in reach. */}
+        {wide && (swapped ? <PhoneActing ctl={ctl!} drawing={drawing} /> : <PhoneTools config={config} draw={() => (drawing.value = true)} />)}
+        <div class="now">
+          <span ref={price} class="price" />
+          {!past && <Change key={feed} symbol={symbol} {...(feed === symbol ? {} : { last: newest })} />}
+        </div>
+        {!phone && (
           <>
-            <button type="button" class="symbol" onClick={() => openSearch('chart')} title="Change symbol">
-              <b>{label}</b>
-              <small>{providerName(providerOf(symbol))}</small>
-            </button>
-            {phone && (
-              <button type="button" class="tf-pick" title="Change timeframe" aria-label={`${tfName(tf)}. Change timeframe`} onClick={(e) => pickTimeframe(e.currentTarget)}>
-                <b>
-                  {tf}
-                  <Glyph shape="chevron" />
-                </b>
-                {!past && <small ref={count} class="countdown" />}
-              </button>
-            )}
-            {wide && <PhoneTools config={config} draw={() => (drawing.value = true)} />}
-            <div class="now">
-              <span ref={price} class="price" />
-              {!past && <Change key={feed} symbol={symbol} {...(feed === symbol ? {} : { last: newest })} />}
+            <div class="chips" role="radiogroup" aria-label="Timeframe">
+              <TimeframeChips tf={tf} pick={(t) => updateChart(id, { tf: t })} />
             </div>
-            {!phone && (
-              <>
-                <div class="chips" role="radiogroup" aria-label="Timeframe">
-                  <TimeframeChips tf={tf} pick={(t) => updateChart(id, { tf: t })} />
-                </div>
-                <button type="button" class="tf-button" title="Change timeframe" onClick={(e) => pickTimeframe(e.currentTarget)}>
-                  {tf}
-                  <Glyph shape="chevron" />
-                </button>
-                <button
-                  type="button"
-                  class="pane-button"
-                  title={`Chart type and more (${TYPE_NAMES[type]})`}
-                  aria-label="Chart type and more"
-                  onClick={(e) => {
-                    selectChart(id)
-                    chartAnchor.value = { chart: id, anchor: e.currentTarget }
-                  }}
-                >
-                  <TypeGlyph type={type} />
-                </button>
-                <button
-                  type="button"
-                  class="pane-button"
-                  title="Indicators ( / )"
-                  aria-label="Indicators"
-                  onClick={() => {
-                    selectChart(id)
-                    overlay.value = { kind: 'indicators' }
-                  }}
-                >
-                  <Icon name="bar-chart" size={18} />
-                  <span>Indicators</span>
-                </button>
-                <button
-                  type="button"
-                  class="pane-button"
-                  title="New alert (Alt+A)"
-                  aria-label="New alert"
-                  onClick={() => {
-                    selectChart(id)
-                    overlay.value = { kind: 'alert', id: null }
-                  }}
-                >
-                  <Icon name="bell" size={18} />
-                  <span>Alert</span>
-                </button>
-                {!past && <span ref={count} class="countdown" />}
-              </>
-            )}
-            {phone ? (
-              <Pager />
-            ) : (
-              gridCount(grid) > 1 && (
-                <button
-                  type="button"
-                  class="square"
-                  title={full ? 'Back to the grid (Esc)' : 'Maximise'}
-                  aria-label={full ? 'Back to the grid' : 'Maximise'}
-                  onClick={() => {
-                    maximised.value = full ? null : id
-                  }}
-                >
-                  <Glyph shape={full ? 'shrink' : 'expand'} />
-                </button>
-              )
-            )}
+            <button type="button" class="tf-button" title="Change timeframe" onClick={(e) => pickTimeframe(e.currentTarget)}>
+              {tf}
+              <Glyph shape="chevron" />
+            </button>
+            <button
+              type="button"
+              class="pane-button"
+              title={`Chart type and more (${TYPE_NAMES[type]})`}
+              aria-label="Chart type and more"
+              onClick={(e) => {
+                selectChart(id)
+                chartAnchor.value = { chart: id, anchor: e.currentTarget }
+              }}
+            >
+              <TypeGlyph type={type} />
+            </button>
+            <button
+              type="button"
+              class="pane-button"
+              title="Indicators ( / )"
+              aria-label="Indicators"
+              onClick={() => {
+                selectChart(id)
+                overlay.value = { kind: 'indicators' }
+              }}
+            >
+              <Icon name="bar-chart" size={18} />
+              <span>Indicators</span>
+            </button>
+            <button
+              type="button"
+              class="pane-button"
+              title="New alert (Alt+A)"
+              aria-label="New alert"
+              onClick={() => {
+                selectChart(id)
+                overlay.value = { kind: 'alert', id: null }
+              }}
+            >
+              <Icon name="bell" size={18} />
+              <span>Alert</span>
+            </button>
+            {!past && <span ref={count} class="countdown" />}
           </>
+        )}
+        {phone ? (
+          <Pager />
+        ) : (
+          gridCount(grid) > 1 && (
+            <button
+              type="button"
+              class="square"
+              title={full ? 'Back to the grid (Esc)' : 'Maximise'}
+              aria-label={full ? 'Back to the grid' : 'Maximise'}
+              onClick={() => {
+                maximised.value = full ? null : id
+              }}
+            >
+              <Glyph shape={full ? 'shrink' : 'expand'} />
+            </button>
+          )
         )}
       </PaneHeader>
       <div class="wick" aria-hidden="true" data-past={past}>
@@ -479,14 +469,7 @@ function PaneHeader({ children, acting }: { children: ComponentChildren; acting:
   )
 }
 
-export function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIMEFRAMES)[number]) => void }) {
-  const chosen = useRef<HTMLButtonElement>(null)
-  // Only the phone row scrolls sideways; a narrow one can hide the current choice.
-  useEffect(() => {
-    const row = chosen.current?.parentElement
-    if (!row || row.scrollWidth <= row.clientWidth) return
-    row.scrollLeft = chosen.current!.offsetLeft - row.clientWidth / 2
-  }, [tf])
+function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIMEFRAMES)[number]) => void }) {
   return (
     <>
       {TIMEFRAMES.map((t) => (
@@ -494,7 +477,6 @@ export function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIM
           type="button"
           role="radio"
           key={t}
-          ref={t === tf ? chosen : null}
           aria-checked={t === tf}
           aria-label={tfName(t)}
           class={t === tf ? 'chip on' : 'chip'}

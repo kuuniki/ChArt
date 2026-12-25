@@ -118,22 +118,35 @@ export function labelOf(meta: Meta, config: IndicatorConfig): string {
   return parts.join(' ')
 }
 
-/** Line colours, in the order a chart hands them out. `crates/indicators/src/palette.rs` holds the same ones. */
+/** Line colours, in the order a chart hands them out. `crates/indicators/src/palette.rs` names the ones that indicators start in. */
 export const SWATCHES = ['#e8b84a', '#3790c9', '#c47901', '#49d6f6', '#b095ff', '#ffa3c1', '#7cc36a', '#e5657a', '#ece6ee', '#a89fb1']
 /** Green and rose mean up and down, so no line gets them unasked. */
 const SIGNS: ReadonlySet<string> = new Set(['#7cc36a', '#e5657a'])
 const plain = (color: string): string => color.slice(0, 7).toLowerCase()
 const LENGTHS = [21, 50, 100, 200]
 
+/** The colours of the lines that indicators draw over the candles. `find` gives the description of a kind. */
+export function lineColors(present: readonly IndicatorConfig[], find: (kind: string) => Meta | undefined): Set<string> {
+  const used = new Set<string>()
+  for (const c of present) {
+    const meta = find(c.kind)
+    if (!meta || meta.pane === 'separate') continue
+    for (const o of meta.outputs) if (NUMBERS.has(o.plot)) used.add(plain(c.styles?.[o.id]?.color ?? o.color))
+  }
+  return used
+}
+
 /**
  * A second average of the same kind starts with another length. And no line over the candles starts in a colour
- * that another one there has, so that all can be told apart. `find` names the other indicators on the chart.
+ * that another one there has, so that all can be told apart. `find` names the other indicators on the chart,
+ * and `taken` holds the colours of the lines there that are no indicators: the symbols it is compared with.
  */
 export function freshIndicator(
   meta: Meta,
   present: readonly IndicatorConfig[],
   id: string,
   find?: (kind: string) => Meta | undefined,
+  taken: readonly string[] = [],
 ): IndicatorConfig {
   const made: IndicatorConfig = { id, kind: meta.id, settings: {}, off: false }
   const twins = present.filter((c) => c.kind === meta.id)
@@ -146,12 +159,8 @@ export function freshIndicator(
   }
   // A script picks its colours in its code, and a pane of its own is shared with nothing.
   if (meta.group === 'script' || meta.pane === 'separate') return made
-  const used = new Set<string>()
-  for (const c of present) {
-    const other = c.kind === meta.id ? meta : find?.(c.kind)
-    if (!other || other.pane === 'separate') continue
-    for (const o of other.outputs) if (NUMBERS.has(o.plot)) used.add(plain(c.styles?.[o.id]?.color ?? o.color))
-  }
+  const used = lineColors(present, (kind) => (kind === meta.id ? meta : find?.(kind)))
+  for (const color of taken) used.add(plain(color))
   const own = new Set(meta.outputs.map((o) => plain(o.color)))
   // Two lines that share a colour, like the edges of a band, still share one.
   const moved = new Map<string, string>()

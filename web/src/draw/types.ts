@@ -33,7 +33,7 @@ export interface Style {
   /** Line width in px. For text it picks one of four sizes. */
   readonly width: Weight
   readonly line: LineLook
-  /** Fibonacci only: every level in a colour of its own. Not set means yes, unless a colour was chosen. */
+  /** Fibonacci only: every level in a colour of its own. A new one starts so, until a colour is chosen. */
   readonly many?: boolean
 }
 

@@ -22,7 +22,7 @@ import {
   type Prefs,
   type WatchList,
 } from '../lib/workspace'
-import { freshIndicator, MAX_INDICATORS, type IndicatorConfig } from '../indicators/config'
+import { freshIndicator, lineColors, MAX_INDICATORS, type IndicatorConfig } from '../indicators/config'
 import type { Meta } from '../indicators/types'
 import { showToast } from './ui'
 
@@ -183,12 +183,14 @@ export function updateChart(chartId: string, patch: Partial<Omit<ChartConfig, 'i
   editLayout(layout.peek().id, (l) => patchChart(l, chartId, patch))
 }
 
-/** Draws another symbol over a chart. */
-export function addRival(chartId: string, symbol: string): void {
+/** Draws another symbol over a chart. `find` names the chart's indicators, whose lines it should not look like. */
+export function addRival(chartId: string, symbol: string, find?: (kind: string) => Meta | undefined): void {
   const chart = layout.peek().charts.find((c) => c.id === chartId)
   if (!chart || chart.symbol === symbol || chart.compare.some((r) => r.symbol === symbol)) return
   if (chart.compare.length >= MOST_RIVALS) return showToast(`One chart compares up to ${MOST_RIVALS + 1} symbols. Remove one first.`)
-  const color = RIVAL_COLORS.find((c) => chart.compare.every((r) => r.color !== c))!
+  const free = RIVAL_COLORS.filter((c) => chart.compare.every((r) => r.color !== c))
+  const lines = find ? lineColors(chart.indicators, find) : new Set<string>()
+  const color = free.find((c) => !lines.has(c)) ?? free[0]!
   updateChart(chartId, { compare: [...chart.compare, { symbol, color }] })
 }
 
@@ -212,7 +214,8 @@ export function addIndicator(chartId: string, meta: Meta, find?: (kind: string) 
     showToast(`One chart holds ${MAX_INDICATORS} indicators. Remove one first.`)
     return
   }
-  editIndicators(chartId, (list) => [...list, freshIndicator(meta, list, newId(), find)])
+  const taken = chart.compare.map((r) => r.color)
+  editIndicators(chartId, (list) => [...list, freshIndicator(meta, list, newId(), find, taken)])
 }
 
 export function changeIndicator(chartId: string, id: string, patch: Partial<Omit<IndicatorConfig, 'id' | 'kind'>>): void {
