@@ -23,6 +23,8 @@ pub struct Answer {
     pub status: StatusCode,
     /// Where the answer sends us instead. Following it is up to the caller.
     pub location: Option<String>,
+    /// How long the server wants to be left alone.
+    pub retry_after: Option<Duration>,
     pub body: Vec<u8>,
 }
 
@@ -107,25 +109,46 @@ impl Http {
     }
 
     async fn ask(&self, url: &str, query: &[(&str, &str)], headers: &Headers) -> Result<Answer> {
+        self.turn().await;
+        let answer = self.once(url, query, headers).await?;
+        if answer.status == StatusCode::TOO_MANY_REQUESTS {
+            self.limiter.pause(Duration::from_secs(2));
+            return Err(ProviderError::Busy);
+        }
+        if answer.status.is_server_error() {
+            let why = format!("status {}", answer.status.as_u16());
+            return Err(ProviderError::Unreachable(why));
+        }
+        Ok(answer)
+    }
+
+    /// Waits until the next request may leave.
+    pub async fn turn(&self) {
         self.limiter.wait().await;
+    }
+
+    /// One try that hands back every status, for a caller that reads refusals itself. Call
+    /// [`Self::turn`] first.
+    pub async fn once(
+        &self,
+        url: &str,
+        query: &[(&str, &str)],
+        headers: &Headers,
+    ) -> Result<Answer> {
         let unreachable = |e| ProviderError::Unreachable(reason(&e));
         let request = with(self.client.get(url).query(query), headers);
         let response = request.send().await.map_err(unreachable)?;
         let status = response.status();
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            self.limiter.pause(Duration::from_secs(2));
-            return Err(ProviderError::Busy);
-        }
-        if status.is_server_error() {
-            let why = format!("status {}", status.as_u16());
-            return Err(ProviderError::Unreachable(why));
-        }
-        let location = response.headers().get(header::LOCATION);
-        let location = location.and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let text = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
+        let location = text(header::LOCATION).map(str::to_owned);
+        let retry_after = text(header::RETRY_AFTER)
+            .and_then(|v| v.parse().ok())
+            .map(Duration::from_secs);
         let body = response.bytes().await.map_err(unreachable)?.into();
         Ok(Answer {
             status,
             location,
+            retry_after,
             body,
         })
     }
@@ -173,7 +196,7 @@ fn with(request: reqwest::RequestBuilder, headers: &Headers) -> reqwest::Request
         .fold(request, |r, (name, value)| r.header(name, value.clone()))
 }
 
-async fn pause(attempt: u32) {
+pub async fn pause(attempt: u32) {
     if attempt > 0 {
         let base = Duration::from_millis(400 << attempt);
         tokio::time::sleep(base.mul_f64(0.5 + fastrand::f64())).await;

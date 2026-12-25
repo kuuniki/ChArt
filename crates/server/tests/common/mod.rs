@@ -70,6 +70,8 @@ pub struct FakeState {
     pub hang_stats: bool,
     /// Kraken: the one interval that each symbol has.
     pub ohlc: Vec<(String, i64)>,
+    /// Binance: candle requests are answered with this status and `Retry-After: 120`.
+    pub limit: Option<u16>,
 }
 
 #[derive(Clone)]
@@ -97,6 +99,7 @@ impl Fake {
             fail_stats: false,
             hang_stats: false,
             ohlc: Vec::new(),
+            limit: None,
         }));
         let ctx = Ctx {
             push: push.clone(),
@@ -135,6 +138,29 @@ impl Fake {
                     up.on_upgrade(|ws| socket(ctx, ws, kraken_answer))
                 }),
             );
+        Self::start(router).await
+    }
+
+    pub async fn binance() -> Self {
+        let router = Router::new()
+            .route("/api/v3/exchangeInfo", get(binance_info))
+            .route("/api/v3/ticker/24hr", get(binance_tickers))
+            .route("/api/v3/klines", get(binance_klines))
+            .route(
+                "/ws",
+                get(|State(ctx): State<Ctx>, up: WebSocketUpgrade| async move {
+                    up.on_upgrade(|ws| socket(ctx, ws, binance_answer))
+                }),
+            );
+        Self::start(router).await
+    }
+
+    /// An address of Binance that refuses the country it is asked from.
+    pub async fn refusing() -> Self {
+        let router = Router::new().fallback(|State(ctx): State<Ctx>| async move {
+            ctx.state.lock().unwrap().requests.push("refused".into());
+            StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS
+        });
         Self::start(router).await
     }
 
@@ -375,6 +401,113 @@ fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
     out
 }
 
+/// GONEUSDT is listed, but has no candles any more.
+const BINANCE: [&str; 4] = ["BTCUSDT", "ETHUSDT", "QUIETUSDT", "GONEUSDT"];
+
+async fn binance_info() -> Json<Value> {
+    let symbols: Vec<Value> = BINANCE
+        .iter()
+        .map(|symbol| {
+            let base = symbol.strip_suffix("USDT").unwrap();
+            json!({"symbol": symbol, "status": "TRADING", "baseAsset": base, "quoteAsset": "USDT",
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01000000"}]})
+        })
+        .collect();
+    Json(json!({"symbols": symbols}))
+}
+
+/// QUIETUSDT has no entry, so its volume stays unknown.
+async fn binance_tickers(State(ctx): State<Ctx>) -> Response {
+    hang(&ctx).await;
+    if ctx.state.lock().unwrap().fail_stats {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    Json(json!([
+        {"symbol": "BTCUSDT", "volume": "9120.50000000", "count": 9},
+        {"symbol": "ETHUSDT", "volume": "429135.98450000", "count": 9},
+    ]))
+    .into_response()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KlineQuery {
+    symbol: String,
+    interval: String,
+    end_time: i64,
+    limit: usize,
+}
+
+async fn binance_klines(State(ctx): State<Ctx>, Query(q): Query<KlineQuery>) -> Response {
+    let mut state = ctx.state.lock().unwrap();
+    state.requests.push(format!(
+        "{} {} {} {}",
+        q.symbol, q.interval, q.end_time, q.limit
+    ));
+    if state.fail_rest {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    if let Some(status) = state.limit {
+        let status = StatusCode::from_u16(status).unwrap();
+        return (status, [("retry-after", "120")]).into_response();
+    }
+    if q.symbol == "GONEUSDT" || !BINANCE.contains(&q.symbol.as_str()) {
+        let refusal = json!({"code": -1121, "msg": "Invalid symbol."});
+        return (StatusCode::BAD_REQUEST, Json(refusal)).into_response();
+    }
+    assert!(q.limit <= 1000);
+    let step = match q.interval.as_str() {
+        "1m" => 60,
+        "5m" => 300,
+        "15m" => 900,
+        "30m" => 1800,
+        "1h" => 3600,
+        "2h" => 7200,
+        "4h" => 14_400,
+        "1d" => 86_400,
+        other => panic!("no interval {other}"),
+    };
+    let newest = (q.end_time / 1000).min(clock::now()) / step;
+    let oldest = state.listed / step;
+    let mut rows: Vec<Value> = (oldest..=newest)
+        .rev()
+        .take(q.limit)
+        .map(|i| {
+            let t = i * step;
+            let p = price(t);
+            let row = |o: f64, h: f64, l: f64, c: f64, v: f64, trades: u64| {
+                json!([
+                    t * 1000,
+                    o.to_string(),
+                    h.to_string(),
+                    l.to_string(),
+                    c.to_string(),
+                    v.to_string(),
+                    (t + step) * 1000 - 1,
+                    "0",
+                    trades,
+                    "0",
+                    "0",
+                    "0"
+                ])
+            };
+            // A flat candle stands for an interval without trades.
+            if t >= state.silence.0 && t + step <= state.silence.1 {
+                row(p, p, p, p, 0.0, 0)
+            } else {
+                row(p, p + 1.0, p - 1.0, p + 0.5, 10.0 + state.extra, 3)
+            }
+        })
+        .collect();
+    rows.reverse();
+    Json(rows).into_response()
+}
+
+/// Like the real one, it takes any stream name without a word.
+fn binance_answer(_: &mut FakeState, request: &Value) -> Vec<Value> {
+    vec![json!({"result": null, "id": request["id"]})]
+}
+
 /// A running Wickit.
 /// Takes the place of Apple's and Google's notification services.
 #[derive(Default)]
@@ -424,6 +557,8 @@ pub fn config(auth: Mode) -> Config {
         coinbase_ws: "ws://127.0.0.1:1".into(),
         kraken_rest: "http://127.0.0.1:1".into(),
         kraken_ws: "ws://127.0.0.1:1".into(),
+        binance_rest: "http://127.0.0.1:1".into(),
+        binance_ws: "ws://127.0.0.1:1".into(),
         alpaca: [
             "http://127.0.0.1:1",
             "http://127.0.0.1:1",
@@ -486,6 +621,13 @@ impl Server {
         let mut c = config(Mode::Open);
         c.kraken_rest = format!("http://{}", fake.addr);
         c.kraken_ws = format!("ws://{}/v2", fake.addr);
+        Self::start(c).await
+    }
+
+    pub async fn with_binance(fake: &Fake) -> Self {
+        let mut c = config(Mode::Open);
+        c.binance_rest = format!("http://{}", fake.addr);
+        c.binance_ws = format!("ws://{}/ws", fake.addr);
         Self::start(c).await
     }
 
