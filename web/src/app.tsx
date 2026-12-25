@@ -9,6 +9,7 @@ import { ReplayBar } from './chart/ReplayBar'
 import { socket } from './data/socket'
 import { NoAlerts } from './direct/Preview'
 import { DIRECT } from './lib/direct'
+import { gridCount } from './lib/workspace'
 import {
   activeChart,
   boot,
@@ -249,16 +250,20 @@ function Desktop() {
           }}
         >
           <GridThumb grid={l.grid} />
+          {gridCount(l.grid) === 1 ? '1 chart' : `${gridCount(l.grid)} charts`}
           <Glyph shape="chevron" />
         </button>
-        <div class="links" role="group" aria-label="Link charts">
-          <Icon name="link" />
-          {LINKS.map((k) => (
-            <button type="button" key={k.key} class="chip" aria-pressed={l.link[k.key]} title={k.hint} onClick={() => toggleLink(k.key)}>
-              {k.name}
-            </button>
-          ))}
-        </div>
+        {/* One chart has nothing to link with. */}
+        {gridCount(l.grid) > 1 && (
+          <div class="links" role="group" aria-label="Link charts">
+            <Icon name="link" />
+            {LINKS.map((k) => (
+              <button type="button" key={k.key} class="chip" aria-pressed={l.link[k.key]} title={k.hint} onClick={() => toggleLink(k.key)}>
+                {k.name}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           class="square"

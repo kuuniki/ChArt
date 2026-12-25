@@ -1,4 +1,4 @@
-import { gridAnchor, menu } from '../state/ui'
+import { gridAnchor, isPhone, menu } from '../state/ui'
 import { GridPicker } from './GridPicker'
 import { Modal } from './Modal'
 
@@ -30,6 +30,8 @@ export function MenuHost() {
   }
   return (
     <Modal class="menu" label={m.label} anchor={m.anchor} close={close}>
+      {/* A sheet at the bottom of a phone stands away from what was pressed, so it says what it is for. */}
+      {isPhone.value && <h2 class="menu-title">{m.label}</h2>}
       <div class={m.grid ? 'menu-items in-grid' : 'menu-items'} role="menu" onKeyDown={walk}>
         {m.items.map((item) => (
           <button

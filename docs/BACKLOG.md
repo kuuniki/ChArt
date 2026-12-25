@@ -60,3 +60,4 @@
   and from history.
 * Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead,
   and indicator values with TA-Lib and two rewrites of the documented formulas on 3,000 live bars at 15m, 1h, 4h and 1D.
+* "Alert here" and "Line here", offered after holding a finger on the chart, on a real iPhone. Checked with Chromium's touch events.

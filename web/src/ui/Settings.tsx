@@ -145,7 +145,15 @@ export function SettingsBody() {
                   </span>
                 </span>
                 {!missing && s.message && <p class="source-message">{s.message}</p>}
-                {s.notes && <small>{s.notes}</small>}
+                {s.notes && (
+                  <details class="source-notes">
+                    <summary>
+                      About this source
+                      <Glyph shape="chevron" />
+                    </summary>
+                    <small>{s.notes}</small>
+                  </details>
+                )}
                 {form && <Keys form={form} reload={reload} />}
               </li>
             )

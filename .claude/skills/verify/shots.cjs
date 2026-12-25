@@ -12,10 +12,27 @@ const SIZES = [
   ['monitor', 2560, 1440, false],
 ]
 
+/** A finger held on the chart, which leaves the crosshair and its buttons behind. */
+async function press(page) {
+  const box = await page.locator('.phone-chart .canvas').boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  const touchPoints = [{ x: box.x + box.width * 0.4, y: box.y + box.height * 0.35 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+  await page.waitForTimeout(700)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(400)
+}
+
 async function phone(page, shot) {
   await page.waitForSelector('.phone-chart canvas')
   await page.waitForTimeout(1500)
   await shot('chart')
+  // The narrow window has a mouse, not a finger.
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    await press(page)
+    await shot('held')
+    await page.tap('.phone-chart .canvas', { position: { x: 80, y: 120 } })
+  }
   await page.click('.tf-pick')
   await page.waitForTimeout(400)
   await shot('timeframes')
