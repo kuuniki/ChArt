@@ -2722,3 +2722,24 @@ a.button {
   font-size: var(--small);
   color: var(--ash);
 }
+.popular-failed {
+  margin: 10px 4px 0;
+  font-size: var(--small);
+}
+.popular-failed p {
+  margin: 0 0 6px;
+}
+.popular-failed ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.popular-failed li {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-top: 1px solid var(--seam);
+}
+.popular-failed li small {
+  color: var(--ash);
+}

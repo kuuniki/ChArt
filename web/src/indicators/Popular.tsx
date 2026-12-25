@@ -27,6 +27,8 @@ const LISTS = [
 const here = computed(() => new Set((scripts.value ?? []).map((s) => s.link)))
 /** Popular ones that are still waiting or being fetched. */
 const pending = computed(() => jobs.value.filter((j) => 'part' in j.wanted && (j.state === 'waiting' || j.state === 'busy')).length)
+/** Popular ones that did not come in, kept until they are tried again. */
+const failed = computed(() => jobs.value.filter((j) => 'part' in j.wanted && j.state === 'failed'))
 
 /** Brings in whole lists of popular indicators. Those already here are skipped. */
 export function PopularBlock() {
@@ -62,6 +64,22 @@ export function PopularBlock() {
         <p class="popular-status" role="status">
           <i class="spinner" aria-hidden="true" /> Bringing in {left} more
         </p>
+      )}
+      {failed.value.length > 0 && (
+        <div class="popular-failed" role="alert">
+          <p class="bad">
+            {failed.value.length} did not come in. Press its list again to try those once more.
+          </p>
+          <ul>
+            {failed.value.slice(0, 6).map((j) => (
+              <li key={j.key}>
+                <b>{LIST.find((p) => p.link === j.key)?.name ?? j.key}</b>
+                <small>{j.why}</small>
+              </li>
+            ))}
+          </ul>
+          {failed.value.length > 6 && <small>and {failed.value.length - 6} more</small>}
+        </div>
       )}
     </section>
   )
