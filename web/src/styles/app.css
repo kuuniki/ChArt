@@ -1815,7 +1815,7 @@ input::placeholder {
   border-radius: 4px;
   font-size: var(--small);
 }
-.quiet {
+.scant {
   color: var(--ash);
   font-size: var(--small);
 }

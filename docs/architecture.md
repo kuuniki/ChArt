@@ -108,11 +108,11 @@ are skipped; 14 daily and 12 monthly files stay. Putting one back saves what is 
 * `GET /api/hours` → `{us_stocks,us_extended,forex}`, each `[[date,open,close],…]` from a week ago until two weeks ahead, for countdowns
 * `GET /api/keys` → the forms and whether they are filled in; `PUT /api/keys/{provider}` `{fields}` tests and then saves; `POST …/test`; `DELETE`
 * `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind,volume?,busier?}]`, best match first (exact base, then major quotes USD/USDT/EUR).
-  `volume` is what traded in the last 24 hours, in units of the base, where the source says. The markets of one base swap places
-  so that the most traded comes first; without volumes the order is by quote alone. `busier` is the id of the market of the same base,
+  `volume` is what traded in the last 24 hours, in units of the base, where the source says. The markets of one base whose volume is known
+  swap places among themselves so that the most traded comes first; a market without a volume stays where its quote puts it. `busier` is the id of the market of the same base,
   priced in the same money (USD, USDT and USDC count as one), that traded at least 20 times as much. The app marks such a market
   "Few trades" and offers the busy one. A search whose best hit has a `busier` market gets that market too, right after it.
-  The volumes are an extra: a list that comes without them is asked for again after 10 minutes.
+  The volumes are an extra: a list that comes without them keeps the ones known before and is asked for again after 10 minutes.
 * `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
 * `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, `sets` (indicators saved under a name), and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.

@@ -69,8 +69,9 @@ interface Seat {
 }
 
 /**
- * Who trades most. The markets of one base swap seats: the busiest takes the first one, and those with
- * no volume come last. Without volumes every market keeps its own seat, so the order is the one it always was.
+ * Who trades most. The markets of one base whose volume is known swap seats among themselves: the busiest
+ * takes the best one. A market with no volume keeps its seat, so a list without volumes keeps its order,
+ * and a share does not end up behind a coin that has its letters.
  */
 function busy(all: readonly SymbolInfo[]): { seat: Map<SymbolInfo, Seat>; top: Map<string, SymbolInfo> } {
   const bases = new Map<string, { s: SymbolInfo; rank: number; at: number }[]>()
@@ -86,10 +87,12 @@ function busy(all: readonly SymbolInfo[]): { seat: Map<SymbolInfo, Seat>; top: M
   })
   const seat = new Map<SymbolInfo, Seat>()
   for (const group of bases.values()) {
-    const seats = group.sort((a, b) => a.rank - b.rank || a.at - b.at)
+    group.sort((a, b) => a.rank - b.rank || a.at - b.at)
+    for (const { s, rank, at } of group) seat.set(s, { rank, at })
+    const known = group.filter((m) => m.s.volume !== undefined)
     // Equal volumes keep the order of the seats.
-    const byTrade = [...seats].sort((a, b) => (b.s.volume ?? -1) - (a.s.volume ?? -1))
-    byTrade.forEach(({ s }, k) => seat.set(s, { rank: seats[k]!.rank, at: seats[k]!.at }))
+    const byTrade = [...known].sort((a, b) => b.s.volume! - a.s.volume!)
+    byTrade.forEach(({ s }, k) => seat.set(s, { rank: known[k]!.rank, at: known[k]!.at }))
   }
   return { seat, top }
 }
@@ -131,7 +134,17 @@ export function search(all: readonly SymbolInfo[], q: string, limit: number): Sy
 interface Held {
   at: number
   form: number
+  /** The list came without its volumes. */
+  bare?: boolean
   list: SymbolInfo[]
+}
+
+/** The volumes are a request of their own, which can fail alone. Until it works again, the ones known before do. */
+function keep(list: SymbolInfo[], before: Held | undefined): Held {
+  const bare = !list.some((s) => s.volume !== undefined)
+  const known = new Map(bare ? before?.list.flatMap((s) => (s.volume === undefined ? [] : [[s.id, s.volume] as const])) : [])
+  const kept = known.size ? list.map((s) => (known.has(s.id) ? { ...s, volume: known.get(s.id)! } : s)) : list
+  return { at: Date.now(), form: FORM, bare, list: kept }
 }
 
 /** Every exchange's list, kept on the device so that search works at once on the next visit. */
@@ -152,11 +165,12 @@ export class Catalog {
     let held = this.held.get(feed.id)
     if (!held) {
       held = await this.store.getMeta<Held>(key)
-      if (held?.form !== FORM) held = undefined
+      if (held && !Array.isArray(held.list)) held = undefined
       if (held) this.held.set(feed.id, held)
     }
-    const bare = !held?.list.some((s) => s.volume !== undefined)
-    const stale = !held || Date.now() - held.at > (bare ? BARE_MS : FRESH_MS)
+    // A list saved by an older version knows no volumes. It only serves when no new one can be had.
+    const old = held !== undefined && held.form !== FORM
+    const stale = !held || old || Date.now() - held.at > (held.bare ? BARE_MS : FRESH_MS)
     const resting = Date.now() - (this.failedAt.get(feed.id) ?? 0) < RETRY_MS
     if (!stale || (held && resting)) return held!.list
     let job = this.loading.get(feed.id)
@@ -165,10 +179,10 @@ export class Catalog {
         .symbols()
         .then(
           (list) => {
-            const fresh: Held = { at: Date.now(), form: FORM, list }
+            const fresh = keep(list, old ? undefined : held)
             this.held.set(feed.id, fresh)
             this.store.putMeta(key, fresh)
-            return list
+            return fresh.list
           },
           (error: unknown) => {
             this.failedAt.set(feed.id, Date.now())
@@ -179,7 +193,9 @@ export class Catalog {
       this.loading.set(feed.id, job)
       job.catch(() => {})
     }
-    return held ? held.list : job
+    if (!held) return job
+    const saved = held.list
+    return old ? job.catch(() => saved) : saved
   }
 
   /** One exchange being unreachable must not empty the search. */

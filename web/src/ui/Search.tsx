@@ -154,7 +154,7 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
                 <span class="hit-name">{s.name}</span>
                 <span class="badges">
                   {s.busier && (
-                    <span class="quiet" title={`Another ${parts.base} market trades at least 20 times as much`}>
+                    <span class="scant" title={`Another ${parts.base} market trades at least 20 times as much`}>
                       Few trades
                     </span>
                   )}

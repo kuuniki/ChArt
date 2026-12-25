@@ -198,9 +198,10 @@ fn busier<'a>(table: &Busiest<'a>, s: &'a SymbolInfo) -> Option<&'a SymbolInfo> 
 /// Where a market stands among those of its base: by quote, then by source.
 type Seat<'a> = (u32, &'a str, usize);
 
-/// Every symbol with its seat. The markets of one base swap seats: the most traded takes the
-/// first one, and unknown volumes come last. Without volumes every market keeps its own seat,
-/// so the order is the one it always was.
+/// Every symbol with its seat. The markets of one base whose volume is known swap seats among
+/// themselves: the most traded takes the best one. A market with no volume keeps its seat, so a
+/// list without volumes keeps its order, and a share does not end up behind a coin that has
+/// its letters.
 fn seated(lists: &[Arc<Vec<SymbolInfo>>]) -> Vec<(Seat<'_>, &SymbolInfo)> {
     let mut bases: BTreeMap<&str, Vec<(Seat<'_>, &SymbolInfo)>> = BTreeMap::new();
     for (source, list) in lists.iter().enumerate() {
@@ -212,18 +213,19 @@ fn seated(lists: &[Arc<Vec<SymbolInfo>>]) -> Vec<(Seat<'_>, &SymbolInfo)> {
     let mut out = Vec::new();
     for mut markets in bases.into_values() {
         markets.sort_by(|a, b| a.0.cmp(&b.0));
-        let seats: Vec<_> = markets.iter().map(|(seat, _)| *seat).collect();
-        // Equal volumes keep the order of the seats. `None` is the smallest, so it comes last.
-        markets.sort_by(|a, b| {
-            let (a, b) = (a.1.volume, b.1.volume);
+        let mut known: Vec<usize> = (0..markets.len())
+            .filter(|i| markets[*i].1.volume.is_some())
+            .collect();
+        let seats: Vec<_> = known.iter().map(|i| markets[*i].0).collect();
+        // Equal volumes keep the order of the seats.
+        known.sort_by(|a, b| {
+            let (a, b) = (markets[*a].1.volume, markets[*b].1.volume);
             b.partial_cmp(&a).unwrap_or(std::cmp::Ordering::Equal)
         });
-        out.extend(
-            seats
-                .into_iter()
-                .zip(markets)
-                .map(|(seat, (_, s))| (seat, s)),
-        );
+        for (seat, i) in seats.into_iter().zip(known) {
+            markets[i].0 = seat;
+        }
+        out.extend(markets);
     }
     out
 }
@@ -558,15 +560,25 @@ mod tests {
     }
 
     #[test]
-    fn unknown_volume_is_last_and_points_nowhere() {
+    fn unknown_volume_keeps_its_place_and_points_nowhere() {
         let lists = [traded(
             "a",
             &[("ETH", "USD", None), ("ETH", "USDT", Some(5.0))],
         )];
         assert_eq!(
             found(&lists, "eth", 50),
-            [hit("a:ETH-USDT", None), hit("a:ETH-USD", None)]
+            [hit("a:ETH-USD", None), hit("a:ETH-USDT", None)]
         );
+        // A share with the letters of a coin is not a quiet market of that coin.
+        let lists = [
+            traded("shares", &[("T", "USD", None)]),
+            traded(
+                "coins",
+                &[("T", "USD", Some(5.0)), ("T", "EUR", Some(50.0))],
+            ),
+        ];
+        let ids: Vec<_> = found(&lists, "t", 50).into_iter().map(|h| h.0).collect();
+        assert_eq!(ids, ["shares:T-USD", "coins:T-EUR", "coins:T-USD"]);
     }
 
     fn quiet_usdt() -> [Arc<Vec<SymbolInfo>>; 2] {

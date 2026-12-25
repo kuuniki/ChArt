@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Catalog } from '../../src/direct/catalog'
 import { ChunkStore } from '../../src/direct/chunks'
 import { Coinbase } from '../../src/direct/coinbase'
+import type { Feed } from '../../src/direct/feed'
 import { Kraken } from '../../src/direct/kraken'
+import type { SymbolInfo } from '../../src/lib/types'
 
 /** Answers each address with what `routes` holds for its path; a number is an HTTP error. */
 function exchange(routes: Record<string, unknown>) {
@@ -87,5 +90,61 @@ describe('how much a market trades', () => {
     expect(done).toBe(false)
     await vi.advanceTimersByTimeAsync(200)
     expect(done).toBe(true)
+  })
+})
+
+describe('the saved list of an exchange', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  const market = (id: string, volume?: number): SymbolInfo => ({
+    id: `x:${id}`,
+    provider: 'x',
+    base: id.split('-')[0]!,
+    quote: id.split('-')[1]!,
+    name: id,
+    tick: 0.01,
+    kind: 'crypto',
+    ...(volume === undefined ? {} : { volume }),
+  })
+  /** A catalog over one exchange that gives `answers` one after the other, and what it has saved. */
+  function catalog(answers: (SymbolInfo[] | Error)[], saved?: unknown) {
+    const meta = new Map<string, unknown>(saved ? [['symbols:x', saved]] : [])
+    const store = { getMeta: async (key: string) => meta.get(key), putMeta: (key: string, value: unknown) => void meta.set(key, value) }
+    const feed = {
+      id: 'x',
+      symbols: async () => {
+        const next = answers.shift()
+        if (!next || next instanceof Error) throw next ?? new Error('no answer left')
+        return next
+      },
+    }
+    const it = new Catalog([feed as unknown as Feed], store as unknown as ChunkStore)
+    return { volumes: async () => (await it.search('eth', 10)).map((s) => [s.id, s.volume]), meta }
+  }
+  const HOUR = 3600 * 1000
+
+  it('keeps the volumes it knew when a list comes without them, and asks again soon', async () => {
+    const full = [market('ETH-USD', 7), market('ETH-EUR', 2)]
+    const bare = [market('ETH-USD'), market('ETH-GBP')]
+    const { volumes } = catalog([full, bare, full])
+    expect(await volumes()).toEqual([['x:ETH-USD', 7], ['x:ETH-EUR', 2]])
+    await vi.advanceTimersByTimeAsync(7 * HOUR)
+    // What is held answers at once, and the new list is there for the next question.
+    await volumes()
+    expect(await volumes()).toEqual([['x:ETH-USD', 7], ['x:ETH-GBP', undefined]])
+    await vi.advanceTimersByTimeAsync(HOUR / 4)
+    await volumes()
+    expect(await volumes()).toEqual([['x:ETH-USD', 7], ['x:ETH-EUR', 2]])
+  })
+
+  it('waits for a new list when the saved one is from an older version, and falls back on it', async () => {
+    const old = { at: Date.now(), list: [market('ETH-USD')] }
+    const fresh = catalog([[market('ETH-USD', 7)]], old)
+    expect(await fresh.volumes()).toEqual([['x:ETH-USD', 7]])
+    expect(fresh.meta.get('symbols:x')).toMatchObject({ form: 2, bare: false })
+
+    const down = catalog([new Error('unreachable')], old)
+    expect(await down.volumes()).toEqual([['x:ETH-USD', undefined]])
   })
 })

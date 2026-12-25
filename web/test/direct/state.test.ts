@@ -149,11 +149,16 @@ describe('search', () => {
       ['coinbase:ETH-USDT', 'coinbase:ETH-USD'],
       // A price in bitcoin is another thing than a price in dollars, however little it trades.
       ['coinbase:ETH-BTC', undefined],
+      // Unknown is not the same as little: it stays where its quote puts it.
+      ['kraken:ETH/GBP', undefined],
       // Twenty times less than the same pair elsewhere.
       ['coinbase:ETH-EUR', 'kraken:ETH/EUR'],
-      // Unknown is not the same as little.
-      ['kraken:ETH/GBP', undefined],
     ])
+  })
+
+  it('leaves a market with no volume where it was, such as a share with the letters of a coin', () => {
+    const mixed = [traded('alpaca:T-USD'), traded('coinbase:T-USD', 5), traded('coinbase:T-EUR', 50)]
+    expect(search(mixed, 't', 10).map((x) => x.id)).toEqual(['alpaca:T-USD', 'coinbase:T-EUR', 'coinbase:T-USD'])
   })
 
   it('draws the line at twenty times', () => {
