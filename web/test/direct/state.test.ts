@@ -70,6 +70,7 @@ describe('saved state', () => {
     expect(sources.map((s) => [s.id, s.hours, s.keys])).toEqual([
       ['coinbase', 'always', null],
       ['kraken', 'always', null],
+      ['binance', 'always', null],
       ['alpaca', 'us_stocks', false],
       ['oanda', 'forex', false],
     ])
