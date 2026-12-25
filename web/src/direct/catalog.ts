@@ -10,9 +10,18 @@ const RETRY_MS = 15000
 /** Lists saved by an older version know no volumes and are fetched again. */
 const FORM = 2
 const QUOTES = ['USD', 'USDT', 'EUR', 'USDC', 'GBP', 'BTC', 'ETH']
+/** What each tab of the search holds. A contract on a share belongs with the shares, whatever hours its source keeps. */
+const MARKETS: Record<string, readonly string[]> = {
+  always: ['crypto'],
+  us_stocks: ['stock', 'etf', 'index'],
+  forex: ['forex', 'commodity'],
+}
 const POPULAR = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'ADA', 'LINK', 'AVAX', 'LTC', 'SUI', 'XLM', 'HBAR', 'DOT', 'UNI']
 
 const flat = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+/** A coin or a currency whose name is in the table. A share can have the letters of a coin. */
+const known = (s: SymbolInfo): boolean => (s.kind === 'crypto' || s.kind === 'forex') && isNamed(s.base)
 
 /** Lower is better; null means no match. */
 function score(s: SymbolInfo, words: readonly string[], whole: string): number | null {
@@ -27,7 +36,9 @@ function score(s: SymbolInfo, words: readonly string[], whole: string): number |
   if (pair === whole || flat(s.id) === whole) return 1
   if (pair.startsWith(whole)) return 2
   if (flat(name) === whole) return 0
-  // Several words must all match something, so "eth kraken" and "btc eur" work.
+  // Several words must all match something, so "eth kraken" and "btc eur" work. A whole word of the name
+  // beats the start of one: "nasdaq" means the index before a fund called after it.
+  const parts = name.split(/[^A-Z0-9]+/)
   let worst = 0
   for (const w of words) {
     const f = flat(w)
@@ -36,11 +47,13 @@ function score(s: SymbolInfo, words: readonly string[], whole: string): number |
         ? 1
         : base.startsWith(f)
           ? 3
-          : name.split(/\s+/).some((part) => part.startsWith(w))
+          : parts.includes(f)
             ? 4
-            : base.includes(f) || name.includes(w)
-              ? 6
-              : null
+            : parts.some((part) => part.startsWith(f))
+              ? 5
+              : base.includes(f) || name.includes(w)
+                ? 6
+                : null
     if (rank === null) return null
     worst = Math.max(worst, rank)
   }
@@ -115,9 +128,10 @@ export function search(all: readonly SymbolInfo[], q: string, limit: number): Sy
       const hit = score(s, words, whole)
       if (hit === null) return []
       const { rank, at } = seat.get(s)!
-      return [{ s, at, hit, key: hit * 100 + (isNamed(s.base) ? 0 : 50) + rank }]
+      return [{ s, at, hit, key: hit * 100 + (known(s) ? 0 : 50) + rank }]
     })
-    .sort((a, b) => a.key - b.key || a.s.base.length - b.s.base.length || a.at - b.at)
+    // With nothing typed, a list stays in the order its exchange gave it. A short name says nothing then.
+    .sort((a, b) => a.key - b.key || (whole ? a.s.base.length - b.s.base.length : 0) || a.at - b.at)
   // Whoever types a quiet market by its name, as "ETHUSDT", gets to see the busy one right after it.
   const first = hits[0]
   const better = first && busierThan(first.s, top)
@@ -199,11 +213,14 @@ export class Catalog {
     return old ? job.catch(() => saved) : saved
   }
 
-  /** One exchange being unreachable must not empty the search. */
-  async search(q: string, limit: number): Promise<SymbolInfo[]> {
+  /** One exchange being unreachable must not empty the search. `market` is a tab of the search, as the server names them. */
+  async search(q: string, limit: number, market?: string | null): Promise<SymbolInfo[]> {
+    const kinds = market ? MARKETS[market] : undefined
+    if (market && !kinds) return []
     const lists = await Promise.allSettled(this.feeds.map((f) => this.list(f)))
     const good = lists.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
     if (good.length === 0) throw (lists[0] as PromiseRejectedResult).reason
-    return search(good.flat(), q, limit)
+    const all = good.flat()
+    return search(kinds ? all.filter((s) => kinds.includes(s.kind)) : all, q, limit)
   }
 }

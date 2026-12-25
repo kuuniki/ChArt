@@ -10,6 +10,7 @@
 | Crypto | Coinbase first (full history), Kraken second (newest 720 bars per timeframe). Binance since the owner asked for it: the busiest by far, full history. It refuses some countries, so the app asks its price-only addresses first and works without it |
 | Stocks | Alpaca free plan: 30 live symbols from the IEX exchange only, whole-market prices and volume after 15 minutes. Regular hours by default, "Ext" adds the hours before and after |
 | Forex, gold, oil | OANDA practice account, for UK/US. In the US it has no gold or oil: Kraken PAXG and Alpaca USO stand in. Capital.com is not used: it would add nothing |
+| Stocks, indices, gold, oil without keys | Hyperliquid, since the owner chose it: contracts that follow them, traded day and night, no account. Each is named a contract, because its price is its own and not the exchange's. In the preview so far |
 | Keys | Entered in Settings, tested before they are saved, encrypted on the NAS, never sent back to a browser |
 | Chart library | Lightweight Charts, with the TradingView logo and link that its licence needs |
 | Indicators | One Rust library for browser and alerts. Run on the page's main thread; a worker would cost more than it saves |
@@ -26,6 +27,9 @@
 * Coinbase, Kraken, Alpaca and OANDA data is for the owner's own use. A public version needs paid display licences or each user's own keys.
 * Binance gives its market data free for personal, non-commercial use (API Market Data Terms 1.0 of 4 December 2026, CC BY-NC-SA 4.0), with
   Binance named as the source. Passing the feed on, hosting it for others or selling it is not covered. Wickit names the exchange on every symbol.
+* Hyperliquid's public API needs no account or key, and no licence for its data was found. The terms of the site that runs these markets
+  (trade.xyz) keep people in the US, Canada and the UK from trading there; Hyperliquid's own site terms name the US and Ontario. Wickit only
+  reads prices. The owner chose it knowing this.
 * TradingView's Advanced Charts library is not licensed for private apps, so it is not used.
 * Open Pine scripts are MPL 2.0 unless their code says otherwise, and some forbid commercial use. They are the owner's data, never part of this
   repository, and show their author, link and licence.
@@ -49,5 +53,7 @@
 * Safari and the installed iPhone app. Only Chromium is available where this was built.
 * Binance from a UK connection. It was run from the United States, where only its price-only addresses answer: bars equal Binance's own
   at 1m, 4h, 1D and 1W, for a busy and a quiet market, live and from history. The move to its main addresses was tested against a stand-in.
+* Hyperliquid from a UK connection, and on the NAS: so far it is in the preview only. It was run from the United States on a public holiday,
+  with few trades: bars equal Hyperliquid's own at 1m, 2h, 4h and 1D, for a busy and a quiet market, live and from history.
 * Side by side with TradingView's own chart. Its data hosts are blocked there; bars were compared with the exchanges' own numbers instead,
   and indicator values with TA-Lib and two rewrites of the documented formulas on 3,000 live bars at 15m, 1h, 4h and 1D.

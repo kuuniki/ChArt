@@ -37,15 +37,18 @@ export const orElse = <T>(job: Promise<T>, ms: number, instead: T): Promise<T> =
 export type Verdict = 'ok' | 'busy' | 'unknown' | 'bad'
 
 /**
- * GET with limits, a timeout and retries. Exchanges often leave the CORS header off their 429 and 5xx
- * answers, which the browser reports as a plain network error, so those are retried with a pause as well.
+ * GET with limits, a timeout and retries, or POST when the exchange takes its question as JSON. Exchanges
+ * often leave the CORS header off their 429 and 5xx answers, which the browser reports as a plain network
+ * error, so those are retried with a pause as well.
  */
 export async function getJson(
   url: string,
   who: string,
   limits: readonly Limiter[],
   judge: (body: unknown) => Verdict = () => 'ok',
+  question?: object,
 ): Promise<unknown> {
+  const post = question && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(question) }
   let busy = false
   for (let attempt = 0; attempt < TRIES; attempt++) {
     if (attempt > 0) limits[0]?.pause(400 * 2 ** attempt * (0.7 + Math.random() * 0.6))
@@ -54,6 +57,7 @@ export async function getJson(
     let body: unknown
     try {
       const res = await fetch(url, {
+        ...post,
         cache: 'no-store',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',

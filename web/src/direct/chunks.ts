@@ -163,7 +163,7 @@ export class ChunkStore {
     }
   }
 
-  /** Forgets the longest unused blocks. Kraken ones stay: they cannot be downloaded again. */
+  /** Forgets the longest unused blocks. Those of Kraken and Hyperliquid stay: they cannot be downloaded again. */
   private async prune(db: IDBDatabase): Promise<void> {
     const store = db.transaction('bars', 'readwrite').objectStore('bars')
     let excess = (await done(store.count())) - MAX_ROWS
@@ -172,7 +172,7 @@ export class ChunkStore {
     walk.onsuccess = () => {
       const cursor = walk.result
       if (!cursor || excess <= 0) return
-      if (!String(cursor.primaryKey).startsWith('kraken:')) {
+      if (!/^(kraken|hyperliquid):/.test(String(cursor.primaryKey))) {
         store.delete(cursor.primaryKey)
         excess--
       }
