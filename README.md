@@ -13,6 +13,19 @@ cd ~/wickit && git pull && bash scripts/deploy.sh
 
 It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The first Tailscale login to open it becomes the owner.
 
+### Without the NAS password
+
+Run this once on the VM. It asks for the NAS password one last time (to log in and for `sudo`):
+
+```sh
+cd ~/wickit && git pull && bash scripts/deploy.sh --no-password
+```
+
+From then on `bash scripts/deploy.sh` asks nothing. The key it makes can only update Wickit: the NAS runs its own copy of the installer for it,
+accepts no other command, and refuses an image file that carries another app's name. Its `sudo` rule covers that one script and nothing else.
+The NAS asks for the password once more when an update changes `compose.yaml` or the NAS scripts, or when a DSM update has removed the rule.
+`--remove` takes the key and the rule away.
+
 | | |
 |---|---|
 | Show what would happen | `bash scripts/deploy.sh --dry-run` |

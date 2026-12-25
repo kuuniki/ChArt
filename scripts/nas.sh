@@ -33,6 +33,9 @@ served() {
     mine && NF { print "something else"; exit }'
 }
 
+# Every name Docker knows an image by, with the image behind it.
+names() { docker images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v ':<none> ' | sort; }
+
 ours() { [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' wickit 2>/dev/null)" = wickit ]; }
 
 answers() {
@@ -50,6 +53,8 @@ if [ "$action" = remove ]; then
   if ours; then compose down; fi
   docker image rm wickit:current wickit:previous >/dev/null 2>&1 || true
   rm -f "$dir/compose.yaml" "$dir/compose.previous.yaml"
+  # The key that could update it goes too.
+  if [ -f "$here/nas-key.sh" ]; then sh "$here/nas-key.sh" remove; fi
   say "Wickit is off the NAS. Your data is still in $dir/data."
   exit 0
 fi
@@ -73,7 +78,35 @@ esac
 
 say 'Loading the new version'
 before="$(docker inspect -f '{{.Image}}' wickit 2>/dev/null || true)"
-gunzip -c "$here/image.tar.gz" | docker load -q
+docker image rm wickit:new >/dev/null 2>&1 || true
+names > "$here/names.before"
+# The file may bring one name, wickit:new. With any other it could take the place of another app's image
+# on the next start, so then every name goes back to how it was. A load that fails half way, or a dropped
+# connection, must not skip that: hence the output goes to a file and the signals wait.
+trap '' HUP INT PIPE TERM
+loaded=yes
+gunzip -c "$here/image.tar.gz" | docker load -q > "$here/load.log" 2>&1 || loaded=no
+names > "$here/names.after"
+grep -vxF -f "$here/names.after" "$here/names.before" | grep -v '^wickit:new ' > "$here/names.lost" || true
+grep -vxF -f "$here/names.before" "$here/names.after" | grep -v '^wickit:new ' > "$here/names.added" || true
+odd=no
+if [ -s "$here/names.lost" ] || [ -s "$here/names.added" ]; then
+  odd=yes
+  while read -r name _; do
+    if ! cut -d' ' -f1 "$here/names.before" | grep -qxF "$name"; then docker image rm "$name" >/dev/null 2>&1 || true; fi
+  done < "$here/names.added"
+  while read -r name id; do docker tag "$id" "$name" || true; done < "$here/names.lost"
+fi
+trap - HUP INT PIPE TERM
+cat "$here/load.log"
+if [ "$odd" = yes ] || [ "$loaded" = no ]; then
+  docker image rm wickit:new >/dev/null 2>&1 || true
+  if [ "$odd" = yes ]; then
+    die 'other image names changed while it loaded, so they were put back and Wickit was not updated. If another app was updating just then, run both updates again.'
+  fi
+  die 'the file could not be loaded.'
+fi
+docker image inspect wickit:new >/dev/null 2>&1 || die 'the file did not hold Wickit.'
 
 mkdir -p "$dir/data" "$dir/keys"
 # The app runs as user 1000 without any rights outside this folder.
