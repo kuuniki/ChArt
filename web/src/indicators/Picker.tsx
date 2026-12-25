@@ -160,7 +160,7 @@ export function IndicatorPicker() {
                 </button>
               </li>
             </ul>
-            {gridCount(layout.value.grid) > 1 && (
+            {gridCount(layout.value.grid) > 1 && chart.indicators.length > 0 && (
               <button type="button" class="button quiet copy-all" onClick={() => copyIndicators(chart.id)}>
                 Use these on all {gridCount(layout.value.grid)} charts
               </button>

@@ -25,6 +25,7 @@ import { activeLayer, addAim, addLayer, drawingsOf, magnet, tool } from '../stat
 import { chartAnchor, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, roomy, showToast } from '../state/ui'
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
 import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
+import { Line } from '../draw/ui/Glyph'
 import { alerts, moveAlert } from '../state/alerts'
 import { addController } from '../state/charts'
 import { picking, replayedUntil, replaying, startReplay } from '../state/replay'
@@ -70,6 +71,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const lib = indicators.value
   // Quotes follow regular hours; a chart with extended hours compares its own newest price.
   const newest = useSignal<number | null>(null)
+  const aim = useSignal<number | null>(null)
   const [ctl, setCtl] = useState<ChartController | null>(null)
   const [series, setSeries] = useState<BarSource | null>(null)
   const past = replaying.value
@@ -105,6 +107,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     c.onReading = (r) => {
       showReading(r, legend.current, price.current)
       newest.value = r.last?.[4] ?? null
+      aim.value = r.aim
       showIndicatorValues(rows.current, c, r)
     }
     c.onSplit = (split) => updateChart(id, { split })
@@ -206,9 +209,21 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
       onPointerDownCapture={() => selectChart(id)}
       onFocusCapture={() => selectChart(id)}
     >
-      <PaneHeader acting={swapped}>
+      <PaneHeader
+        acting={swapped}
+        fill={
+          !phone && gridCount(grid) > 1
+            ? () => {
+                maximised.value = full ? null : id
+              }
+            : undefined
+        }
+      >
         <button type="button" class="symbol" onClick={() => openSearch('chart')} title="Change symbol">
-          <b>{label}</b>
+          <b>
+            <span>{label}</span>
+            {phone && <Glyph shape="chevron" />}
+          </b>
           <small>{providerName(providerOf(symbol))}</small>
         </button>
         {phone && (
@@ -283,7 +298,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <button
               type="button"
               class="square"
-              title={full ? 'Back to the grid (Esc)' : 'Maximise'}
+              title={full ? 'Back to the grid (Esc)' : 'Maximise (or double-click the top bar)'}
               aria-label={full ? 'Back to the grid' : 'Maximise'}
               onClick={() => {
                 maximised.value = full ? null : id
@@ -332,7 +347,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         </div>
         {ctl && ((lib && some) || rivals.length > 0) && <IndicatorRows config={config} rivals={rivals} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
         {!phone && ctl && <Editing layer={ctl.drawings} />}
-        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} logo={logo} />}
+        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} logo={logo} aim={aim} />}
       </div>
       {phone && !wide && ctl && (
         <div class="phone-bar">
@@ -443,6 +458,26 @@ function PhoneTools({ config, draw }: { config: ChartConfig; draw: () => void })
   )
 }
 
+/** A finger has left the crosshair on a price: what a right click offers a mouse. */
+function AimButtons({ ctl, aim }: { ctl: ChartController; aim: ReadonlySignal<number | null> }) {
+  const at = (run: (price: number) => void) => () => {
+    const price = aim.peek()
+    if (price !== null) run(price)
+  }
+  return (
+    <>
+      <button type="button" class="tool aim" onClick={at((price) => (overlay.value = { kind: 'alert', id: null, price }))}>
+        <Icon name="bell" size={16} />
+        Alert here
+      </button>
+      <button type="button" class="tool aim" onClick={at((price) => ctl.drawings.addLevel(price))}>
+        <Line name="hline" />
+        Line here
+      </button>
+    </>
+  )
+}
+
 /** Dragging the price scale switches this off, and that is the only moment to offer it. */
 function AutoButton({ ctl }: { ctl: ChartController }) {
   return (
@@ -452,12 +487,16 @@ function AutoButton({ ctl }: { ctl: ChartController }) {
   )
 }
 
-function PaneHeader({ children, acting }: { children: ComponentChildren; acting: boolean }) {
+function PaneHeader({ children, acting, fill }: { children: ComponentChildren; acting: boolean; fill: (() => void) | undefined }) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const swiped = useRef(false)
   return (
     <header
       class={acting ? 'pane-header acting' : 'pane-header'}
+      // Twice on the bar itself, not on one of its buttons.
+      onDblClick={(e) => {
+        if (fill && !(e.target as Element).closest('button')) fill()
+      }}
       onPointerDown={(e) => {
         swiped.current = false
         // A swipe changes the chart, but not from under the buttons of a drawing.
@@ -636,6 +675,7 @@ function Overlays({
   label,
   phone,
   logo,
+  aim,
 }: {
   series: BarSource
   ctl: ChartController
@@ -643,8 +683,11 @@ function Overlays({
   label: string
   phone: boolean
   logo: boolean
+  aim: ReadonlySignal<number | null>
 }) {
   const [slow, setSlow] = useState(false)
+  // Whether there is a price at all, so that a moving finger does not redraw this.
+  const armed = useComputed(() => aim.value !== null)
   const state = series.state.value
   const older = series.older.value
   const away = ctl.away.value
@@ -733,6 +776,9 @@ function Overlays({
           </button>
         )}
         {phone ? !ctl.autoScale.value && <AutoButton ctl={ctl} /> : <ScaleButtons ctl={ctl} config={config} />}
+        {phone && armed.value && !replaying.value && !picking.value && !ctl.drawings.tool.value && !ctl.drawings.selected.value && (
+          <AimButtons ctl={ctl} aim={aim} />
+        )}
       </div>
     </>
   )

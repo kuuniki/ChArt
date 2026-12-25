@@ -1,4 +1,4 @@
-import { gridName, type Layout, type Links } from '../lib/workspace'
+import { gridCount, gridName, type Layout, type Links } from '../lib/workspace'
 import {
   addLayout,
   deleteLayout,
@@ -68,18 +68,20 @@ export function LayoutsScreen() {
         <h2>Charts in “{current.name}”</h2>
         <GridPicker />
       </section>
-      <section class="group">
-        <h2>Link charts</h2>
-        {LINKS.filter((l) => l.key !== 'crosshair').map((l) => (
-          <button type="button" key={l.key} class="switch-row" role="switch" aria-checked={current.link[l.key]} onClick={() => toggleLink(l.key)}>
-            <span>
-              <b>{l.name}</b>
-              <small>{l.hint}</small>
-            </span>
-            <i class="switch" />
-          </button>
-        ))}
-      </section>
+      {gridCount(current.grid) > 1 && (
+        <section class="group">
+          <h2>Link charts</h2>
+          {LINKS.filter((l) => l.key !== 'crosshair').map((l) => (
+            <button type="button" key={l.key} class="switch-row" role="switch" aria-checked={current.link[l.key]} onClick={() => toggleLink(l.key)}>
+              <span>
+                <b>{l.name}</b>
+                <small>{l.hint}</small>
+              </span>
+              <i class="switch" />
+            </button>
+          ))}
+        </section>
+      )}
     </div>
   )
 }
