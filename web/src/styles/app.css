@@ -2742,3 +2742,76 @@ a.button {
     transition: none !important;
   }
 }
+
+/* Popular indicators, in the Add from TradingView sheet */
+.popular {
+  margin: 10px 6px 0;
+  padding: 4px 10px 12px;
+  border-top: 1px solid var(--seam);
+}
+.popular h3 {
+  margin: 0;
+  padding: 10px 4px 2px;
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--ash);
+}
+.popular-intro {
+  margin: 0 4px 10px;
+  font-size: var(--small);
+  color: var(--ash);
+}
+.popular-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+.popular-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: max(48px, var(--hit));
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--seam);
+  color: var(--linen);
+  text-align: left;
+}
+.popular-list small {
+  font-size: var(--small);
+  color: var(--ash);
+}
+.popular-list:disabled {
+  opacity: 0.5;
+}
+.popular-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 4px 0;
+  font-size: var(--small);
+  color: var(--ash);
+}
+.popular-failed {
+  margin: 10px 4px 0;
+  font-size: var(--small);
+}
+.popular-failed p {
+  margin: 0 0 6px;
+}
+.popular-failed ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.popular-failed li {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-top: 1px solid var(--seam);
+}
+.popular-failed li small {
+  color: var(--ash);
+}

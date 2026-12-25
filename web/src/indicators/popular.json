@@ -1,0 +1,5562 @@
+[
+{
+"rank": 1,
+"name": "Squeeze Momentum Indicator [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;175",
+"link": "https://www.tradingview.com/script/nqQ1DT5a/",
+"periods": [
+"all"
+],
+"boosts": 120252
+},
+{
+"rank": 2,
+"name": "SuperTrend",
+"author": "KivancOzbilgic",
+"part": "PUB;VfOPXWDHDPhORvJYRTcuHOyeqpOcRR45",
+"link": "https://www.tradingview.com/script/r6dAP7yi/",
+"periods": [
+"all"
+],
+"boosts": 88308
+},
+{
+"rank": 3,
+"name": "MacD Custom Indicator-Multiple Time Frame+All Available Options!",
+"author": "ChrisMoody",
+"part": "PUB;40",
+"link": "https://www.tradingview.com/script/OQx7vju0/",
+"periods": [
+"all"
+],
+"boosts": 83596
+},
+{
+"rank": 4,
+"name": "Market Structure Break & Order Block by EmreKb",
+"author": "EmreKb",
+"part": "PUB;3a1fb6197f314eb2912194d70934bf7e",
+"link": "https://www.tradingview.com/script/DkE7UniD/",
+"periods": [
+"all"
+],
+"boosts": 67766
+},
+{
+"rank": 5,
+"name": "CM_Williams_Vix_Fix  Finds Market Bottoms",
+"author": "ChrisMoody",
+"part": "PUB;239",
+"link": "https://www.tradingview.com/script/og7JPrRA/",
+"periods": [
+"all"
+],
+"boosts": 66818
+},
+{
+"rank": 6,
+"name": "UT Bot Alerts",
+"author": "QuantNomad",
+"part": "PUB;fvKf7ZbacOxo47bpXI9rDSN0npXIk48x",
+"link": "https://www.tradingview.com/script/n8ss8BID/",
+"periods": [
+"all"
+],
+"boosts": 64884
+},
+{
+"rank": 7,
+"name": "ICT Killzones + Pivots [TFO]",
+"author": "tradeforopp",
+"part": "PUB;d0b8be94f1b042bf9f2cb20f92cefc57",
+"link": "https://www.tradingview.com/script/nW5oGfdO/",
+"periods": [
+"all"
+],
+"boosts": 63471
+},
+{
+"rank": 8,
+"name": "Indicator: WaveTrend Oscillator [WT]",
+"author": "LazyBear",
+"part": "PUB;1",
+"link": "https://www.tradingview.com/script/2KE8wTuF/",
+"periods": [
+"all"
+],
+"boosts": 62159
+},
+{
+"rank": 9,
+"name": "Support Resistance Channels",
+"author": "LonesomeTheBlue",
+"part": "PUB;9xd5ljxt0JLwYqt32Ve0lnIiRC0Yj9Z2",
+"link": "https://www.tradingview.com/script/Ej53t8Wv/",
+"periods": [
+"all"
+],
+"boosts": 50475
+},
+{
+"rank": 10,
+"name": "Support and Resistance (High Volume Boxes) [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;ad25fb10941f48b5bc2a44a6784040c6",
+"link": "https://www.tradingview.com/script/Uz2AJ0i4/",
+"periods": [
+"all"
+],
+"boosts": 48344
+},
+{
+"rank": 12,
+"name": "ADX and DI",
+"author": "BeikabuOyaji",
+"part": "PUB;932",
+"link": "https://www.tradingview.com/script/VTPMMOrx/",
+"periods": [
+"all"
+],
+"boosts": 45857
+},
+{
+"rank": 13,
+"name": "Order Block Finder (Experimental)",
+"author": "wugamlo",
+"part": "PUB;fVSb3j0I87LvTzPKrQTY5hDUEdsGdnm6",
+"link": "https://www.tradingview.com/script/R8g2YHdg/",
+"periods": [
+"all"
+],
+"boosts": 42900
+},
+{
+"rank": 15,
+"name": "Machine Learning: Lorentzian Classification",
+"author": "jdehorty",
+"part": "PUB;21f5ec5277b24ce6bc8dfc3fdb3eda10",
+"link": "https://www.tradingview.com/script/WhBzgfDu/",
+"periods": [
+"all"
+],
+"boosts": 38473
+},
+{
+"rank": 16,
+"name": "TMA Overlay",
+"author": "ArtyFXC",
+"part": "PUB;fbdefadd24d14a49a1f1e16a042fb2e7",
+"link": "https://www.tradingview.com/script/zX3fvduH/",
+"periods": [
+"all"
+],
+"boosts": 37456
+},
+{
+"rank": 17,
+"name": "Ultimate Moving Average-Multi-TimeFrame-7 MA Types",
+"author": "ChrisMoody",
+"part": "PUB;38",
+"link": "https://www.tradingview.com/script/OQs2lVvr/",
+"periods": [
+"all"
+],
+"boosts": 36900
+},
+{
+"rank": 18,
+"name": "Candlestick Patterns Identified (updated 3/11/15)",
+"author": "repo32",
+"part": "PUB;1082",
+"link": "https://www.tradingview.com/script/vcsWo8mh/",
+"periods": [
+"all"
+],
+"boosts": 35407
+},
+{
+"rank": 19,
+"name": "Smart Money Breakout Channels [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;8c2d234156044effa75d531d82b247b3",
+"link": "https://www.tradingview.com/script/Hvk5WzPi/",
+"periods": [
+"all"
+],
+"boosts": 34999
+},
+{
+"rank": 20,
+"name": "Breakout Probability (Expo)",
+"author": "Zeiierman",
+"part": "PUB;b74788b7aa7146ecad34c590a001f8a8",
+"link": "https://www.tradingview.com/script/Qt7fqntR/",
+"periods": [
+"all"
+],
+"boosts": 33583
+},
+{
+"rank": 21,
+"name": "Fibonacci Bollinger Bands",
+"author": "Rashad",
+"part": "PUB;2835",
+"link": "https://www.tradingview.com/script/qIKR3tbN/",
+"periods": [
+"all"
+],
+"boosts": 33252
+},
+{
+"rank": 23,
+"name": "Machine Learning Adaptive SuperTrend [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;84c58fb9947d4713a23d145d97e74d28",
+"link": "https://www.tradingview.com/script/CLk71Qgy/",
+"periods": [
+"all"
+],
+"boosts": 31915
+},
+{
+"rank": 24,
+"name": "Divergence for Many Indicators v4",
+"author": "LonesomeTheBlue",
+"part": "PUB;5xi4DbWeuIQrU0Fx6ZKiI2odDvIW9q2j",
+"link": "https://www.tradingview.com/script/n8AGnIZd/",
+"periods": [
+"all"
+],
+"boosts": 31101
+},
+{
+"rank": 25,
+"name": "Chandelier Exit [everget]",
+"author": "everget",
+"part": "PUB;2YTE3ybw6dfE6uqf2Dq8xazUWzCUrwXm",
+"link": "https://www.tradingview.com/script/AqXxNS7j/",
+"periods": [
+"all"
+],
+"boosts": 31022
+},
+{
+"rank": 26,
+"name": "EMA 20/50/100/200",
+"author": "drsweets",
+"part": "PUB;WzGi7PQBB1HQofcRJ0mq6vxEpIlsHWvw",
+"link": "https://www.tradingview.com/script/48ZWvclR/",
+"periods": [
+"all"
+],
+"boosts": 30594
+},
+{
+"rank": 27,
+"name": "AlphaTrend",
+"author": "KivancOzbilgic",
+"part": "PUB;a6b9fdb570244e3db61b0e74ddbba94f",
+"link": "https://www.tradingview.com/script/o50NYLAZ/",
+"periods": [
+"all"
+],
+"boosts": 30477
+},
+{
+"rank": 28,
+"name": "Pivot Point Supertrend",
+"author": "LonesomeTheBlue",
+"part": "PUB;HN4w1eNW3B9HP5oSa2MNMIHMYUqLPHUT",
+"link": "https://www.tradingview.com/script/L0AIiLvH/",
+"periods": [
+"all"
+],
+"boosts": 30160
+},
+{
+"rank": 29,
+"name": "CM Sling Shot System",
+"author": "ChrisMoody",
+"part": "PUB;595",
+"link": "https://www.tradingview.com/script/GE7tSQK1/",
+"periods": [
+"all"
+],
+"boosts": 30122
+},
+{
+"rank": 30,
+"name": "Super OrderBlock / FVG / BoS Tools by makuchaku & eFe",
+"author": "makuchaku",
+"part": "PUB;0f06a7f8e33f4596aa09f01e1bd44324",
+"link": "https://www.tradingview.com/script/aZACDmTC/",
+"periods": [
+"all"
+],
+"boosts": 29884
+},
+{
+"rank": 31,
+"name": "Trend Lines v2",
+"author": "LonesomeTheBlue",
+"part": "PUB;Hug2Ew9Kbt54uj1v6afTSSCd3Zw8iJAg",
+"link": "https://www.tradingview.com/script/eXUYLaGv/",
+"periods": [
+"all"
+],
+"boosts": 29789
+},
+{
+"rank": 32,
+"name": "Support Resistance - Dynamic v2",
+"author": "LonesomeTheBlue",
+"part": "PUB;svbUudRasDCWzr86ZxLrL2erJrnv0h1x",
+"link": "https://www.tradingview.com/script/va09eWAp/",
+"periods": [
+"all"
+],
+"boosts": 29754
+},
+{
+"rank": 34,
+"name": "Madrid Moving Average Ribbon",
+"author": "Madrid",
+"part": "PUB;1025",
+"link": "https://www.tradingview.com/script/1JKqmEKy/",
+"periods": [
+"all"
+],
+"boosts": 28482
+},
+{
+"rank": 35,
+"name": "CM_Price-Action-Bars-Price Patterns That Work!",
+"author": "ChrisMoody",
+"part": "PUB;859",
+"link": "https://www.tradingview.com/script/GHnJs0X8/",
+"periods": [
+"all"
+],
+"boosts": 28239
+},
+{
+"rank": 36,
+"name": "Breakout Finder",
+"author": "LonesomeTheBlue",
+"part": "PUB;tBtxZldBRqLI8PulXt2E03wwI3rVDQBO",
+"link": "https://www.tradingview.com/script/EvkXjgyw/",
+"periods": [
+"all"
+],
+"boosts": 28124
+},
+{
+"rank": 37,
+"name": "Order Blocks | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;1675b2b8e313444fa43929cb5157efeb",
+"link": "https://www.tradingview.com/script/bLdpFVuq/",
+"periods": [
+"all"
+],
+"boosts": 28074
+},
+{
+"rank": 38,
+"name": "Volume-based Support & Resistance Zones",
+"author": "tommyf1001",
+"part": "PUB;ad6964d5ee8b461eaaa38843902fac05",
+"link": "https://www.tradingview.com/script/S2ClgBm5/",
+"periods": [
+"all"
+],
+"boosts": 28014
+},
+{
+"rank": 39,
+"name": "Volume Profile / Fixed Range",
+"author": "LonesomeTheBlue",
+"part": "PUB;aea729456b7a44e09661b70ce9e4e987",
+"link": "https://www.tradingview.com/script/kIY0znXs/",
+"periods": [
+"all"
+],
+"boosts": 27946
+},
+{
+"rank": 41,
+"name": "RSI Candles",
+"author": "glaz",
+"part": "PUB;131",
+"link": "https://www.tradingview.com/script/RADlhsKE/",
+"periods": [
+"all"
+],
+"boosts": 27838
+},
+{
+"rank": 43,
+"name": "FVG Order Blocks [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;64decdabc47b41fc9f7bce1d79355f4b",
+"link": "https://www.tradingview.com/script/xy4EFLtD/",
+"periods": [
+"all"
+],
+"boosts": 27554
+},
+{
+"rank": 44,
+"name": "Volume Flow Indicator [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;128",
+"link": "https://www.tradingview.com/script/MhlDpfdS/",
+"periods": [
+"all"
+],
+"boosts": 27522
+},
+{
+"rank": 45,
+"name": "DIY Custom Strategy Builder  [ZP] - v1",
+"author": "zpayab",
+"part": "PUB;2548e0527235477d8df1bac373300a21",
+"link": "https://www.tradingview.com/script/Oun5v3Zq/",
+"periods": [
+"all"
+],
+"boosts": 27220
+},
+{
+"rank": 46,
+"name": "Volume Profile",
+"author": "kv4coins",
+"part": "PUB;X0dKLxdLh46AZbqGl3Bgxb83fo9oWlDe",
+"link": "https://www.tradingview.com/script/r3VrWAO4/",
+"periods": [
+"all"
+],
+"boosts": 26838
+},
+{
+"rank": 47,
+"name": "VuManChu Cipher B + Divergences",
+"author": "vumanchu",
+"part": "PUB;uA35GeckoTA2EfgI63SD2WCSmca4njxp",
+"link": "https://www.tradingview.com/script/Msm4SjwI/",
+"periods": [
+"all"
+],
+"boosts": 25306
+},
+{
+"rank": 48,
+"name": "Market sessions and Volume profile - By Leviathan",
+"author": "LeviathanCapital",
+"part": "PUB;c85c28c18a5649cdbf5f1c62cf4d3e18",
+"link": "https://www.tradingview.com/script/tV3rCaJ9/",
+"periods": [
+"all"
+],
+"boosts": 25131
+},
+{
+"rank": 49,
+"name": "CM RSI-2 Strategy Lower Indicator",
+"author": "ChrisMoody",
+"part": "PUB;568",
+"link": "https://www.tradingview.com/script/xOm7jSPf/",
+"periods": [
+"all"
+],
+"boosts": 24771
+},
+{
+"rank": 50,
+"name": "CM_Pivot Points_M-W-D-4H-1H_Filtered",
+"author": "ChrisMoody",
+"part": "PUB;734",
+"link": "https://www.tradingview.com/script/kqKEuQpn/",
+"periods": [
+"all"
+],
+"boosts": 24687
+},
+{
+"rank": 51,
+"name": "Bjorgum Key Levels",
+"author": "Bjorgum",
+"part": "PUB;4b01e35c240b44d4ad703481234c238c",
+"link": "https://www.tradingview.com/script/CapG3ivf/",
+"periods": [
+"all"
+],
+"boosts": 24449
+},
+{
+"rank": 52,
+"name": "Support and Resistance Power Channel [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;0289c3686c524422b41ccb01bbdf1bae",
+"link": "https://www.tradingview.com/script/6WDeQiyp/",
+"periods": [
+"all"
+],
+"boosts": 24252
+},
+{
+"rank": 53,
+"name": "WaveTrend with Crosses [LazyBear]",
+"author": "lonestar108",
+"part": "PUB;2295",
+"link": "https://www.tradingview.com/script/jFQn4jYZ/",
+"periods": [
+"all"
+],
+"boosts": 23947
+},
+{
+"rank": 55,
+"name": "Volume Profile, Pivot Anchored by DGT",
+"author": "dgtrd",
+"part": "PUB;3d8b91f226af41dfa36df2db1c21ae80",
+"link": "https://www.tradingview.com/script/utCRHZeP/",
+"periods": [
+"all"
+],
+"boosts": 23418
+},
+{
+"rank": 56,
+"name": "Price Action - Support & Resistance by DGT",
+"author": "dgtrd",
+"part": "PUB;zCrz43Vfz0P29jbN45EG7X3ySJ7YRGBs",
+"link": "https://www.tradingview.com/script/Z1byay68/",
+"periods": [
+"all"
+],
+"boosts": 23318
+},
+{
+"rank": 57,
+"name": "Hull Suite",
+"author": "InSilico",
+"part": "PUB;tAMed007BRbJ7g7QbaMNgynd1CGusK5b",
+"link": "https://www.tradingview.com/script/hg92pFwS/",
+"periods": [
+"all"
+],
+"boosts": 23284
+},
+{
+"rank": 58,
+"name": "CM Stochastic Multi-TimeFrame",
+"author": "ChrisMoody",
+"part": "PUB;648",
+"link": "https://www.tradingview.com/script/Wylw98ue/",
+"periods": [
+"all"
+],
+"boosts": 23145
+},
+{
+"rank": 59,
+"name": "Optimized Trend Tracker",
+"author": "KivancOzbilgic",
+"part": "PUB;NBOLc1UjIKuxR1GvpdezORPeqIhY7FpU",
+"link": "https://www.tradingview.com/script/zVhoDQME/",
+"periods": [
+"all"
+],
+"boosts": 23111
+},
+{
+"rank": 61,
+"name": "CM_Ultimate RSI Multi Time Frame",
+"author": "ChrisMoody",
+"part": "PUB;454",
+"link": "https://www.tradingview.com/script/mBKF9wUj/",
+"periods": [
+"all"
+],
+"boosts": 22622
+},
+{
+"rank": 62,
+"name": "Scalping PullBack Tool R1 by JustUncleL",
+"author": "JustUncleL",
+"part": "PUB;XnU5RtE4HZzxp4s1anV1LICs5CNFGPqj",
+"link": "https://www.tradingview.com/script/n1co3drh/",
+"periods": [
+"all"
+],
+"boosts": 22444
+},
+{
+"rank": 64,
+"name": "Volume Profile Free Ultra SLI (100 Levels Value Area VWAP) - RRB",
+"author": "RagingRocketBull",
+"part": "PUB;TFpVVPsMEJV84zM8wHIBQVCZ79v6beC8",
+"link": "https://www.tradingview.com/script/W5N54CeR/",
+"periods": [
+"all"
+],
+"boosts": 21359
+},
+{
+"rank": 65,
+"name": "TonyUX EMA Scalper - Buy / Sell",
+"author": "tux",
+"part": "PUB;1353",
+"link": "https://www.tradingview.com/script/egfSfN1y/",
+"periods": [
+"all"
+],
+"boosts": 21318
+},
+{
+"rank": 66,
+"name": "Moving Average Cross Alert, Multi-Timeframe (MTF) (by ChartArt)",
+"author": "ChartArt",
+"part": "PUB;1767",
+"link": "https://www.tradingview.com/script/bcWGvngm/",
+"periods": [
+"all"
+],
+"boosts": 21221
+},
+{
+"rank": 67,
+"name": "Trendline Breakouts With Targets [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;6da713fee6b24382b151242664028a26",
+"link": "https://www.tradingview.com/script/hb6J9iHI/",
+"periods": [
+"all"
+],
+"boosts": 21122
+},
+{
+"rank": 70,
+"name": "Volume Profile and Volume Indicator by DGT",
+"author": "dgtrd",
+"part": "PUB;c1dcc1dff3444471bd5d2ee90172efd3",
+"link": "https://www.tradingview.com/script/Qwj6TO5I/",
+"periods": [
+"all"
+],
+"boosts": 20845
+},
+{
+"rank": 72,
+"name": "ZigZag++",
+"author": "DevLucem",
+"part": "PUB;ut1T8n2nhY3cjgArO4iFqk4n0M9ssI1d",
+"link": "https://www.tradingview.com/script/lj8djt1n/",
+"periods": [
+"all"
+],
+"boosts": 20707
+},
+{
+"rank": 73,
+"name": "Self-Aware Trend System [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;0f80bcf05d544d4c98fde06faab1c976",
+"link": "https://www.tradingview.com/script/sXFWVpmg/",
+"periods": [
+"all"
+],
+"boosts": 20643
+},
+{
+"rank": 74,
+"name": "FluidTrades - SMC Lite ",
+"author": "Pmgjiv",
+"part": "PUB;d9468395db924b82bf9498ee0421f9e4",
+"link": "https://www.tradingview.com/script/YdtBEh4F/",
+"periods": [
+"all"
+],
+"boosts": 20582
+},
+{
+"rank": 75,
+"name": "Turtle Trade Channels Indicator TUTCI",
+"author": "KivancOzbilgic",
+"part": "PUB;bJJwSZT5xjKcB1DSFtN3hXQfdb4sEoAu",
+"link": "https://www.tradingview.com/script/pB5nv16J/",
+"periods": [
+"all"
+],
+"boosts": 20529
+},
+{
+"rank": 76,
+"name": "RSI Divergence",
+"author": "Shizaru",
+"part": "PUB;Q55lng135i6ifu3s8GxaqloGDawEiTep",
+"link": "https://www.tradingview.com/script/fH6e5TuN/",
+"periods": [
+"all"
+],
+"boosts": 20515
+},
+{
+"rank": 77,
+"name": "Buy Sell Signal",
+"author": "kelfry98",
+"part": "PUB;92a018ea21ef4b9886e810a7fea6968d",
+"link": "https://www.tradingview.com/script/I6ZhnRNd/",
+"periods": [
+"all"
+],
+"boosts": 19995
+},
+{
+"rank": 78,
+"name": "Profit Maximizer PMax",
+"author": "KivancOzbilgic",
+"part": "PUB;ps6kWkOWqLJPZhvTAj2ORDYjN1ewE9gA",
+"link": "https://www.tradingview.com/script/sU9molfV/",
+"periods": [
+"all"
+],
+"boosts": 19904
+},
+{
+"rank": 80,
+"name": "Indicator: Weis Wave Volume [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;216",
+"link": "https://www.tradingview.com/script/HFGx4ote/",
+"periods": [
+"all"
+],
+"boosts": 19207
+},
+{
+"rank": 81,
+"name": "Zero Lag Trend Signals (MTF) [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;d7eefaf9a1ea4811bb0cbc0c1d9a7334",
+"link": "https://www.tradingview.com/script/tHK4O1Fi/",
+"periods": [
+"all"
+],
+"boosts": 19195
+},
+{
+"rank": 82,
+"name": "Ichimoku",
+"author": "HPotter",
+"part": "PUB;68",
+"link": "https://www.tradingview.com/script/UEZssUBB/",
+"periods": [
+"all"
+],
+"boosts": 19075
+},
+{
+"rank": 83,
+"name": "VDUB_BINARY_PRO_3_V2  FINAL + Strategy",
+"author": "vdubus",
+"part": "PUB;1335",
+"link": "https://www.tradingview.com/script/Qeq1OFuM/",
+"periods": [
+"all"
+],
+"boosts": 18410
+},
+{
+"rank": 84,
+"name": "CM MACD Custom Indicator - Multiple Time Frame - V2",
+"author": "ChrisMoody",
+"part": "PUB;f9af35aecc5d410a8c5eced2aa5417df",
+"link": "https://www.tradingview.com/script/XFr7xHqZ/",
+"periods": [
+"all"
+],
+"boosts": 18266
+},
+{
+"rank": 85,
+"name": "Precision Sniper [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;1fc29950178c42a1a88f52a18161dd53",
+"link": "https://www.tradingview.com/script/IZj18oYZ/",
+"periods": [
+"all"
+],
+"boosts": 18258
+},
+{
+"rank": 86,
+"name": "Fibonacci Extension / Retracement / Pivot Points by DGT",
+"author": "dgtrd",
+"part": "PUB;smOGfR6p3nRIFHGkaKqbV9wWl8bFcUmA",
+"link": "https://www.tradingview.com/script/FWYQ4vTk/",
+"periods": [
+"all"
+],
+"boosts": 18182
+},
+{
+"rank": 87,
+"name": "FX Market Sessions",
+"author": "boitoki",
+"part": "PUB;3KZoMPYziyb4zHtK43htj9OetbgOzDRP",
+"link": "https://www.tradingview.com/script/IijBXaGM/",
+"periods": [
+"all"
+],
+"boosts": 18106
+},
+{
+"rank": 88,
+"name": "FXN - Asian Session Range",
+"author": "RobMinty",
+"part": "PUB;jNLZBfpYDOA3zFHJXTusK3CD7dbsi4sk",
+"link": "https://www.tradingview.com/script/9o6kQF9j/",
+"periods": [
+"all"
+],
+"boosts": 17911
+},
+{
+"rank": 89,
+"name": "Supply & Demand (MTF) | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;7fb4bff2291a4034b9daca1df70c4065",
+"link": "https://www.tradingview.com/script/yq3DJDMc/",
+"periods": [
+"all"
+],
+"boosts": 17831
+},
+{
+"rank": 91,
+"name": "Support Resistance Interactive",
+"author": "LonesomeTheBlue",
+"part": "PUB;0bbbfae33e85414ca82f017c707e7e39",
+"link": "https://www.tradingview.com/script/irqbPJsI/",
+"periods": [
+"all"
+],
+"boosts": 17803
+},
+{
+"rank": 92,
+"name": "Divergence for many indicator v3",
+"author": "LonesomeTheBlue",
+"part": "PUB;32RglIImMggZoS8URUje26840e8Kj8Ac",
+"link": "https://www.tradingview.com/script/iN9FTv45/",
+"periods": [
+"all"
+],
+"boosts": 17632
+},
+{
+"rank": 93,
+"name": "SSL Hybrid",
+"author": "Mihkel00",
+"part": "PUB;ZytqOjqg7LTtinPoslFgHUVp4BE0tgdZ",
+"link": "https://www.tradingview.com/script/C3MlAWCw/",
+"periods": [
+"all"
+],
+"boosts": 17629
+},
+{
+"rank": 94,
+"name": "Linear Regression Channel",
+"author": "LonesomeTheBlue",
+"part": "PUB;jiDgL4o6Qxmpn0uOAMy46uK3NBhGDNhx",
+"link": "https://www.tradingview.com/script/efXI515C/",
+"periods": [
+"all"
+],
+"boosts": 17604
+},
+{
+"rank": 95,
+"name": "VuManChu Swing Free",
+"author": "Jazal",
+"part": "PUB;eCVFctFlqpt475hG8Qw7yYA89NxMtSGa",
+"link": "https://www.tradingview.com/script/q23anHmP/",
+"periods": [
+"all"
+],
+"boosts": 17343
+},
+{
+"rank": 96,
+"name": "Trend Targets [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;92ff5628d7c643419a350022e0e3866c",
+"link": "https://www.tradingview.com/script/OXsSm5NV/",
+"periods": [
+"all"
+],
+"boosts": 17337
+},
+{
+"rank": 97,
+"name": "QQE signals",
+"author": "colinmck",
+"part": "PUB;EhBrwQPjZ1cE1oo4D8LLRpWDfSgqyNpC",
+"link": "https://www.tradingview.com/script/7R6ZxyZu/",
+"periods": [
+"all"
+],
+"boosts": 17315
+},
+{
+"rank": 99,
+"name": "Order Blocks with signals",
+"author": "vuetratrading",
+"part": "PUB;0df0d45ee6034863bd8ab8d28958e78f",
+"link": "https://www.tradingview.com/script/x1krAh2y/",
+"periods": [
+"all"
+],
+"boosts": 17221
+},
+{
+"rank": 102,
+"name": "SuperTrend EXPLORER / SCREENER",
+"author": "KivancOzbilgic",
+"part": "PUB;V4MsmtCeKst4Jd2u5Umd2lVonBlJJH18",
+"link": "https://www.tradingview.com/script/3HnFEllx/",
+"periods": [
+"all"
+],
+"boosts": 16866
+},
+{
+"rank": 103,
+"name": "Elliot Wave Oscillator",
+"author": "koryu",
+"part": "PUB;r4MVRjtjDcVI3sDa8oVxFyQJELap4dgq",
+"link": "https://www.tradingview.com/script/VNJP71tP/",
+"periods": [
+"all"
+],
+"boosts": 16777
+},
+{
+"rank": 104,
+"name": "Adaptive Trend Finder (log)",
+"author": "Julien_Exe",
+"part": "PUB;ba9f13f5202641d98be870489b624af2",
+"link": "https://www.tradingview.com/script/tk7fHng9/",
+"periods": [
+"all"
+],
+"boosts": 16707
+},
+{
+"rank": 105,
+"name": "Dynamic Swing Anchored VWAP (Zeiierman)",
+"author": "Zeiierman",
+"part": "PUB;e77a7e595ef04d0bab233736e5c1f6ff",
+"link": "https://www.tradingview.com/script/SxgyrEde/",
+"periods": [
+"all"
+],
+"boosts": 16677
+},
+{
+"rank": 106,
+"name": "[RS]Support and Resistance V0",
+"author": "RicardoSantos",
+"part": "PUB;1505",
+"link": "https://www.tradingview.com/script/JWdq2Bni/",
+"periods": [
+"all"
+],
+"boosts": 16585
+},
+{
+"rank": 107,
+"name": "Range Filter Buy and Sell 5min - guikroth version",
+"author": "PHVNTOM_TRADER",
+"part": "PUB;65cb6743381a42b5920a6cf523579644",
+"link": "https://www.tradingview.com/script/J8GzFGfD/",
+"periods": [
+"all"
+],
+"boosts": 16176
+},
+{
+"rank": 108,
+"name": "RSI cyclic smoothed v2",
+"author": "StockMarketCycles",
+"part": "PUB;ckgSq3I4CYTbgGF4qcBx8hRXOWpX8LuB",
+"link": "https://www.tradingview.com/script/TmqiR1jp/",
+"periods": [
+"all"
+],
+"boosts": 16128
+},
+{
+"rank": 109,
+"name": "Key Levels SpacemanBTC IDWM",
+"author": "spacemanbtc",
+"part": "PUB;VW3auzbMUDNyp6nYwBPdIHtR4qPzKo3A",
+"link": "https://www.tradingview.com/script/PV6TowBV/",
+"periods": [
+"all"
+],
+"boosts": 16032
+},
+{
+"rank": 110,
+"name": "CM_Laguerre PPO PercentileRank Mkt Tops & Bottoms",
+"author": "ChrisMoody",
+"part": "PUB;676",
+"link": "https://www.tradingview.com/script/ngr0qRmw/",
+"periods": [
+"all"
+],
+"boosts": 16018
+},
+{
+"rank": 111,
+"name": "Hash Ribbons",
+"author": "capriole_charles",
+"part": "PUB;y0Ns0niVTf16Dgnb4tQLbqPYSkDJGsbb",
+"link": "https://www.tradingview.com/script/kT7jIvqv/",
+"periods": [
+"fill"
+],
+"boosts": 15852
+},
+{
+"rank": 112,
+"name": "Smart Money Concepts Probability (Expo)",
+"author": "Zeiierman",
+"part": "PUB;285cd9fa6f8941a69bdef37cf54ef6dc",
+"link": "https://www.tradingview.com/script/mBINsJlf/",
+"periods": [
+"fill"
+],
+"boosts": 15838
+},
+{
+"rank": 113,
+"name": "SMC Structures and FVG",
+"author": "LudoGH68",
+"part": "PUB;66371444778149c4a1d740ded93ffc74",
+"link": "https://www.tradingview.com/script/uJDx1aKO/",
+"periods": [
+"fill"
+],
+"boosts": 15831
+},
+{
+"rank": 114,
+"name": "CM_RSI Plus EMA",
+"author": "ChrisMoody",
+"part": "PUB;385",
+"link": "https://www.tradingview.com/script/LZGJt8sd/",
+"periods": [
+"fill"
+],
+"boosts": 15786
+},
+{
+"rank": 115,
+"name": "Indicator: OBV Oscillator",
+"author": "LazyBear",
+"part": "PUB;12",
+"link": "https://www.tradingview.com/script/Ox9gyUFA/",
+"periods": [
+"fill"
+],
+"boosts": 15686
+},
+{
+"rank": 116,
+"name": "Support Resistance Channels/Zones Multi Time Frame",
+"author": "LonesomeTheBlue",
+"part": "PUB;bec7ff8410ee4efd8637045bf0425bc1",
+"link": "https://www.tradingview.com/script/DrcEUv8C/",
+"periods": [
+"fill"
+],
+"boosts": 15646
+},
+{
+"rank": 117,
+"name": "Volumatic Variable Index Dynamic Average [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;04a9de6fcdeb4a34b6c82bf53358fdae",
+"link": "https://www.tradingview.com/script/llhVjhA5/",
+"periods": [
+"fill"
+],
+"boosts": 15575
+},
+{
+"rank": 118,
+"name": "CM Enhanced Ichimoku Cloud V5",
+"author": "ChrisMoody",
+"part": "PUB;664",
+"link": "https://www.tradingview.com/script/5IIzyO9L/",
+"periods": [
+"fill"
+],
+"boosts": 15489
+},
+{
+"rank": 119,
+"name": "UT Bot ",
+"author": "Yo_adriiiiaan",
+"part": "PUB;ra5bW3NfCYBvMNBUfDZ94xAyTn6f3Ae6",
+"link": "https://www.tradingview.com/script/whJATyGU/",
+"periods": [
+"fill"
+],
+"boosts": 15426
+},
+{
+"rank": 121,
+"name": "Market Sessions - By Leviathan",
+"author": "LeviathanCapital",
+"part": "PUB;885ed18fe2c14353ae57ef73235be4da",
+"link": "https://www.tradingview.com/script/hNpilzEG/",
+"periods": [
+"fill"
+],
+"boosts": 15369
+},
+{
+"rank": 124,
+"name": "VWAP Stdev Bands v2 Mod",
+"author": "TheYangGuizi",
+"part": "PUB;2741",
+"link": "https://www.tradingview.com/script/n1Ub6FXK/",
+"periods": [
+"fill"
+],
+"boosts": 15088
+},
+{
+"rank": 125,
+"name": "Mxwll Price Action Suite [Mxwll]",
+"author": "MXWLL-Capital-Trading",
+"part": "PUB;e3ba0cfecd02415c8ab98fe0e4c10eb9",
+"link": "https://www.tradingview.com/script/d2nMoLMK/",
+"periods": [
+"fill"
+],
+"boosts": 15042
+},
+{
+"rank": 127,
+"name": "Simple Moving Averages",
+"author": "stocksinboxx",
+"part": "PUB;kWRFasqqymAq56dUJNmDbMqN55wBFWPa",
+"link": "https://www.tradingview.com/script/LKj0nNCS/",
+"periods": [
+"fill"
+],
+"boosts": 14782
+},
+{
+"rank": 128,
+"name": "Pivot Points High Low Multi Time Frame",
+"author": "LonesomeTheBlue",
+"part": "PUB;075b5a573ea1404981410246807a1f90",
+"link": "https://www.tradingview.com/script/w2cENzrs/",
+"periods": [
+"fill"
+],
+"boosts": 14748
+},
+{
+"rank": 129,
+"name": "Moving Average Colored EMA/SMA",
+"author": "repo32",
+"part": "PUB;1581",
+"link": "https://www.tradingview.com/script/pJ2ndFEf/",
+"periods": [
+"fill"
+],
+"boosts": 14698
+},
+{
+"rank": 130,
+"name": "Linear Regression Oscillator [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;d8ac464cee1948a7a8ba67eaf8c01dc7",
+"link": "https://www.tradingview.com/script/MyKmv8br/",
+"periods": [
+"fill"
+],
+"boosts": 14649
+},
+{
+"rank": 131,
+"name": "RSI (Kernel Optimized) | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;427926d08fa04164bef1aef650df97ea",
+"link": "https://www.tradingview.com/script/qNDaKOxR/",
+"periods": [
+"fill"
+],
+"boosts": 14523
+},
+{
+"rank": 132,
+"name": "Support and Resistance (MTF) | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;dd048626775f4320945bb6cef5bad0cf",
+"link": "https://www.tradingview.com/script/3WgfGErN/",
+"periods": [
+"fill"
+],
+"boosts": 14445
+},
+{
+"rank": 133,
+"name": "Fibonacci Trend [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;8143a07641de4d43be04c81f85649473",
+"link": "https://www.tradingview.com/script/Lrpet5VK/",
+"periods": [
+"fill"
+],
+"boosts": 14275
+},
+{
+"rank": 134,
+"name": "QQE MOD",
+"author": "Mihkel00",
+"part": "PUB;ZGFHCMyX9M60JbFJrfsgxUjGrUYtSlLg",
+"link": "https://www.tradingview.com/script/TpUW4muw/",
+"periods": [
+"fill"
+],
+"boosts": 14235
+},
+{
+"rank": 135,
+"name": "Ripster EMA Clouds",
+"author": "ripster47",
+"part": "PUB;WDTgkTfs2ef2dOLptwW5Ch4WYZoNlmq5",
+"link": "https://www.tradingview.com/script/7LPOiiMN/",
+"periods": [
+"fill"
+],
+"boosts": 14201
+},
+{
+"rank": 136,
+"name": "MACD Crossover",
+"author": "HPotter",
+"part": "PUB;129",
+"link": "https://www.tradingview.com/script/oMMT8OQZ/",
+"periods": [
+"fill"
+],
+"boosts": 14155
+},
+{
+"rank": 137,
+"name": "Volume Orderbook (Expo)",
+"author": "Zeiierman",
+"part": "PUB;e21fb87fa9a640efad4df9c37f1bb440",
+"link": "https://www.tradingview.com/script/CVsC5pw9/",
+"periods": [
+"fill"
+],
+"boosts": 14145
+},
+{
+"rank": 138,
+"name": "Sniper Entry/Exit with SL&TP by KhanSaab V.02",
+"author": "TheKhanSaahab",
+"part": "PUB;590cca86989c4dfeb7ed9b2b0d509f2e",
+"link": "https://www.tradingview.com/script/HBDcHSB7/",
+"periods": [
+"fill"
+],
+"boosts": 14052
+},
+{
+"rank": 140,
+"name": "TV Community Algo",
+"author": "HomelessLemon",
+"part": "PUB;dEKjQ3Opwnpu7EDqkXaTI5zjExMcxrOL",
+"link": "https://www.tradingview.com/script/rGeVujek/",
+"periods": [
+"fill"
+],
+"boosts": 13977
+},
+{
+"rank": 141,
+"name": "Swing Profile [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;f8ca6c42838a4cc5b2123e0fdab76f0b",
+"link": "https://www.tradingview.com/script/gFlv7t7R/",
+"periods": [
+"fill"
+],
+"boosts": 13948
+},
+{
+"rank": 142,
+"name": "SuperTrend [everget]",
+"author": "everget",
+"part": "PUB;nlyrgnVJ8Zrisan2g01Sfv5x9RBKvpPL",
+"link": "https://www.tradingview.com/script/VLWVV7tH/",
+"periods": [
+"fill"
+],
+"boosts": 13862
+},
+{
+"rank": 143,
+"name": "Trend Type Indicator by BobRivera990",
+"author": "BobRivera990",
+"part": "PUB;6wEi0chxVOS0qB6pQJqBBRZunetdvhnK",
+"link": "https://www.tradingview.com/script/zsDLpeBT/",
+"periods": [
+"fill"
+],
+"boosts": 13622
+},
+{
+"rank": 144,
+"name": "Three Moving Averages [AdventTrading]",
+"author": "AdventTrading",
+"part": "PUB;iRcDB7kRWkfRDqo92l5AN0C9zeCVHGXh",
+"link": "https://www.tradingview.com/script/reIK2us9/",
+"periods": [
+"fill"
+],
+"boosts": 13614
+},
+{
+"rank": 145,
+"name": "Auto Fib",
+"author": "TheYangGuizi",
+"part": "PUB;2770",
+"link": "https://www.tradingview.com/script/e9AvttKQ/",
+"periods": [
+"fill"
+],
+"boosts": 13605
+},
+{
+"rank": 146,
+"name": "Support Resistance - Dynamic",
+"author": "LonesomeTheBlue",
+"part": "PUB;jcOgGayH6s6Pl0pmtyLz7xNd16h4D50e",
+"link": "https://www.tradingview.com/script/cNak2A5M/",
+"periods": [
+"fill"
+],
+"boosts": 13590
+},
+{
+"rank": 147,
+"name": "Fibonacci levels",
+"author": "raymond_red_reddington",
+"part": "PUB;RHEhVHNx6ddM4oMFGNHNBIO8LUAHQSJ9",
+"link": "https://www.tradingview.com/script/1xScWVth/",
+"periods": [
+"fill"
+],
+"boosts": 13584
+},
+{
+"rank": 148,
+"name": "Zero-Lag MA Trend Levels [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;0ded7d1e366849b381499bbb2b2ce9a4",
+"link": "https://www.tradingview.com/script/pP2FhzAX/",
+"periods": [
+"fill"
+],
+"boosts": 13468
+},
+{
+"rank": 149,
+"name": "Linear Regression Candles",
+"author": "ugurvu",
+"part": "PUB;SOG0XjSrgOgpaxbXHrdA9WsDxHjo38q7",
+"link": "https://www.tradingview.com/script/hMaQO1FX/",
+"periods": [
+"fill"
+],
+"boosts": 13464
+},
+{
+"rank": 150,
+"name": "CM EMA Trend Bars",
+"author": "ChrisMoody",
+"part": "PUB;671",
+"link": "https://www.tradingview.com/script/o35E9sKr/",
+"periods": [
+"fill"
+],
+"boosts": 13423
+},
+{
+"rank": 152,
+"name": "Stochastic OTT",
+"author": "KivancOzbilgic",
+"part": "PUB;AipTVA0rcVre8qXWbAIiwdiPvTNKXz5I",
+"link": "https://www.tradingview.com/script/BK45kYNB/",
+"periods": [
+"fill"
+],
+"boosts": 13343
+},
+{
+"rank": 154,
+"name": "Quantitative Qualitative Estimation QQE",
+"author": "KivancOzbilgic",
+"part": "PUB;RQ8xEhyTgvJi9Vv8h8dEyC2dmlk1J0ho",
+"link": "https://www.tradingview.com/script/0vn4HZ7O/",
+"periods": [
+"fill"
+],
+"boosts": 13222
+},
+{
+"rank": 156,
+"name": "Bollinger Awesome Alert R1 by JustUncleL",
+"author": "JustUncleL",
+"part": "PUB;Flm5lSTnMsbi5IGhuBw8x5QgD9nB5Tvi",
+"link": "https://www.tradingview.com/script/QYCToBoN/",
+"periods": [
+"fill"
+],
+"boosts": 13099
+},
+{
+"rank": 157,
+"name": "Fibonacci Structure Engine [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;499986b4f95446bd858b6f9233e57a9f",
+"link": "https://www.tradingview.com/script/d7i2KmxR/",
+"periods": [
+"year"
+],
+"boosts": 13086
+},
+{
+"rank": 158,
+"name": "Deviation Trend Profile [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;1d610cc4055240a1a01743b225c58ccf",
+"link": "https://www.tradingview.com/script/6Wr1CEuo/",
+"periods": [
+"fill"
+],
+"boosts": 13004
+},
+{
+"rank": 159,
+"name": "Support and Resistance Logistic Regression | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;9d844269d6c9493594d64c11b59ebb81",
+"link": "https://www.tradingview.com/script/rS3xqWYx/",
+"periods": [
+"fill"
+],
+"boosts": 12955
+},
+{
+"rank": 160,
+"name": "SuperTrend + Relative Volume (Kernel Optimized)",
+"author": "fluxchart",
+"part": "PUB;47728a39dfea457aa07a603d40fbfa37",
+"link": "https://www.tradingview.com/script/31up9Ozt/",
+"periods": [
+"fill"
+],
+"boosts": 12830
+},
+{
+"rank": 161,
+"name": "ATR Stop Loss Finder",
+"author": "veryfid",
+"part": "PUB;d48234236f7345c09e3d9017f8c31070",
+"link": "https://www.tradingview.com/script/LgjsidVh/",
+"periods": [
+"fill"
+],
+"boosts": 12810
+},
+{
+"rank": 163,
+"name": "Momentum-based ZigZag (incl. QQE) NON-REPAINTING",
+"author": "Peter_O",
+"part": "PUB;38d39d2d6c4745beadc340130cbb09d9",
+"link": "https://www.tradingview.com/script/gY4ilk5N/",
+"periods": [
+"fill"
+],
+"boosts": 12747
+},
+{
+"rank": 165,
+"name": "Auto Pitchfork, Fib Retracement and Zig Zag by DGT",
+"author": "dgtrd",
+"part": "PUB;7VzIgCo5xrB1kTHG3jk0ExNpBzaQEIxg",
+"link": "https://www.tradingview.com/script/FnxXRrPG/",
+"periods": [
+"fill"
+],
+"boosts": 12694
+},
+{
+"rank": 167,
+"name": "Day Trading Booster by DGT",
+"author": "dgtrd",
+"part": "PUB;f3d01f07c7b04d449fc0d72dd2854b15",
+"link": "https://www.tradingview.com/script/bmkCcCIL/",
+"periods": [
+"fill"
+],
+"boosts": 12667
+},
+{
+"rank": 168,
+"name": "Saty ATR Levels",
+"author": "satymahajan",
+"part": "PUB;99165984ef224287a726a7f24576b530",
+"link": "https://www.tradingview.com/script/Ty6CMBw9/",
+"periods": [
+"fill"
+],
+"boosts": 12633
+},
+{
+"rank": 169,
+"name": "Market Structure - By Leviathan",
+"author": "LeviathanCapital",
+"part": "PUB;9ca1dae1ac6444088f98441fce6dfecc",
+"link": "https://www.tradingview.com/script/bXic0E3l/",
+"periods": [
+"fill"
+],
+"boosts": 12630
+},
+{
+"rank": 170,
+"name": "Supply and Demand Zones [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;6f46de6c8a034fbdb7425a575dd7d73d",
+"link": "https://www.tradingview.com/script/I0o8N7VW/",
+"periods": [
+"fill"
+],
+"boosts": 12565
+},
+{
+"rank": 171,
+"name": "Smart Money Volume Activity [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;699c36ad3114466ca5a9b1bf2955962f",
+"link": "https://www.tradingview.com/script/POrDlSAK/",
+"periods": [
+"fill"
+],
+"boosts": 12553
+},
+{
+"rank": 172,
+"name": "Global Liquidity Index",
+"author": "QuantitativeAlpha",
+"part": "PUB;1b7ae64e245e4b56aa0dbfe4ed5ec48a",
+"link": "https://www.tradingview.com/script/lG8KoR4f/",
+"periods": [
+"fill"
+],
+"boosts": 12505
+},
+{
+"rank": 173,
+"name": "Support/Resistance V2 Indicator",
+"author": "BarsStallone",
+"part": "PUB;ppvwEBxZqpHAYMlAb3Bc6AzLH1706iEq",
+"link": "https://www.tradingview.com/script/JAW0oW7R/",
+"periods": [
+"fill"
+],
+"boosts": 12486
+},
+{
+"rank": 174,
+"name": "Target Trend [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;a4acd48b05c34822ba9c3cb11b35cd25",
+"link": "https://www.tradingview.com/script/QoUmKd1H/",
+"periods": [
+"fill"
+],
+"boosts": 12401
+},
+{
+"rank": 175,
+"name": "ORB - Opening Range Breakout",
+"author": "zzzcrypto123",
+"part": "PUB;xLXe22qQZCUf4xebZCMXNXcO4D7zY8J5",
+"link": "https://www.tradingview.com/script/uJsja4dX/",
+"periods": [
+"fill"
+],
+"boosts": 12386
+},
+{
+"rank": 176,
+"name": "Divergence Indicator (any oscillator)",
+"author": "yatrader2",
+"part": "PUB;NvyVoLa2RbLyjeqvnpBnPZg1S1uWQMPI",
+"link": "https://www.tradingview.com/script/sxZRzQzQ/",
+"periods": [
+"fill"
+],
+"boosts": 12366
+},
+{
+"rank": 177,
+"name": "Swing Levels and Liquidity - By Leviathan",
+"author": "LeviathanCapital",
+"part": "PUB;919c1fd9c63a46c390f8e07eceb2da57",
+"link": "https://www.tradingview.com/script/ljgpWxqE/",
+"periods": [
+"fill"
+],
+"boosts": 12341
+},
+{
+"rank": 178,
+"name": "Cumulative Delta Volume",
+"author": "LonesomeTheBlue",
+"part": "PUB;41Rc4hZyPoedSPSuMoAhAj6swEwwFDct",
+"link": "https://www.tradingview.com/script/vB1T3EMp/",
+"periods": [
+"fill"
+],
+"boosts": 12303
+},
+{
+"rank": 179,
+"name": "Pivot Point",
+"author": "HPotter",
+"part": "PUB;189",
+"link": "https://www.tradingview.com/script/FnYLrT54/",
+"periods": [
+"fill"
+],
+"boosts": 12265
+},
+{
+"rank": 180,
+"name": "Sessions on Chart",
+"author": "Aurocks_AIF",
+"part": "PUB;2677",
+"link": "https://www.tradingview.com/script/nY823NXq/",
+"periods": [
+"fill"
+],
+"boosts": 12263
+},
+{
+"rank": 181,
+"name": "Liquidity Heatmap (Nephew_Sam_)",
+"author": "nephew_sam_",
+"part": "PUB;7628c72c3d994e11aaa99bc6d30e3dc9",
+"link": "https://www.tradingview.com/script/A4HGnlGH/",
+"periods": [
+"fill"
+],
+"boosts": 12211
+},
+{
+"rank": 182,
+"name": "Volume / Open Interest \"Footprint\" - By Leviathan",
+"author": "LeviathanCapital",
+"part": "PUB;f84b8fc7c4c9460ca0c5245db3ca57fb",
+"link": "https://www.tradingview.com/script/J9a6nWwM/",
+"periods": [
+"fill"
+],
+"boosts": 12162
+},
+{
+"rank": 183,
+"name": "Intraday BUY/SELL",
+"author": "nicks1008",
+"part": "PUB;tEe1IazkmVqpqSwcPaYm7wlgMS1XTCu2",
+"link": "https://www.tradingview.com/script/BqkzYNrk/",
+"periods": [
+"fill"
+],
+"boosts": 12162
+},
+{
+"rank": 184,
+"name": "Transient Zones v1.1",
+"author": "Jurij",
+"part": "PUB;679",
+"link": "https://www.tradingview.com/script/NBcEvyej/",
+"periods": [
+"fill"
+],
+"boosts": 12135
+},
+{
+"rank": 185,
+"name": "FVG Volume Profile [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;35d63ada08384938bff191906932b9df",
+"link": "https://www.tradingview.com/script/qujivabv/",
+"periods": [
+"fill"
+],
+"boosts": 12087
+},
+{
+"rank": 186,
+"name": "ICT Liquidity Sweep/Swing Fail Pattern V.1",
+"author": "wut_trader",
+"part": "PUB;811da09c25bc442abc74222fdf830327",
+"link": "https://www.tradingview.com/script/e0Zbp2mn/",
+"periods": [
+"year"
+],
+"boosts": 12085
+},
+{
+"rank": 188,
+"name": "Smoothed Heiken Ashi Candles v1",
+"author": "jackvmk",
+"part": "PUB;2287",
+"link": "https://www.tradingview.com/script/ROokknI2/",
+"periods": [
+"fill"
+],
+"boosts": 12076
+},
+{
+"rank": 189,
+"name": "Twin Range Filter",
+"author": "colinmck",
+"part": "PUB;xF3L2PeXm7gqNdFwfMOLuDTzxi91qMuC",
+"link": "https://www.tradingview.com/script/r2aZvj57/",
+"periods": [
+"fill"
+],
+"boosts": 12046
+},
+{
+"rank": 190,
+"name": "Linear Regression Channel",
+"author": "ChartPrime",
+"part": "PUB;e2bd16f6ca9545e0a6b158b47662fc4d",
+"link": "https://www.tradingview.com/script/7a8mTJpS/",
+"periods": [
+"fill"
+],
+"boosts": 11867
+},
+{
+"rank": 191,
+"name": "Smart Money Breakouts [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;ea79c79a676844a2884f43e44c1be6af",
+"link": "https://www.tradingview.com/script/aM3PRWEM/",
+"periods": [
+"fill"
+],
+"boosts": 11824
+},
+{
+"rank": 192,
+"name": "Coral Trend Indicator [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;836",
+"link": "https://www.tradingview.com/script/qyUwc2Al/",
+"periods": [
+"fill"
+],
+"boosts": 11807
+},
+{
+"rank": 193,
+"name": "Market Profile",
+"author": "LonesomeTheBlue",
+"part": "PUB;BZhrvFZgRM9sjVizqAEwFHouCrjz3eYc",
+"link": "https://www.tradingview.com/script/y914yEGg/",
+"periods": [
+"fill"
+],
+"boosts": 11772
+},
+{
+"rank": 194,
+"name": "Smarter SNR (Support and Ressistance, Trendline, MTF OSC)",
+"author": "hanabil",
+"part": "PUB;ac98ab25d5614356b895581e48cea700",
+"link": "https://www.tradingview.com/script/g1ZVGdT1/",
+"periods": [
+"fill"
+],
+"boosts": 11691
+},
+{
+"rank": 195,
+"name": "Fibonacci Zone",
+"author": "eykpunter",
+"part": "PUB;ePuX9NMtlMqtjp1CX1xpNvVLlNCQtNDB",
+"link": "https://www.tradingview.com/script/FDTcR7e9/",
+"periods": [
+"fill"
+],
+"boosts": 11614
+},
+{
+"rank": 196,
+"name": "Hourly Trading System (Zeiierman)",
+"author": "Zeiierman",
+"part": "PUB;31cc69afebcc438686c96bb6c322f32f",
+"link": "https://www.tradingview.com/script/LjuoM8aq/",
+"periods": [
+"fill"
+],
+"boosts": 11589
+},
+{
+"rank": 197,
+"name": "Colored Volume Bars [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;379",
+"link": "https://www.tradingview.com/script/ppFnYLjh/",
+"periods": [
+"fill"
+],
+"boosts": 11572
+},
+{
+"rank": 198,
+"name": "Indicator: ElliotWave Oscillator [EWO]",
+"author": "LazyBear",
+"part": "PUB;14",
+"link": "https://www.tradingview.com/script/uculwCTj/",
+"periods": [
+"fill"
+],
+"boosts": 11571
+},
+{
+"rank": 199,
+"name": "Volume Profile Volume Delta OI Delta [Kioseff Trading]",
+"author": "KioseffTrading",
+"part": "PUB;9056fd6b376f4954a069a61b4a01926b",
+"link": "https://www.tradingview.com/script/xp9OdTFm/",
+"periods": [
+"fill"
+],
+"boosts": 11531
+},
+{
+"rank": 200,
+"name": "Higher High Lower Low Strategy (With Source Code)",
+"author": "LonesomeTheBlue",
+"part": "PUB;u6qRMAqYIjak6hyy6ZAIrsdloX7iSXUT",
+"link": "https://www.tradingview.com/script/vcg3prja/",
+"periods": [
+"fill"
+],
+"boosts": 11510
+},
+{
+"rank": 201,
+"name": "RSI Swing Indicator v2",
+"author": "MrDinasty",
+"part": "PUB;CVZdVmg7iba7mq5BscP2FHWi68SSVvxe",
+"link": "https://www.tradingview.com/script/uHew29m1/",
+"periods": [
+"fill"
+],
+"boosts": 11484
+},
+{
+"rank": 202,
+"name": "AK MACD BB INDICATOR V  1.00",
+"author": "Algokid",
+"part": "PUB;983",
+"link": "https://www.tradingview.com/script/lWRJKlbP/",
+"periods": [
+"fill"
+],
+"boosts": 11462
+},
+{
+"rank": 204,
+"name": "Change in State of Delivery CISD [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;31190855aaa049d58746900abf6f0cea",
+"link": "https://www.tradingview.com/script/DNxCFCO1/",
+"periods": [
+"fill"
+],
+"boosts": 11428
+},
+{
+"rank": 205,
+"name": "Heikin Ashi RSI Oscillator",
+"author": "JayRogers",
+"part": "PUB;vXpifAFCaQQVMY9jzPWNLH3Uzi2ThiVu",
+"link": "https://www.tradingview.com/script/1o4oWbEx/",
+"periods": [
+"fill"
+],
+"boosts": 11402
+},
+{
+"rank": 206,
+"name": "FVG & IFVG ICT [TradingFinder] Inversion Fair Value Gap Signal",
+"author": "TradingFinder",
+"part": "PUB;bb2608ac8d1b4e2e954d97cd1839701f",
+"link": "https://www.tradingview.com/script/rnE7qIkI/",
+"periods": [
+"fill"
+],
+"boosts": 11336
+},
+{
+"rank": 207,
+"name": "Follow Line Indicator",
+"author": "Dreadblitz",
+"part": "PUB;kEtDhcbormOpu7PPWIBQKt1lo6funxwu",
+"link": "https://www.tradingview.com/script/29iYBNku/",
+"periods": [
+"fill"
+],
+"boosts": 11316
+},
+{
+"rank": 208,
+"name": "Scalping Swing Trading Tool R1-4 by JustUncleL",
+"author": "JustUncleL",
+"part": "PUB;xEvwblQouJgGWzqVa2SCGF281AH3O1Le",
+"link": "https://www.tradingview.com/script/oIGL7n3h/",
+"periods": [
+"fill"
+],
+"boosts": 11259
+},
+{
+"rank": 209,
+"name": "ICT Power Of Three | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;22de17cbff3f4f5980d806370819bc4c",
+"link": "https://www.tradingview.com/script/byzJqthj/",
+"periods": [
+"fill"
+],
+"boosts": 11227
+},
+{
+"rank": 210,
+"name": "Support Resistance MTF",
+"author": "LonesomeTheBlue",
+"part": "PUB;NqwQ0xLeEEZ4WHX8lqLUMM5M9S47EICy",
+"link": "https://www.tradingview.com/script/E9l1xAQd/",
+"periods": [
+"fill"
+],
+"boosts": 11205
+},
+{
+"rank": 211,
+"name": "AMD Po3 with Live Edge Stats [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;646ba78cb9e34cd096405b32aa1777a7",
+"link": "https://www.tradingview.com/script/hkKioUnL/",
+"periods": [
+"fill"
+],
+"boosts": 11117
+},
+{
+"rank": 212,
+"name": "[RS]Fractals V9",
+"author": "RicardoSantos",
+"part": "PUB;1776",
+"link": "https://www.tradingview.com/script/yKNgE3zA/",
+"periods": [
+"fill"
+],
+"boosts": 11069
+},
+{
+"rank": 213,
+"name": "CM Stochastic POP Method 2-Jake Bernstein_V1",
+"author": "ChrisMoody",
+"part": "PUB;1232",
+"link": "https://www.tradingview.com/script/grzVchLi/",
+"periods": [
+"fill"
+],
+"boosts": 11065
+},
+{
+"rank": 214,
+"name": "Trend Channels With Liquidity Breaks [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;6cabbffddfd54aa5ac0e18290a1644c7",
+"link": "https://www.tradingview.com/script/34t0EaMk/",
+"periods": [
+"fill"
+],
+"boosts": 11027
+},
+{
+"rank": 215,
+"name": "Market Structure Dashboard | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;20572cf632f4435b9eb2a5551b4f5768",
+"link": "https://www.tradingview.com/script/vXui7vrm/",
+"periods": [
+"fill"
+],
+"boosts": 11018
+},
+{
+"rank": 216,
+"name": "Boom Hunter Pro",
+"author": "veryfid",
+"part": "PUB;22ea50dde6a349d0ace8c4640e8a5b9d",
+"link": "https://www.tradingview.com/script/coMNKN7M/",
+"periods": [
+"fill"
+],
+"boosts": 11016
+},
+{
+"rank": 217,
+"name": "Volume Order Blocks [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;cfca07f0a2f3477fb331e22737f72562",
+"link": "https://www.tradingview.com/script/5CpArShF/",
+"periods": [
+"fill"
+],
+"boosts": 10990
+},
+{
+"rank": 218,
+"name": "Volume Accumulation Percentage Indicator [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;1222",
+"link": "https://www.tradingview.com/script/kVk6pN9z/",
+"periods": [
+"fill"
+],
+"boosts": 10953
+},
+{
+"rank": 219,
+"name": "DR/IDR V1",
+"author": "TheMas7er",
+"part": "PUB;ebb91c7a13a746d4b010da6fd8560e99",
+"link": "https://www.tradingview.com/script/upzvFFch/",
+"periods": [
+"fill"
+],
+"boosts": 10861
+},
+{
+"rank": 220,
+"name": "Trading ABC",
+"author": "LonesomeTheBlue",
+"part": "PUB;de42ad3e04354f0596d8a7ea22de6168",
+"link": "https://www.tradingview.com/script/0SBnTaqJ/",
+"periods": [
+"fill"
+],
+"boosts": 10857
+},
+{
+"rank": 221,
+"name": "RSI Bands, RSI %B and RSI Bandwidth",
+"author": "LazyBear",
+"part": "PUB;197",
+"link": "https://www.tradingview.com/script/zWq2YfzA/",
+"periods": [
+"fill"
+],
+"boosts": 10854
+},
+{
+"rank": 223,
+"name": "RMI Trend Sniper",
+"author": "TZack88",
+"part": "PUB;b82eea87a26945c292d4d9b0fb0266f6",
+"link": "https://www.tradingview.com/script/rtD9lc5D/",
+"periods": [
+"fill"
+],
+"boosts": 10846
+},
+{
+"rank": 225,
+"name": "Leledc levels (IS) ",
+"author": "InSilico",
+"part": "PUB;88BQxNQnAxsaDyfvZFVqiM4cYTKjaT9e",
+"link": "https://www.tradingview.com/script/jB2a9GAV/",
+"periods": [
+"fill"
+],
+"boosts": 10770
+},
+{
+"rank": 227,
+"name": "CM Gann Swing High Low V2",
+"author": "ChrisMoody",
+"part": "PUB;592",
+"link": "https://www.tradingview.com/script/ngO3BO37/",
+"periods": [
+"fill"
+],
+"boosts": 10696
+},
+{
+"rank": 228,
+"name": "Liquidity Zones [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;8a44414fd5d74f68bf9cd2a23e30b8ca",
+"link": "https://www.tradingview.com/script/7d2zeIlZ/",
+"periods": [
+"fill"
+],
+"boosts": 10693
+},
+{
+"rank": 229,
+"name": "VuManChu Cipher A",
+"author": "vumanchu",
+"part": "PUB;vrOJcNRPULteowIsuP6iHn3GIxBJdXwT",
+"link": "https://www.tradingview.com/script/9hWqVcG9/",
+"periods": [
+"fill"
+],
+"boosts": 10638
+},
+{
+"rank": 230,
+"name": "3rd Wave",
+"author": "LonesomeTheBlue",
+"part": "PUB;73eb0693a1114f52941218c237e20434",
+"link": "https://www.tradingview.com/script/CP2aNLbk/",
+"periods": [
+"fill"
+],
+"boosts": 10635
+},
+{
+"rank": 231,
+"name": "Liquidity Pools",
+"author": "FX365_Thailand",
+"part": "PUB;fa7b28e733bb424fa5e72ede089515b8",
+"link": "https://www.tradingview.com/script/YHQBWfXw/",
+"periods": [
+"fill"
+],
+"boosts": 10626
+},
+{
+"rank": 234,
+"name": "BTCUSDSHORTS BTCUSDLONGS - Bitfinex BTC Shorts & Longs",
+"author": "autemox",
+"part": "PUB;EEextLMqgQBfop84GJKyn3i1PNht8OWV",
+"link": "https://www.tradingview.com/script/1ZET58xL/",
+"periods": [
+"fill"
+],
+"boosts": 10571
+},
+{
+"rank": 235,
+"name": "ZigZag Multi Time Frame with Fibonacci Retracement",
+"author": "LonesomeTheBlue",
+"part": "PUB;ppvz14qunpxmytd55D0FiTjqvpBu4drk",
+"link": "https://www.tradingview.com/script/PkG2p43H/",
+"periods": [
+"fill"
+],
+"boosts": 10540
+},
+{
+"rank": 236,
+"name": "Ghost Tangent Crossings [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;14a36515645546518883c7a7db8dcde7",
+"link": "https://www.tradingview.com/script/F2vJnCdI/",
+"periods": [
+"fill"
+],
+"boosts": 10535
+},
+{
+"rank": 237,
+"name": "Liquidity Levels MTF - Sonarlab",
+"author": "vuetratrading",
+"part": "PUB;bba13c46c4894f36b39e9a1cc6bc1fd2",
+"link": "https://www.tradingview.com/script/xr4eVwH4/",
+"periods": [
+"fill"
+],
+"boosts": 10534
+},
+{
+"rank": 238,
+"name": "RSI Support & Resistance by DGT",
+"author": "dgtrd",
+"part": "PUB;ZkkLVEb1akK56dmIifnUtR2SMDgJ4dqM",
+"link": "https://www.tradingview.com/script/pnc5rcY3/",
+"periods": [
+"fill"
+],
+"boosts": 10521
+},
+{
+"rank": 239,
+"name": "PMax on RSI with Tillson T3",
+"author": "KivancOzbilgic",
+"part": "PUB;LboMsiIU9dZGdtUOdUYJgT1B4qttLo1p",
+"link": "https://www.tradingview.com/script/lCJEeEkj/",
+"periods": [
+"fill"
+],
+"boosts": 10517
+},
+{
+"rank": 241,
+"name": "Daily Weekly Monthly Yearly Opens",
+"author": "sbtnc",
+"part": "PUB;0893dWnWRXcgbLYjL0rljR7gp4uhYBPg",
+"link": "https://www.tradingview.com/script/2lN76Vax/",
+"periods": [
+"fill"
+],
+"boosts": 10501
+},
+{
+"rank": 242,
+"name": "Trend Magic",
+"author": "KivancOzbilgic",
+"part": "PUB;EYoBh8UoRIpyF7mumKB46NFLva14Qprl",
+"link": "https://www.tradingview.com/script/kRIjThLZ/",
+"periods": [
+"fill"
+],
+"boosts": 10443
+},
+{
+"rank": 243,
+"name": "IDEAL BB with MA (With Alerts)",
+"author": "rautadarsh123",
+"part": "PUB;57dcfaf540484888a448488126422dc7",
+"link": "https://www.tradingview.com/script/GL9WwKMO/",
+"periods": [
+"fill"
+],
+"boosts": 10393
+},
+{
+"rank": 244,
+"name": "FREE INDICATOR: Laguerre RSI",
+"author": "TheLark",
+"part": "PUB;114",
+"link": "https://www.tradingview.com/script/SpVqv77l/",
+"periods": [
+"fill"
+],
+"boosts": 10382
+},
+{
+"rank": 245,
+"name": "Higher order Orderblocks + Breakerblocks + Range + Alerts",
+"author": "pmk07",
+"part": "PUB;b3240787112c477383f7bb2df1fcb0f5",
+"link": "https://www.tradingview.com/script/zSDlR0YP/",
+"periods": [
+"fill"
+],
+"boosts": 10365
+},
+{
+"rank": 246,
+"name": "Buyers & Sellers Profile + Dynamic S/R (Zeiierman)",
+"author": "Zeiierman",
+"part": "PUB;a5c5d571efa342e89fcb5b2fea917f6c",
+"link": "https://www.tradingview.com/script/bEcZR3nB/",
+"periods": [
+"fill"
+],
+"boosts": 10321
+},
+{
+"rank": 247,
+"name": "Volume Profile + Pivot Levels [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;950d0b67bd06483aaca44d1fb6b35595",
+"link": "https://www.tradingview.com/script/KjzRRZIc/",
+"periods": [
+"fill"
+],
+"boosts": 10317
+},
+{
+"rank": 248,
+"name": "Opening Range Breakout with 2 Profit Targets.",
+"author": "ChrisMoody",
+"part": "PUB;190",
+"link": "https://www.tradingview.com/script/kpBLjNlk/",
+"periods": [
+"fill"
+],
+"boosts": 10314
+},
+{
+"rank": 249,
+"name": "TTM Squeeze",
+"author": "Greeny",
+"part": "PUB;215",
+"link": "https://www.tradingview.com/script/eFs5kf8F/",
+"periods": [
+"fill"
+],
+"boosts": 10287
+},
+{
+"rank": 250,
+"name": "Relative Strength Index - Divergences - Libertus",
+"author": "Libertus",
+"part": "PUB;g2odvjJQz8YO6azoVZZEW7kqncYeNETc",
+"link": "https://www.tradingview.com/script/42wcFfql/",
+"periods": [
+"fill"
+],
+"boosts": 10286
+},
+{
+"rank": 251,
+"name": "Power Of 3 ICT 01 [TradingFinder] AMD ICT & SMC Accumulations",
+"author": "TradingFinder",
+"part": "PUB;c8dd5008628d42faabe07b703ac28402",
+"link": "https://www.tradingview.com/script/5thZ7SVC/",
+"periods": [
+"fill"
+],
+"boosts": 10270
+},
+{
+"rank": 252,
+"name": "Trend Lines",
+"author": "LonesomeTheBlue",
+"part": "PUB;MI7QLNTEtAW8WYnGqmDh7ekPO32A9XRH",
+"link": "https://www.tradingview.com/script/SLOmL1fT/",
+"periods": [
+"fill"
+],
+"boosts": 10236
+},
+{
+"rank": 253,
+"name": "DecisionPoint Volume Swenlin Trading Oscillator [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;1467",
+"link": "https://www.tradingview.com/script/VZ6OUEXS/",
+"periods": [
+"fill"
+],
+"boosts": 10219
+},
+{
+"rank": 254,
+"name": "Nick Rypock Trailing Reverse (NRTR) [everget]",
+"author": "everget",
+"part": "PUB;97xDaOdATRk86n6GcHQWebnIoVIzjD8e",
+"link": "https://www.tradingview.com/script/XAscppNW/",
+"periods": [
+"fill"
+],
+"boosts": 10200
+},
+{
+"rank": 255,
+"name": "Moving Average Shift [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;dad326b624514b14aa513fce0b1dd803",
+"link": "https://www.tradingview.com/script/aApUyBnk/",
+"periods": [
+"fill"
+],
+"boosts": 10193
+},
+{
+"rank": 256,
+"name": "Impulse MACD [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;1275",
+"link": "https://www.tradingview.com/script/qt6xLfLi/",
+"periods": [
+"fill"
+],
+"boosts": 10170
+},
+{
+"rank": 257,
+"name": "Consolidation Zones - Live",
+"author": "LonesomeTheBlue",
+"part": "PUB;SjItEXn22DwG9wTF4JFIxj0ujE04j6AE",
+"link": "https://www.tradingview.com/script/xKSqR6P4/",
+"periods": [
+"fill"
+],
+"boosts": 10159
+},
+{
+"rank": 259,
+"name": "Smart Money Concepts by WeloTrades",
+"author": "WeloTrades",
+"part": "PUB;0bff41a2e53b4a59a287b775103d8b3a",
+"link": "https://www.tradingview.com/script/VpqHOSip/",
+"periods": [
+"fill"
+],
+"boosts": 10141
+},
+{
+"rank": 260,
+"name": "Volume Profile per day with support/resistance lines",
+"author": "juliangonzaconde",
+"part": "PUB;iO1NrPRRG5McW5F9ensxSKm1rwxriwNK",
+"link": "https://www.tradingview.com/script/Nn6PKWp1/",
+"periods": [
+"fill"
+],
+"boosts": 10138
+},
+{
+"rank": 261,
+"name": "Trend Indicator A-V2 (Smoothed Heikin Ashi Cloud)",
+"author": "DZIV",
+"part": "PUB;5ErgnIHmtAcbz1mbiDtcEvH5WlHPLNwy",
+"link": "https://www.tradingview.com/script/DTDQ3y76/",
+"periods": [
+"fill"
+],
+"boosts": 10124
+},
+{
+"rank": 262,
+"name": "Gaussian Channel [DW]",
+"author": "DonovanWall",
+"part": "PUB;u21n9QB0LdRz2EM1p0HHa0Cx6lOopxNP",
+"link": "https://www.tradingview.com/script/WpVY7GKW/",
+"periods": [
+"fill"
+],
+"boosts": 10080
+},
+{
+"rank": 263,
+"name": "HTF Candles & Mini Charts by DGT",
+"author": "dgtrd",
+"part": "PUB;qGtQuqP4dCZKbFCqXUhpP5QDTaghhTpZ",
+"link": "https://www.tradingview.com/script/kcqc3J2y/",
+"periods": [
+"fill"
+],
+"boosts": 10079
+},
+{
+"rank": 264,
+"name": "RSI HistoAlert Strategy",
+"author": "HPotter",
+"part": "PUB;370",
+"link": "https://www.tradingview.com/script/bXMVCkJK/",
+"periods": [
+"fill"
+],
+"boosts": 10064
+},
+{
+"rank": 265,
+"name": "[SK] Fibonacci Auto Trend Scouter",
+"author": "sirkriz",
+"part": "PUB;5hDe5CmfCj1HVXq3be9ZofjOdprNzGmI",
+"link": "https://www.tradingview.com/script/9GviCznG/",
+"periods": [
+"fill"
+],
+"boosts": 10054
+},
+{
+"rank": 266,
+"name": "2B Reversal Pattern (Expo)",
+"author": "Zeiierman",
+"part": "PUB;4c3a0b5c29c54e7ea0dc0adca281a801",
+"link": "https://www.tradingview.com/script/dHb3Hn12/",
+"periods": [
+"fill"
+],
+"boosts": 10028
+},
+{
+"rank": 268,
+"name": "Volume-Supported Linear Regression Trend",
+"author": "LonesomeTheBlue",
+"part": "PUB;hJIjvHgixAMvTTMSJD2EBa3bMIgsYICQ",
+"link": "https://www.tradingview.com/script/XVPeRgdt/",
+"periods": [
+"fill"
+],
+"boosts": 9971
+},
+{
+"rank": 269,
+"name": "Indicator: Volume Price Confirmation Indicator (VPCI)",
+"author": "LazyBear",
+"part": "PUB;4",
+"link": "https://www.tradingview.com/script/lmTqKOsa/",
+"periods": [
+"fill"
+],
+"boosts": 9965
+},
+{
+"rank": 270,
+"name": "Sell / Buy Rates",
+"author": "LonesomeTheBlue",
+"part": "PUB;LzjHUC8QDN1HzufYCSLfxaV4b9yR6TMx",
+"link": "https://www.tradingview.com/script/0Hjfo8Ii/",
+"periods": [
+"fill"
+],
+"boosts": 9959
+},
+{
+"rank": 271,
+"name": "EMA Wave Indicator [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;853",
+"link": "https://www.tradingview.com/script/5sofTZ6c/",
+"periods": [
+"fill"
+],
+"boosts": 9957
+},
+{
+"rank": 272,
+"name": "Auto Trendline Indicator (based on fractals)",
+"author": "DojiEmoji",
+"part": "PUB;c21f83602cfe4200862c0b8433de3a5d",
+"link": "https://www.tradingview.com/script/xYaiqwD8/",
+"periods": [
+"fill"
+],
+"boosts": 9937
+},
+{
+"rank": 273,
+"name": "Liquidity Grabs | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;e253a5781ec44fa1bc2a0976504bb9b5",
+"link": "https://www.tradingview.com/script/ZxHyWlMd/",
+"periods": [
+"fill"
+],
+"boosts": 9929
+},
+{
+"rank": 274,
+"name": "Breakout Targets [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;ac89beb2d9584e238e827871ded52dd5",
+"link": "https://www.tradingview.com/script/JY7Rjrsi/",
+"periods": [
+"fill"
+],
+"boosts": 9909
+},
+{
+"rank": 275,
+"name": "Auto Fib Retracement Alerts",
+"author": "DevLucem",
+"part": "PUB;dEplYFWGPqh3bRWyQKIEIzSQAfcm4HH5",
+"link": "https://www.tradingview.com/script/3uRtT29G/",
+"periods": [
+"fill"
+],
+"boosts": 9882
+},
+{
+"rank": 276,
+"name": "Traders Reality Main",
+"author": "TradersReality",
+"part": "PUB;eec71808ec9a4d7bad2b44760abbf5f8",
+"link": "https://www.tradingview.com/script/Etj1ixAs/",
+"periods": [
+"fill"
+],
+"boosts": 9874
+},
+{
+"rank": 278,
+"name": "Liquidity Thermal Map [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;b686d2ef0ab0401cb51185d433669d2c",
+"link": "https://www.tradingview.com/script/G30eUYdH/",
+"periods": [
+"fill"
+],
+"boosts": 9846
+},
+{
+"rank": 279,
+"name": "Liquidity Pools Pro [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;409687ce4a1e48a59ecacaa7e1b26b02",
+"link": "https://www.tradingview.com/script/UWC4kQ9O/",
+"periods": [
+"fill"
+],
+"boosts": 9845
+},
+{
+"rank": 281,
+"name": "CM_Guppy_EMA",
+"author": "ChrisMoody",
+"part": "PUB;387",
+"link": "https://www.tradingview.com/script/3rxOtFe0/",
+"periods": [
+"fill"
+],
+"boosts": 9792
+},
+{
+"rank": 282,
+"name": "HIGH and LOW Optimized Trend Tracker HOTT LOTT",
+"author": "KivancOzbilgic",
+"part": "PUB;67ded0a0999d434b943d801eceb9c0a0",
+"link": "https://www.tradingview.com/script/5qkKOlVg/",
+"periods": [
+"fill"
+],
+"boosts": 9788
+},
+{
+"rank": 283,
+"name": "Volume-Trend Order Block Engine [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;5c9fefba47424d3ebdbbf5f305cad433",
+"link": "https://www.tradingview.com/script/Hkkeb8d1/",
+"periods": [
+"fill"
+],
+"boosts": 9740
+},
+{
+"rank": 284,
+"name": "Cup Finder",
+"author": "LonesomeTheBlue",
+"part": "PUB;OB71KkjD8BRhDzoaPMmAYXb2HkVoo9DO",
+"link": "https://www.tradingview.com/script/bv2ARQND/",
+"periods": [
+"fill"
+],
+"boosts": 9728
+},
+{
+"rank": 285,
+"name": "Heatmap Volume [xdecow]",
+"author": "xdecow",
+"part": "PUB;2lteb6l2tkaWsLlOnbiNJpQEhIQXU34c",
+"link": "https://www.tradingview.com/script/unWex8N4/",
+"periods": [
+"fill"
+],
+"boosts": 9722
+},
+{
+"rank": 286,
+"name": "Trend Duration Forecast [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;2c5c233f31444ce19b94f975d981fb2a",
+"link": "https://www.tradingview.com/script/L3SJFfAQ/",
+"periods": [
+"fill"
+],
+"boosts": 9697
+},
+{
+"rank": 287,
+"name": "Market Shift Levels [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;bab4ed662c7348e78341110edaffaacb",
+"link": "https://www.tradingview.com/script/urTBALXa/",
+"periods": [
+"fill"
+],
+"boosts": 9689
+},
+{
+"rank": 289,
+"name": "Elliott Wave Oscillator Signals by DGT",
+"author": "dgtrd",
+"part": "PUB;WokerspHYCae8NdAwae4mYE2rTOAOsWD",
+"link": "https://www.tradingview.com/script/3twfvd3k/",
+"periods": [
+"fill"
+],
+"boosts": 9666
+},
+{
+"rank": 290,
+"name": "Mirage Liquidity Sweep Pro [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;238f0e26eb3d4efd8211be89ce462f28",
+"link": "https://www.tradingview.com/script/qBUHu6aW/",
+"periods": [
+"fill"
+],
+"boosts": 9663
+},
+{
+"rank": 292,
+"name": "Volume SuperTrend AI (Expo)",
+"author": "Zeiierman",
+"part": "PUB;b96fdd470dac47d1a227d8aae88bdbb4",
+"link": "https://www.tradingview.com/script/eTgP2ymK/",
+"periods": [
+"fill"
+],
+"boosts": 9641
+},
+{
+"rank": 293,
+"name": "Fibonacci Projection with Volume & Delta Profile (Zeiierman)",
+"author": "Zeiierman",
+"part": "PUB;941adf9ad87e4f2b9439598151c6fd63",
+"link": "https://www.tradingview.com/script/GLLHETvz/",
+"periods": [
+"fill"
+],
+"boosts": 9614
+},
+{
+"rank": 294,
+"name": "Smart Money Volume Index [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;6663950b80b4453082553dc21fd4a757",
+"link": "https://www.tradingview.com/script/WBJhew74/",
+"periods": [
+"fill"
+],
+"boosts": 9613
+},
+{
+"rank": 295,
+"name": "Support and Resistance",
+"author": "ahmad_naquib",
+"part": "PUB;UgNPprOr8h6PFHk9aC9Ydq8sV5sxMB2N",
+"link": "https://www.tradingview.com/script/C2KBKBfJ/",
+"periods": [
+"fill"
+],
+"boosts": 9612
+},
+{
+"rank": 296,
+"name": "Fibo Levels with Volume Profile and Targets [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;3dc0f4d5ece74d869610cbcbdca1b297",
+"link": "https://www.tradingview.com/script/3pQjf5YJ/",
+"periods": [
+"fill"
+],
+"boosts": 9591
+},
+{
+"rank": 297,
+"name": "Absorption Bubbles",
+"author": "profitprotrading",
+"part": "PUB;d226f208614645c2b305d43592830e86",
+"link": "https://www.tradingview.com/script/XgGsTIMi/",
+"periods": [
+"fill"
+],
+"boosts": 9560
+},
+{
+"rank": 298,
+"name": "DecisionPoint Price Momentum Oscillator [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;1457",
+"link": "https://www.tradingview.com/script/5e9WBJwE/",
+"periods": [
+"fill"
+],
+"boosts": 9518
+},
+{
+"rank": 299,
+"name": "RSI Entry Engine",
+"author": "tradewsamet",
+"part": "PUB;6fa55b95157643f79a4283ecd73384e8",
+"link": "https://www.tradingview.com/script/RQ9xN1EZ/",
+"periods": [
+"fill"
+],
+"boosts": 9508
+},
+{
+"rank": 300,
+"name": "Dynamic Liquidity HeatMap Profile [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;8c198152e0c341908a45314183819e70",
+"link": "https://www.tradingview.com/script/qWvJ0jlj/",
+"periods": [
+"fill"
+],
+"boosts": 9462
+},
+{
+"rank": 301,
+"name": "CM RSI-2 Strategy - Upper Indicators.",
+"author": "ChrisMoody",
+"part": "PUB;567",
+"link": "https://www.tradingview.com/script/4dCKsn7c/",
+"periods": [
+"fill"
+],
+"boosts": 9448
+},
+{
+"rank": 302,
+"name": "CVD - Cumulative Volume Delta (Chart)",
+"author": "TradingView",
+"part": "PUB;84da7a14bfe64823a1246e4d5b0f7c80",
+"link": "https://www.tradingview.com/script/hFcy7CIq/",
+"periods": [
+"fill"
+],
+"boosts": 9429
+},
+{
+"rank": 303,
+"name": "HEMA Trend Levels [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;091bb46c2b8b45718c46b487a8fa46ac",
+"link": "https://www.tradingview.com/script/WClHCU5Q/",
+"periods": [
+"fill"
+],
+"boosts": 9420
+},
+{
+"rank": 304,
+"name": "False Breakout (Expo)",
+"author": "Zeiierman",
+"part": "PUB;93bf99d8fea64cb583560f518b21d030",
+"link": "https://www.tradingview.com/script/vz0bVIJo/",
+"periods": [
+"fill"
+],
+"boosts": 9401
+},
+{
+"rank": 305,
+"name": "Ehlers Instantaneous Trend [LazyBear]",
+"author": "LazyBear",
+"part": "PUB;1356",
+"link": "https://www.tradingview.com/script/DaHLcICg/",
+"periods": [
+"fill"
+],
+"boosts": 9390
+},
+{
+"rank": 306,
+"name": "Support Resistance with Breaks and Retests",
+"author": "HoanGhetti",
+"part": "PUB;ddba061af8f346f4896f8bcc99506180",
+"link": "https://www.tradingview.com/script/Xeeko6TV/",
+"periods": [
+"fill"
+],
+"boosts": 9358
+},
+{
+"rank": 307,
+"name": "Smart Money Breakout Signals [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;f2a1a82b1a4741e0a217433d9cc9398f",
+"link": "https://www.tradingview.com/script/IV6eZF3w/",
+"periods": [
+"fill"
+],
+"boosts": 9334
+},
+{
+"rank": 308,
+"name": "Volume Footprint Voids [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;a29523ff015b4c85ae24d49c38ee29f1",
+"link": "https://www.tradingview.com/script/ZMxB93wD/",
+"periods": [
+"fill"
+],
+"boosts": 9313
+},
+{
+"rank": 309,
+"name": "Order Blocks Volume Delta 3D | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;a43a1a46dbf54fffb6eec4330fdd6b3a",
+"link": "https://www.tradingview.com/script/EtDoAmOi/",
+"periods": [
+"year"
+],
+"boosts": 9307
+},
+{
+"rank": 310,
+"name": "Multi Kernel Regression [ChartPrime]",
+"author": "ChartPrime",
+"part": "PUB;a703ab0d3d6f404591f62e5c7a323f9e",
+"link": "https://www.tradingview.com/script/o4YRa7e8/",
+"periods": [
+"fill"
+],
+"boosts": 9293
+},
+{
+"rank": 311,
+"name": "Double Zig Zag with HHLL",
+"author": "LonesomeTheBlue",
+"part": "PUB;QBrlQUpUnS7iurSdTDtGl88SkKQjSijb",
+"link": "https://www.tradingview.com/script/mRbjBGdL/",
+"periods": [
+"fill"
+],
+"boosts": 9285
+},
+{
+"rank": 312,
+"name": "Wyckoff [theUltimator5]",
+"author": "TheUltimator5",
+"part": "PUB;89c81b86d2974167ae025544e14b2926",
+"link": "https://www.tradingview.com/script/tJzKloJn/",
+"periods": [
+"fill"
+],
+"boosts": 9283
+},
+{
+"rank": 313,
+"name": "Scalp Pro",
+"author": "ovelix",
+"part": "PUB;3dc6b45fc33b4a6b91ca14852b7ea61a",
+"link": "https://www.tradingview.com/script/YuWaSZ1Z/",
+"periods": [
+"fill"
+],
+"boosts": 9277
+},
+{
+"rank": 314,
+"name": "Indicator: CCI coded OBV",
+"author": "LazyBear",
+"part": "PUB;9",
+"link": "https://www.tradingview.com/script/D8ld7sgR/",
+"periods": [
+"fill"
+],
+"boosts": 9265
+},
+{
+"rank": 425,
+"name": "ICT Auto-Validated SMC",
+"author": "GoodBadBitcoin",
+"part": "PUB;789a5c79bfe9443585da09e85ece73de",
+"link": "https://www.tradingview.com/script/TMihShBr/",
+"periods": [
+"year"
+],
+"boosts": 7626
+},
+{
+"rank": 600,
+"name": "Nadaraya-Watson Regression Liquidity Sweeps [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;da8cbdd5e0134da8b1fbe8320dedc59f",
+"link": "https://www.tradingview.com/script/IdfeKkUv/",
+"periods": [
+"year"
+],
+"boosts": 6428
+},
+{
+"rank": 1066,
+"name": "HTF Power of 3 (PO3) with Trailing Stop",
+"author": "BigBeluga",
+"part": "PUB;9f67ed2c93a64dd8ba5fdb5f6ef9df9c",
+"link": "https://www.tradingview.com/script/w9HSYhzg/",
+"periods": [
+"year"
+],
+"boosts": 4437
+},
+{
+"rank": 1141,
+"name": "Ultimate Auto Trendlines - No Lag, No repaint, & High Accuracy ",
+"author": "TrendRiderPro",
+"part": "PUB;8b82863b79dc4e34ade1902737ebf294",
+"link": "https://www.tradingview.com/script/Z2jE0ynw/",
+"periods": [
+"year"
+],
+"boosts": 4191
+},
+{
+"rank": 1278,
+"name": "Nadaraya-Watson Trend [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;052bdb2a18184e458cad5f6e089a7820",
+"link": "https://www.tradingview.com/script/DyPTog1C/",
+"periods": [
+"year"
+],
+"boosts": 3813
+},
+{
+"rank": 1285,
+"name": "Elliott Wave Detector PRO  [TGTBTB]",
+"author": "GoodBadBitcoin",
+"part": "PUB;ce1cc9553eb8411cba04914d28d9d07a",
+"link": "https://www.tradingview.com/script/ll4E7z1x/",
+"periods": [
+"year"
+],
+"boosts": 3801
+},
+{
+"rank": 1361,
+"name": "Scalper Pro 3 Min Gold",
+"author": "sohaibnori",
+"part": "PUB;274fd29b604d4f3a92f8256c64146881",
+"link": "https://www.tradingview.com/script/ruH8wdOn/",
+"periods": [
+"year"
+],
+"boosts": 3660
+},
+{
+"rank": 1368,
+"name": "Jurik MA Trend Breakouts [BigBeluga]",
+"author": "BigBeluga",
+"part": "PUB;f0858f6361e544809a59fd0a3c3e677e",
+"link": "https://www.tradingview.com/script/1AwbPk67/",
+"periods": [
+"year"
+],
+"boosts": 3638
+},
+{
+"rank": 1471,
+"name": "Volume Weighted Trend [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;72bae4a9217947aca19d17fbbe7627a4",
+"link": "https://www.tradingview.com/script/hxhFpihu/",
+"periods": [
+"year"
+],
+"boosts": 3461
+},
+{
+"rank": 1608,
+"name": "Liquidity Reaper [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;a139e8ab74e147c9940f94aff169dc3e",
+"link": "https://www.tradingview.com/script/7J5v2QPQ/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 3225
+},
+{
+"rank": 1630,
+"name": "Quarterly Theory Cycles [Oracle]",
+"author": "buckotrades",
+"part": "PUB;97f5cc9b58064582a45816630c11646d",
+"link": "https://www.tradingview.com/script/nGqjV24C/",
+"periods": [
+"year"
+],
+"boosts": 3187
+},
+{
+"rank": 1633,
+"name": "GK XAUUSD Sniper Adaptive",
+"author": "GOLDKINGspecialist",
+"part": "PUB;908921c75cd2455faad0e37c97eac22d",
+"link": "https://www.tradingview.com/script/IDbFkptC/",
+"periods": [
+"year"
+],
+"boosts": 3184
+},
+{
+"rank": 1830,
+"name": "Auto Range Detector [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;fb425f9697ad4053905b7206b63779b1",
+"link": "https://www.tradingview.com/script/tdmM2Xzb/",
+"periods": [
+"year"
+],
+"boosts": 2915
+},
+{
+"rank": 1854,
+"name": "[ A L P H A X ] Vision - Smart Entry/Exit Signals",
+"author": "AlphaX-Trade",
+"part": "PUB;7d5a0de4740d4e1492f89938f3050859",
+"link": "https://www.tradingview.com/script/WBUG3lyw/",
+"periods": [
+"year"
+],
+"boosts": 2874
+},
+{
+"rank": 1899,
+"name": "Gaussian Filter Trend [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;a98154dd8ce244868b008e6ac629a08d",
+"link": "https://www.tradingview.com/script/AqRNdhlR/",
+"periods": [
+"year"
+],
+"boosts": 2825
+},
+{
+"rank": 2050,
+"name": "QuantCrawler ORB Break & Retest 15m - Opening Range Strategy",
+"author": "QuantCrawler",
+"part": "PUB;779b5375efb049f2960a296e6abfe9d6",
+"link": "https://www.tradingview.com/script/KxfvieAq/",
+"periods": [
+"year"
+],
+"boosts": 2654
+},
+{
+"rank": 2073,
+"name": "GEX Levels for NQ/NDX/QQQ Gamma Exposure",
+"author": "TLADe_TradeLikeaDealer",
+"part": "PUB;24698e7036ee45ada0c431f4db13a28c",
+"link": "https://www.tradingview.com/script/Ry5ZZ6Y2/",
+"periods": [
+"year"
+],
+"boosts": 2634
+},
+{
+"rank": 2087,
+"name": "Momentum Trade Planner [EMA9 + RSI | OB | FVG]",
+"author": "mdwaseemklk",
+"part": "PUB;5dc4fd9a45b14d11aad17c168a46e8c0",
+"link": "https://www.tradingview.com/script/1154RM4A/",
+"periods": [
+"year"
+],
+"boosts": 2611
+},
+{
+"rank": 2122,
+"name": "Harmonic Gartley Engine [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;875847d776ec4fdfb71ac67bc2974e71",
+"link": "https://www.tradingview.com/script/pEpn66Lv/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 2572
+},
+{
+"rank": 2125,
+"name": "Smart Liquidity Zones PRO",
+"author": "Jack_Rynova",
+"part": "PUB;116a2a8d9061413cb64f727652597958",
+"link": "https://www.tradingview.com/script/MAdeg6nk/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 2569
+},
+{
+"rank": 2134,
+"name": "Smart Money Concepts Engine [Quantum Algo]",
+"author": "Quantum-Algo",
+"part": "PUB;f8793d37deec4d7aae88a555c95e4408",
+"link": "https://www.tradingview.com/script/nxjGgTLJ/",
+"periods": [
+"year"
+],
+"boosts": 2563
+},
+{
+"rank": 2178,
+"name": "[ A L P H A X ] Elliott Wave Detection & Fibonacci Golden Zone",
+"author": "AlphaX-Trade",
+"part": "PUB;cc5e827e3e1943749ed7a73b98a5c430",
+"link": "https://www.tradingview.com/script/uuHypwvG/",
+"periods": [
+"year"
+],
+"boosts": 2521
+},
+{
+"rank": 2280,
+"name": "Dimensional Support Resistance",
+"author": "officialjackofalltrades",
+"part": "PUB;48d6d09be9344b2facdd61b123c7381f",
+"link": "https://www.tradingview.com/script/KqmPiuAG/",
+"periods": [
+"year"
+],
+"boosts": 2434
+},
+{
+"rank": 2293,
+"name": "FVG Sniper [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;f076a932714c4872aa3f73c12d0129a4",
+"link": "https://www.tradingview.com/script/EYFR2g2G/",
+"periods": [
+"year"
+],
+"boosts": 2426
+},
+{
+"rank": 2318,
+"name": "Uptrick: Quantum Divergence Oscillator",
+"author": "Uptrick",
+"part": "PUB;be28e7194dc440f1886b163011890583",
+"link": "https://www.tradingview.com/script/GbowuRmH/",
+"periods": [
+"year"
+],
+"boosts": 2405
+},
+{
+"rank": 2322,
+"name": "Sniper Trader V6.5 Pro SMC, FVGs & Volume Sweep Engine",
+"author": "TRDG84",
+"part": "PUB;6deb2fb5a18647e188d144633aafc642",
+"link": "https://www.tradingview.com/script/AD90vyED/",
+"periods": [
+"year"
+],
+"boosts": 2400
+},
+{
+"rank": 2402,
+"name": "Triple Confluence Navigator [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;859d92c1561341428f1ad1ae7219b585",
+"link": "https://www.tradingview.com/script/kcDuNMMA/",
+"periods": [
+"year"
+],
+"boosts": 2335
+},
+{
+"rank": 2479,
+"name": "ATR Supertrend [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;49332c3f652a4a58b65c577e759d8158",
+"link": "https://www.tradingview.com/script/5ZlvGLXX/",
+"periods": [
+"year"
+],
+"boosts": 2277
+},
+{
+"rank": 2499,
+"name": "QuantumEdge: Professional Trade Manager & Risk Safety [V6]",
+"author": "serRene",
+"part": "PUB;35138568169944279ed946c4cda03b4d",
+"link": "https://www.tradingview.com/script/fmLkCj1X/",
+"periods": [
+"year"
+],
+"boosts": 2259
+},
+{
+"rank": 2608,
+"name": "NIFTY 5-STAR Buy/Sell Indicator | Entry, SL & Targets",
+"author": "gokulchhabra",
+"part": "PUB;9e924ac89d3c4d74bdbd66dbbc9584b8",
+"link": "https://www.tradingview.com/script/KqLaW6QG/",
+"periods": [
+"year"
+],
+"boosts": 2179
+},
+{
+"rank": 2618,
+"name": "Liquidity & Zone Master",
+"author": "ReubenMiles",
+"part": "PUB;d5cd7ffd7e0e4dc6bf86fcdbd4b7e691",
+"link": "https://www.tradingview.com/script/bxxN14iU/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 2176
+},
+{
+"rank": 2639,
+"name": "GCGrid  Psych Levels NomadaScalper",
+"author": "NomadaScalper",
+"part": "PUB;ae48269d4e7d44bc967c313223a7a488",
+"link": "https://www.tradingview.com/script/ZIQRZaiD/",
+"periods": [
+"year"
+],
+"boosts": 2157
+},
+{
+"rank": 2656,
+"name": "Neural Weight Oscillator (Zeiierman)",
+"author": "Zeiierman",
+"part": "PUB;9b6a3084265a4b4ea2380231a49ceb98",
+"link": "https://www.tradingview.com/script/bfu1hmkS/",
+"periods": [
+"year"
+],
+"boosts": 2143
+},
+{
+"rank": 2662,
+"name": "[ A L P H A X ] Edge - Support/Resistance | Breakout Entry",
+"author": "AlphaX-Trade",
+"part": "PUB;b5270875b75545d29327e7ce045f8062",
+"link": "https://www.tradingview.com/script/Io7D98PN/",
+"periods": [
+"year"
+],
+"boosts": 2138
+},
+{
+"rank": 2671,
+"name": "Orderflow Synthesis Pro [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;0aaead248d8f4065bb22b1a7f828ae9a",
+"link": "https://www.tradingview.com/script/qqdL1605/",
+"periods": [
+"year"
+],
+"boosts": 2132
+},
+{
+"rank": 2692,
+"name": "Order Block Engine [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;9c07abf7fd87411490e47f151b37d89b",
+"link": "https://www.tradingview.com/script/YVAh9IZb/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 2120
+},
+{
+"rank": 2703,
+"name": "Liquidity Defense Zones (LDZ) by JPT",
+"author": "Jos-ProTrader",
+"part": "PUB;330f773e9ec542eebdba752f76eae69b",
+"link": "https://www.tradingview.com/script/1Ndj6k5O/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 2112
+},
+{
+"rank": 2738,
+"name": "1-2-3 Reversal Map [AGPro Series]",
+"author": "AGProLabs",
+"part": "PUB;db4bbb89d19c4624b808d532310dd69f",
+"link": "https://www.tradingview.com/script/W9OHw6fk/",
+"periods": [
+"year"
+],
+"boosts": 2087
+},
+{
+"rank": 2803,
+"name": "Auto Candlestick Patterns Targets Setup",
+"author": "Jos-ProTrader",
+"part": "PUB;02997c4727134042ac07baee2af66816",
+"link": "https://www.tradingview.com/script/nnwknaj8/",
+"periods": [
+"year"
+],
+"boosts": 2041
+},
+{
+"rank": 2818,
+"name": "ICT Liquidity Sweep & Structure [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;24b927ff9f494314bf1057c168eb5952",
+"link": "https://www.tradingview.com/script/hhAt4Q6Z/",
+"periods": [
+"year"
+],
+"boosts": 2032
+},
+{
+"rank": 2866,
+"name": "[ A L P H A X ] Sniper - Tiered Entry + TP/SL Levels",
+"author": "AlphaX-Trade",
+"part": "PUB;0aceb1f217144f6f885c023a56ebf75a",
+"link": "https://www.tradingview.com/script/gAw6SBoo/",
+"periods": [
+"year"
+],
+"boosts": 2004
+},
+{
+"rank": 2887,
+"name": "Trend Volume Profile & Reversal Signals [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;b2743f9c7b884318af517ccbb7967217",
+"link": "https://www.tradingview.com/script/U8SWyKv3/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1987
+},
+{
+"rank": 2930,
+"name": "Swing Reversal Auto Targets [JPT] - Module 1",
+"author": "Jos-ProTrader",
+"part": "PUB;f845a1f7e31e4e70b4b146b8152519f0",
+"link": "https://www.tradingview.com/script/CKpLwLIZ/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1963
+},
+{
+"rank": 2982,
+"name": "High Volume Rejection D/S Zones [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;d3871ff844404798adf7759fea11ee03",
+"link": "https://www.tradingview.com/script/RDxYpzyQ/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1935
+},
+{
+"rank": 2986,
+"name": "Harmonic & Chart Patterns [AI-AlgoCode]",
+"author": "AI-AlgoCode",
+"part": "PUB;93c27ef1669845368847d1e4575fd1fd",
+"link": "https://www.tradingview.com/script/rRrhdeqq/",
+"periods": [
+"year"
+],
+"boosts": 1933
+},
+{
+"rank": 2994,
+"name": "Fractal Exhaustion Band [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;b63599d7fa2148d89fcb6292f31d2366",
+"link": "https://www.tradingview.com/script/N2LJK3bs/",
+"periods": [
+"year"
+],
+"boosts": 1929
+},
+{
+"rank": 3019,
+"name": "RSI Fibonacci Flow [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;689984aed390409abf6dfb05f37d682b",
+"link": "https://www.tradingview.com/script/0Qmh1N9B/",
+"periods": [
+"year"
+],
+"boosts": 1915
+},
+{
+"rank": 3039,
+"name": "FVG Quality Scorer | Flux Charts",
+"author": "fluxchart",
+"part": "PUB;2b0c6ece69da48aabe743bddbfae95c4",
+"link": "https://www.tradingview.com/script/olDO4cWI/",
+"periods": [
+"year"
+],
+"boosts": 1907
+},
+{
+"rank": 3057,
+"name": "W-X-Y Pattern Auto Targets Pro [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;ffde06d429d64271a1f668edebf01526",
+"link": "https://www.tradingview.com/script/SEnIdQMd/",
+"periods": [
+"year"
+],
+"boosts": 1901
+},
+{
+"rank": 3067,
+"name": "CRT 5m - Candle Range Theory",
+"author": "andresrosales1989",
+"part": "PUB;2272a2074c694750919d3d2bac9c058f",
+"link": "https://www.tradingview.com/script/n0Tmb7K0/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 1894
+},
+{
+"rank": 3127,
+"name": "Liquidity Sweep of Candle & Swing @MaxMaserati 3.0",
+"author": "MaxMaserati",
+"part": "PUB;aed85544b27b43cd9e9c0e592d4e570b",
+"link": "https://www.tradingview.com/script/maH4ruXX/",
+"periods": [
+"year"
+],
+"boosts": 1865
+},
+{
+"rank": 3137,
+"name": "Smart Money Flow Signals [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;956b91b4812b40ae9ba0984f3aaeeb86",
+"link": "https://www.tradingview.com/script/HmEj4YXg/",
+"periods": [
+"year"
+],
+"boosts": 1860
+},
+{
+"rank": 3159,
+"name": "MapleStax CBC (Candle by Candle) for NQ and MNQ",
+"author": "wildwex",
+"part": "PUB;d0e0177263504122993353049031694e",
+"link": "https://www.tradingview.com/script/qhgQCEn4/",
+"periods": [
+"year"
+],
+"boosts": 1848
+},
+{
+"rank": 3271,
+"name": "[ A L P H A X ] Order Blocks Institutional Supply & Demand Zone",
+"author": "AlphaX-Trade",
+"part": "PUB;a32da2b95ec2464abd286b49f3d87c5d",
+"link": "https://www.tradingview.com/script/wANkErOn/",
+"periods": [
+"year"
+],
+"boosts": 1784
+},
+{
+"rank": 3274,
+"name": "Supply & Demand Zones XL",
+"author": "tgregg75",
+"part": "PUB;11aa16c826454973b839ed549df4b2fd",
+"link": "https://www.tradingview.com/script/pIdwzhlW/",
+"periods": [
+"year"
+],
+"boosts": 1781
+},
+{
+"rank": 3342,
+"name": "Delta Volume Bubble [Quant Z-Score] by tncylyv",
+"author": "jay555b",
+"part": "PUB;f6e4a2086bfe479d8a6ce6f4b6ec304b",
+"link": "https://www.tradingview.com/script/m2Z0v7Jw/",
+"periods": [
+"year"
+],
+"boosts": 1746
+},
+{
+"rank": 3368,
+"name": "Pivot Breakout High&Low Signals [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;61b4e37dcde3401fa7fa3b2939696214",
+"link": "https://www.tradingview.com/script/ZlMxpDG8/",
+"periods": [
+"year"
+],
+"boosts": 1732
+},
+{
+"rank": 3411,
+"name": "Cardwell RSI Trade Navigator [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;09be56fd4a7143018d61a7055505afd3",
+"link": "https://www.tradingview.com/script/OQENj0Tv/",
+"periods": [
+"year"
+],
+"boosts": 1710
+},
+{
+"rank": 3450,
+"name": "ATR ZLEMA [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;5dd8226b164b478c8a69b807cf329f4f",
+"link": "https://www.tradingview.com/script/miq5Yjs6/",
+"periods": [
+"year"
+],
+"boosts": 1695
+},
+{
+"rank": 3567,
+"name": "SMART LIQUIDITY MATRIX",
+"author": "ReubenMiles",
+"part": "PUB;b8ee499284b64404ac73f8c7e6ccb5a3",
+"link": "https://www.tradingview.com/script/4fS4frNO/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 1640
+},
+{
+"rank": 3577,
+"name": "AI UltraTrend X Pro V1",
+"author": "ankgupta1987",
+"part": "PUB;c9d6162be7c94b18a09cf8b26c5038a6",
+"link": "https://www.tradingview.com/script/JWLN9X3s/",
+"periods": [
+"year"
+],
+"boosts": 1637
+},
+{
+"rank": 3599,
+"name": "Liquidity Sweep Reversal PRO V6",
+"author": "ReubenMiles",
+"part": "PUB;a299833ebf934c0b82d8d1b161e760ab",
+"link": "https://www.tradingview.com/script/rxFvnybF/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 1629
+},
+{
+"rank": 3629,
+"name": "RSI Bottom/Top Retest Scalper [josseliani]",
+"author": "josseliani",
+"part": "PUB;f238890a2200488eaa4e75beb609ee5f",
+"link": "https://www.tradingview.com/script/qvMFG6Ea/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1617
+},
+{
+"rank": 3673,
+"name": "Institutional Confluence Mapper [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;17b6272322b743e19df211cac6839d6e",
+"link": "https://www.tradingview.com/script/hkZeVjs0/",
+"periods": [
+"year"
+],
+"boosts": 1596
+},
+{
+"rank": 3678,
+"name": "[ A L P H A X ] Swing Architect Predictive Swing Mapping ",
+"author": "AlphaX-Trade",
+"part": "PUB;b91cfce7f08647acb4b4028c0e391941",
+"link": "https://www.tradingview.com/script/cxTiOA9V/",
+"periods": [
+"year"
+],
+"boosts": 1595
+},
+{
+"rank": 3767,
+"name": "Expanding Liquidity Swing Entry Engine [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;add7bc05de2649f3a9e413a6f73c1743",
+"link": "https://www.tradingview.com/script/5NtcDkeF/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1561
+},
+{
+"rank": 3847,
+"name": "Smart Money Concept Liquidity & Delta OB [Breeze Alta Alder]",
+"author": "Breeze_Alta_Alder-World",
+"part": "PUB;2282599430204314ba2ff95d637103c1",
+"link": "https://www.tradingview.com/script/L72KCsym/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 1530
+},
+{
+"rank": 3852,
+"name": "Ultimate Scalping Tool 2.0 [BullByte]",
+"author": "BullByte",
+"part": "PUB;21ce750e7ed0447c9583ab00af2c8acf",
+"link": "https://www.tradingview.com/script/kPWyXkFM/",
+"periods": [
+"year"
+],
+"boosts": 1529
+},
+{
+"rank": 3901,
+"name": "Butterworth Spectral Trend [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;f3d3ee9b73e64325beaad06acd7ef427",
+"link": "https://www.tradingview.com/script/QerTPPmZ/",
+"periods": [
+"year"
+],
+"boosts": 1509
+},
+{
+"rank": 3914,
+"name": "[JOAT] Apex Flow Engine",
+"author": "officialjackofalltrades",
+"part": "PUB;f6ae0e7b42ad42a3aa13360961dde790",
+"link": "https://www.tradingview.com/script/M17tBCIA/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1504
+},
+{
+"rank": 3960,
+"name": "[ A L P H A X ] Structure Flow Pro",
+"author": "AlphaX-Trade",
+"part": "PUB;a914644002d04e57af16325f460007d2",
+"link": "https://www.tradingview.com/script/lf2fAdH2/",
+"periods": [
+"year"
+],
+"boosts": 1486
+},
+{
+"rank": 3963,
+"name": "Chandelier Exit Trend Navigator [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;d2a75700bd1d4ad882fe109ba89d0b7f",
+"link": "https://www.tradingview.com/script/mjOmsSXk/",
+"periods": [
+"year"
+],
+"boosts": 1484
+},
+{
+"rank": 4003,
+"name": "EMA Cross Trend Entries [5 TP + SL + Key Levels]",
+"author": "mdwaseemklk",
+"part": "PUB;500dac1337824835a25aad74e5c49130",
+"link": "https://www.tradingview.com/script/CHzvYJWo/",
+"periods": [
+"year"
+],
+"boosts": 1468
+},
+{
+"rank": 4004,
+"name": "RSI Divergence Hunter [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;65453bcde16d46a3829d17d7aa85d2c7",
+"link": "https://www.tradingview.com/script/nsbmwZiK/",
+"periods": [
+"year"
+],
+"boosts": 1468
+},
+{
+"rank": 4031,
+"name": "TMO Trade Trigger System v1.2",
+"author": "KristophJeffers",
+"part": "PUB;ba5c691ee42a497a97a6a0b7758396ea",
+"link": "https://www.tradingview.com/script/HIWsvs2U/",
+"periods": [
+"year"
+],
+"boosts": 1460
+},
+{
+"rank": 4035,
+"name": "Liquidity Hunter | BSL & SSL",
+"author": "ReubenMiles",
+"part": "PUB;34693d57ecc6498ab3aa3dec4f4484d3",
+"link": "https://www.tradingview.com/script/p11edpBv/",
+"periods": [
+"year"
+],
+"boosts": 1458
+},
+{
+"rank": 4057,
+"name": "Quantum Imbalance Trap [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;e4a3c57a95e74312ab292174b3533021",
+"link": "https://www.tradingview.com/script/S5g4gaIm/",
+"periods": [
+"year"
+],
+"boosts": 1452
+},
+{
+"rank": 4059,
+"name": "SMC Structure, Liquidity & OTE Pro [W.AIgo]",
+"author": "win1081402",
+"part": "PUB;1054df8256164b6186a6944493fd643e",
+"link": "https://www.tradingview.com/script/HQd6Ak5N/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 1451
+},
+{
+"rank": 4095,
+"name": "Elliott Wave Predictor & Dynamic Target Matrix (1 Year Map)",
+"author": "TheTankTrades",
+"part": "PUB;e0d2a7ff25704094b0db2e9deb8cceb8",
+"link": "https://www.tradingview.com/script/PVoD66PU/",
+"periods": [
+"year"
+],
+"boosts": 1438
+},
+{
+"rank": 4108,
+"name": "Big Trades [Volume Anomalies] (Enhanced)",
+"author": "alcomeho",
+"part": "PUB;97a3d720bcf148a6b2ce4730c06c4fb4",
+"link": "https://www.tradingview.com/script/EsDzoxaB/",
+"periods": [
+"year"
+],
+"boosts": 1432
+},
+{
+"rank": 4135,
+"name": "DDDDD: Liquidity Trap Reversal",
+"author": "EdgeDecode",
+"part": "PUB;130737871a154de498326001eb7a5d82",
+"link": "https://www.tradingview.com/script/mtvx3Kfr/",
+"periods": [
+"year"
+],
+"boosts": 1423
+},
+{
+"rank": 4137,
+"name": "ICT Liquidity Sweeps Swing High/Low [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;7929819566ae4805b4054112693ff8b1",
+"link": "https://www.tradingview.com/script/bIXnbE5a/",
+"periods": [
+"year"
+],
+"boosts": 1423
+},
+{
+"rank": 4152,
+"name": "JRockets MACD",
+"author": "JRockets",
+"part": "PUB;0266795953644c1cbf6ff1e85a34c1af",
+"link": "https://www.tradingview.com/script/M12bkSmT/",
+"periods": [
+"year"
+],
+"boosts": 1419
+},
+{
+"rank": 4154,
+"name": "WoAlgo Premium v3.0 ",
+"author": "ionmarpie",
+"part": "PUB;c0a0c9ce161e4ae691f1d438f356ba29",
+"link": "https://www.tradingview.com/script/w8h6qfBS/",
+"periods": [
+"year"
+],
+"boosts": 1419
+},
+{
+"rank": 4156,
+"name": "[ A L P H A X ] Reversal - RSI Divergence + WPR Timing Engine",
+"author": "AlphaX-Trade",
+"part": "PUB;f90f47ba1bf246889d4d579043503edb",
+"link": "https://www.tradingview.com/script/OeuOji35/",
+"periods": [
+"year"
+],
+"boosts": 1418
+},
+{
+"rank": 4157,
+"name": "Fibonacci Price Cluster Sniper",
+"author": "Michael_Fx_Trader",
+"part": "PUB;506c4c53ad0d4638aa9cfb080fa1ad3e",
+"link": "https://www.tradingview.com/script/HEJ9QSDw/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1417
+},
+{
+"rank": 4227,
+"name": "Rejection Block Quality [AGPro Series]",
+"author": "AGProLabs",
+"part": "PUB;ac044ff1459c44d3a80c381be885f6d6",
+"link": "https://www.tradingview.com/script/cMl0yHxI/",
+"periods": [
+"year"
+],
+"boosts": 1392
+},
+{
+"rank": 4242,
+"name": "As Good As It Gets Pivot Arrows",
+"author": "NPR21",
+"part": "PUB;3d070c0dd1b547f5b74764bd15208dd7",
+"link": "https://www.tradingview.com/script/Z59e9na2/",
+"periods": [
+"year"
+],
+"boosts": 1382
+},
+{
+"rank": 4369,
+"name": "QuantEdge Momentum ML [PRO]",
+"author": "a_jabbaroff",
+"part": "PUB;a167a4f363c349668f5ee739751679ba",
+"link": "https://www.tradingview.com/script/vJPEAyKB/",
+"periods": [
+"year"
+],
+"boosts": 1346
+},
+{
+"rank": 4388,
+"name": "XAU Smart Money Bot V10.2 [SMC + EMA Confluence]",
+"author": "vankos1416",
+"part": "PUB;0c5c9fd94628428aa386f0d9e7a376c5",
+"link": "https://www.tradingview.com/script/sfSQmHSj/",
+"periods": [
+"year"
+],
+"boosts": 1341
+},
+{
+"rank": 4389,
+"name": "TheStrat Suite [Open Source] Entries, Targets, and Stop Loss",
+"author": "SpinTrades",
+"part": "PUB;d4c2cb4461e14d3eb8a0a7c26cbeecd3",
+"link": "https://www.tradingview.com/script/dnJOzGmk/",
+"periods": [
+"month",
+"year"
+],
+"boosts": 1341
+},
+{
+"rank": 4404,
+"name": "Fake Breakout Reversal High/Low PRO [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;cdb6ed78f3b94845a0c463327460386a",
+"link": "https://www.tradingview.com/script/4GVV3LRM/",
+"periods": [
+"week",
+"month",
+"year"
+],
+"boosts": 1335
+},
+{
+"rank": 4419,
+"name": "Heikin Ashi Candles, Trend Strength & Trend Age Stats [LunqFX]",
+"author": "LunqFX",
+"part": "PUB;b1a89467552e4001b1125917ba5b2d9b",
+"link": "https://www.tradingview.com/script/2zabSb5O/",
+"periods": [
+"year"
+],
+"boosts": 1330
+},
+{
+"rank": 4421,
+"name": "L.I.M - 5m Candle Close Breakout, Targets & StopLoss",
+"author": "kamartrades",
+"part": "PUB;858f84fcec1b4a399e00c970ca65c38b",
+"link": "https://www.tradingview.com/script/ajUvKTX2/",
+"periods": [
+"month"
+],
+"boosts": 1329
+},
+{
+"rank": 4568,
+"name": "TASC 2026.10 A Low-Risk ETF-Trading Strategy",
+"author": "PineCodersTASC",
+"part": "PUB;0c046a416ae540a58d3e8a394a718f76",
+"link": "https://www.tradingview.com/script/2S4BqQzQ/",
+"periods": [
+"month"
+],
+"boosts": 1282
+},
+{
+"rank": 4672,
+"name": "LIQUIDITY HUNTER PRO [Kelly carter]",
+"author": "Kelly_Carter12",
+"part": "PUB;7ee25ed6e67b47a584591fb1129d412a",
+"link": "https://www.tradingview.com/script/YAzMfdm6/",
+"periods": [
+"month"
+],
+"boosts": 1248
+},
+{
+"rank": 4678,
+"name": "SMC Structure, Liquidity & OTE Pro [Leo]",
+"author": "Leo-Anderson",
+"part": "PUB;f0cf74a2acd14ac6a573d3b665b22098",
+"link": "https://www.tradingview.com/script/AU2azsFY/",
+"periods": [
+"month"
+],
+"boosts": 1246
+},
+{
+"rank": 4938,
+"name": "Smart Money Trap Engine [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;6b786800d3e142ec80ba10760f37925c",
+"link": "https://www.tradingview.com/script/P3J2QvK9/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1164
+},
+{
+"rank": 5122,
+"name": "Algor 1H Auction Profile & PoC Engine [v6]",
+"author": "Algor_Terminal",
+"part": "PUB;c1f9177c44a14360a9582fb81302e6df",
+"link": "https://www.tradingview.com/script/xrudXPnE/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1107
+},
+{
+"rank": 5130,
+"name": "Volume Map + (Window) & Liquidity Taken [JPT] ",
+"author": "Jos-ProTrader",
+"part": "PUB;5e839e5451a045e8b53959e5a91cd46c",
+"link": "https://www.tradingview.com/script/mcEdhFJ7/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1104
+},
+{
+"rank": 5294,
+"name": "Undertow - Liquidity Reversal Model [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;fa9894e606fb41178cfc61ccc8c23ffc",
+"link": "https://www.tradingview.com/script/xbpfQupQ/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1057
+},
+{
+"rank": 5332,
+"name": "Liquidity Sweep Reversal [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;1c7b8e67771e4bc49b503d9a98b3431b",
+"link": "https://www.tradingview.com/script/GmNIzKD0/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1041
+},
+{
+"rank": 5337,
+"name": "EMA Pullback Heikin Ashi [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;ab6fd3370fdd4b9dabc2fd80266f1d7b",
+"link": "https://www.tradingview.com/script/NkXIYkm6/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1040
+},
+{
+"rank": 5358,
+"name": "SMC Liquidity Sweep Swing High/Low [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;dd078cb6d32243b59165de021a9e153b",
+"link": "https://www.tradingview.com/script/2UVFxPhW/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1035
+},
+{
+"rank": 5432,
+"name": "TOLAG Structure Precision | TGL 7 ",
+"author": "TOLAG",
+"part": "PUB;e51b6b21a10148b6a9bda92dfdf7b107",
+"link": "https://www.tradingview.com/script/UsL1KoR2/",
+"periods": [
+"month"
+],
+"boosts": 1012
+},
+{
+"rank": 5454,
+"name": "Double Top Reversal Setups [tradewsamet]",
+"author": "tradewsamet",
+"part": "PUB;19721740882649718e04f5cbf78fd925",
+"link": "https://www.tradingview.com/script/6Jczat6S/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 1004
+},
+{
+"rank": 5468,
+"name": "Market Rhythm [Thomas]",
+"author": "Thomas-Sterling",
+"part": "PUB;c5ccc144dacf4d189eef49e4a80b677b",
+"link": "https://www.tradingview.com/script/U76wds1R/",
+"periods": [
+"month"
+],
+"boosts": 1003
+},
+{
+"rank": 5481,
+"name": "Self-Tuning Trail Cloud [JACKALGO]",
+"author": "officialjackofalltrades",
+"part": "PUB;712d0d9ff1b14257beb03e6b4e45e0ef",
+"link": "https://www.tradingview.com/script/sqR6g3Bc/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 999
+},
+{
+"rank": 5576,
+"name": "Liquidity Sweeps, BOS & Order Blocks [Thomas]",
+"author": "Thomas-Sterling",
+"part": "PUB;90667749160e4164874eab1705da95bd",
+"link": "https://www.tradingview.com/script/Bbft6oVM/",
+"periods": [
+"month"
+],
+"boosts": 975
+},
+{
+"rank": 5619,
+"name": "Smart Money Fibonacci AI [PickMyTrade]",
+"author": "PickMyTrade_Official",
+"part": "PUB;3927132961b9495dadaf78975c465f25",
+"link": "https://www.tradingview.com/script/7PcdQxsk/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 962
+},
+{
+"rank": 5657,
+"name": "Fib369/2.6Math",
+"author": "Niko-picasso369",
+"part": "PUB;448ac991b84d4fd2b35b72b1c5f71c00",
+"link": "https://www.tradingview.com/script/RCBGJbi5/",
+"periods": [
+"month"
+],
+"boosts": 952
+},
+{
+"rank": 5676,
+"name": "Market Structure Swing Profiles [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;bcfd4078a7bf40c598ff8062ae0992de",
+"link": "https://www.tradingview.com/script/D6lgw9K2/",
+"periods": [
+"month"
+],
+"boosts": 948
+},
+{
+"rank": 5713,
+"name": "Stair Reversal Ladder [BullByte]",
+"author": "BullByte",
+"part": "PUB;efcf86c57bda465ba17b08f938b48211",
+"link": "https://www.tradingview.com/script/wkiYaGO3/",
+"periods": [
+"month"
+],
+"boosts": 940
+},
+{
+"rank": 5760,
+"name": "VZ SMART SMC PRO [Kelly carter] PREMIUM DASHBOARD",
+"author": "Kelly_Carter12",
+"part": "PUB;da0aa406a6504dbab59ff2c20b41f31c",
+"link": "https://www.tradingview.com/script/KtUSIYl2/",
+"periods": [
+"month"
+],
+"boosts": 928
+},
+{
+"rank": 5904,
+"name": "Liquidity & Zone Target Engine [Leo]",
+"author": "Leo-Anderson",
+"part": "PUB;a26cf8d0868549b385df4c7d509034d4",
+"link": "https://www.tradingview.com/script/RCoj1cbp/",
+"periods": [
+"month"
+],
+"boosts": 894
+},
+{
+"rank": 5966,
+"name": "LE Breaker v1.9.2",
+"author": "CoryM76",
+"part": "PUB;c81ffb9139c74aa78e851562a7cf81fb",
+"link": "https://www.tradingview.com/script/YOYegv7m/",
+"periods": [
+"month"
+],
+"boosts": 880
+},
+{
+"rank": 6008,
+"name": "Volume Reclaim Nodes (Zeiierman)",
+"author": "Zeiierman",
+"part": "PUB;54a1b4d60bfa43fda3969a44303d4b28",
+"link": "https://www.tradingview.com/script/G7bvKsqR/",
+"periods": [
+"month"
+],
+"boosts": 868
+},
+{
+"rank": 6047,
+"name": "RSI Pro - Advanced Relative Strength & Momentum Analyzer",
+"author": "hemrajsinh",
+"part": "PUB;adbf99cdb7d0436fb556b49beffde2be",
+"link": "https://www.tradingview.com/script/zV4bAZuO/",
+"periods": [
+"month"
+],
+"boosts": 859
+},
+{
+"rank": 6054,
+"name": "Pivot Breakout/Retest Signals[JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;e8712f70e7cf4c8a86b15831f0734ceb",
+"link": "https://www.tradingview.com/script/1uAZhY1m/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 858
+},
+{
+"rank": 6103,
+"name": "Order Block Lifecycle Zones [tradewsamet]",
+"author": "tradewsamet",
+"part": "PUB;7b1a5a7ed25542c59165d015adb672c0",
+"link": "https://www.tradingview.com/script/z5B14R17/",
+"periods": [
+"month"
+],
+"boosts": 845
+},
+{
+"rank": 6159,
+"name": "Auto Fib Major Swing + GZ 2-TF [Kami] v3.2 FINAL LOCKED",
+"author": "Kami2010388",
+"part": "PUB;bf2c56c03a2f443283c06274265b635b",
+"link": "https://www.tradingview.com/script/WFGjddyx/",
+"periods": [
+"month"
+],
+"boosts": 831
+},
+{
+"rank": 6163,
+"name": "Smart Demand & Supply Zones PRO [Thomas]",
+"author": "Thomas-Sterling",
+"part": "PUB;82b17860abf741dc824d49b0545a7d2d",
+"link": "https://www.tradingview.com/script/fVXAyEp9/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 830
+},
+{
+"rank": 6189,
+"name": "Fibonacci Vault [JOAT] ",
+"author": "officialjackofalltrades",
+"part": "PUB;0098fd02abda48cc9e1bd39d241a33b2",
+"link": "https://www.tradingview.com/script/L4RcaN6I/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 825
+},
+{
+"rank": 6228,
+"name": "Liquidity Sweep Hunter [JPT] ",
+"author": "Jos-ProTrader",
+"part": "PUB;7fcb65294c864cc991a8b95011282424",
+"link": "https://www.tradingview.com/script/lSNp9pMR/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 815
+},
+{
+"rank": 6369,
+"name": "Support and Resistance Scorecard [Quantum Algo]",
+"author": "Quantum-Algo",
+"part": "PUB;1079aacb01ed4680bc8988829a11d732",
+"link": "https://www.tradingview.com/script/X7Dohim0/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 784
+},
+{
+"rank": 6373,
+"name": "Cartel Liquidity Model ",
+"author": "thexaucartel",
+"part": "PUB;1ef8f8e7094c4184afca0a2211817494",
+"link": "https://www.tradingview.com/script/NVirdWbP/",
+"periods": [
+"month"
+],
+"boosts": 783
+},
+{
+"rank": 6393,
+"name": "Hilbert Transform Moving Average [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;08024c90176e491f9b7e434a242147d7",
+"link": "https://www.tradingview.com/script/oly9BAzw/",
+"periods": [
+"month"
+],
+"boosts": 779
+},
+{
+"rank": 6406,
+"name": "HTF CISD Shift Entry Engine [tradewsamet]",
+"author": "tradewsamet",
+"part": "PUB;f26e77c2a8624f98b18302801c7927ab",
+"link": "https://www.tradingview.com/script/rYESnhob/",
+"periods": [
+"month"
+],
+"boosts": 777
+},
+{
+"rank": 6481,
+"name": "Support & Resistance Flip Zones [PhenLabs]",
+"author": "PhenLabs",
+"part": "PUB;249d1f9f5fb9493db6ee5839c39e2baa",
+"link": "https://www.tradingview.com/script/SV1V7tnk/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 762
+},
+{
+"rank": 6527,
+"name": "Smart Money Radar [GBB]",
+"author": "GoodBadBitcoin",
+"part": "PUB;bc13728b5bf54f7c88f91283b9cbc352",
+"link": "https://www.tradingview.com/script/RWUgQfmi/",
+"periods": [
+"month"
+],
+"boosts": 755
+},
+{
+"rank": 6584,
+"name": "Liquidity Sweep & Expansion Engine [PCA]",
+"author": "Pro-Chart-Analysis",
+"part": "PUB;cff3de10e2aa43c2a84f8f2bedb92289",
+"link": "https://www.tradingview.com/script/l8fVpMJx/",
+"periods": [
+"month"
+],
+"boosts": 746
+},
+{
+"rank": 6588,
+"name": "Smart Money Fakeout Detector [AlgoAlpha]",
+"author": "AlgoAlpha",
+"part": "PUB;918e409409744234af550f835601ef63",
+"link": "https://www.tradingview.com/script/Rt19FSDQ/",
+"periods": [
+"month"
+],
+"boosts": 745
+},
+{
+"rank": 6594,
+"name": "Liquidity Sweep Engine Auto Targets [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;53c1a55fbc924a75a7384b826dcaf396",
+"link": "https://www.tradingview.com/script/CY6JV1Yp/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 744
+},
+{
+"rank": 6610,
+"name": "FIRST 15 SWEEP + VOL 1.6 + CISD - FIXED V4 SANJEEV",
+"author": "ANS987",
+"part": "PUB;617909471ed44d4c8182d83278fa3f20",
+"link": "https://www.tradingview.com/script/rpsnOUtC/",
+"periods": [
+"month"
+],
+"boosts": 740
+},
+{
+"rank": 6647,
+"name": "Support/R, Trend, Ema, Fvg,",
+"author": "GreenBoyz",
+"part": "PUB;95f38374005b4179b168dae1f8dd59da",
+"link": "https://www.tradingview.com/script/AsceHHhQ/",
+"periods": [
+"month"
+],
+"boosts": 730
+},
+{
+"rank": 6680,
+"name": "TwinFrame Confluence HTF [WillyAlgoTrader]",
+"author": "WillyAlgoTrader",
+"part": "PUB;1a53d1c94df64fa59f27d85846c14c38",
+"link": "https://www.tradingview.com/script/nycYFSGU/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 723
+},
+{
+"rank": 6697,
+"name": "Algor Liquidity Absorption & Order-Flow Zones [v6]",
+"author": "Algor_Terminal",
+"part": "PUB;0c18770afef34b88abefd0434736b4da",
+"link": "https://www.tradingview.com/script/bjRBSDNT/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 721
+},
+{
+"rank": 6779,
+"name": "MA Gap Mix",
+"author": "Options360",
+"part": "PUB;53785dbf974a48fa9a3e31b737c14b3e",
+"link": "https://www.tradingview.com/script/gmZNNnDJ/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 707
+},
+{
+"rank": 6830,
+"name": "Institutional Confluence Matrix Signals",
+"author": "Michael_Fx_Trader",
+"part": "PUB;73ec665a807e42dda64a9aa7b84380c5",
+"link": "https://www.tradingview.com/script/v1FOnNMZ/",
+"periods": [
+"month"
+],
+"boosts": 698
+},
+{
+"rank": 6832,
+"name": "Lokka Super Trendlines | Auto Breaks, Retests & Reclaims [v6]",
+"author": "Lokka_Algo",
+"part": "PUB;2f3363d7575e41a7a1003ec09f9160f6",
+"link": "https://www.tradingview.com/script/KkSIb7M8/",
+"periods": [
+"month"
+],
+"boosts": 697
+},
+{
+"rank": 6835,
+"name": "Flag & Pole Pattern Tp-sl [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;e93481172acb45c0bf70f50f6da6b737",
+"link": "https://www.tradingview.com/script/Csek9Tfd/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 697
+},
+{
+"rank": 6848,
+"name": "20/50 EMA Pullback Tap Indicator",
+"author": "shane10kelly",
+"part": "PUB;7d17227ffb3a4645822b64cb337efa05",
+"link": "https://www.tradingview.com/script/e6Z3CyAj/",
+"periods": [
+"month"
+],
+"boosts": 694
+},
+{
+"rank": 6930,
+"name": "Auto R-Multiple TP/SL [MGN]",
+"author": "MGNThalentyr",
+"part": "PUB;a3cda7a591644ae580b6eea4b280546b",
+"link": "https://www.tradingview.com/script/RvO3cb7V/",
+"periods": [
+"month"
+],
+"boosts": 678
+},
+{
+"rank": 6960,
+"name": "Linear GANN 2.0 - Adib Noorani",
+"author": "AdibNoorani",
+"part": "PUB;0fae66435a8c40f3a2359970be42f572",
+"link": "https://www.tradingview.com/script/KvNTgwiI/",
+"periods": [
+"month"
+],
+"boosts": 669
+},
+{
+"rank": 6974,
+"name": "Volume Delta Pressure [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;19d2bc69eb17481f88c7d148b84beb36",
+"link": "https://www.tradingview.com/script/5Z2B46DS/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 665
+},
+{
+"rank": 6983,
+"name": "Guppy Multiple Moving Average [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;c3c49bd35cfd4582bb4eccafde8b1071",
+"link": "https://www.tradingview.com/script/xqoCO5vx/",
+"periods": [
+"month"
+],
+"boosts": 664
+},
+{
+"rank": 6990,
+"name": "SGT MACD Pro",
+"author": "Gold_Trading_Expert",
+"part": "PUB;e1d366ca40a6461394ffb554c5c6d1b1",
+"link": "https://www.tradingview.com/script/RhqyGZRa/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 663
+},
+{
+"rank": 6997,
+"name": "Quant Drift Kelly Options",
+"author": "RafaelZioni",
+"part": "PUB;bd6392f4ae764832b5930af2c92072be",
+"link": "https://www.tradingview.com/script/QlRvZ1gJ/",
+"periods": [
+"month"
+],
+"boosts": 661
+},
+{
+"rank": 7039,
+"name": "Session Volume Profile & Naked POCs w/stats",
+"author": "lucymatos",
+"part": "PUB;b10c0ee2c4464dacaa1f54b558fcc231",
+"link": "https://www.tradingview.com/script/QroSzECD/",
+"periods": [
+"month"
+],
+"boosts": 655
+},
+{
+"rank": 7042,
+"name": "Hurst-Adaptive SuperTrend [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;4a95f90bc9b04f918c882ca0cb4f18a5",
+"link": "https://www.tradingview.com/script/wQXjTCWr/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 654
+},
+{
+"rank": 7052,
+"name": "Resting Liquidity + Structure",
+"author": "ukalgorithms",
+"part": "PUB;56f735bbf8024558b6132dde6f4e072c",
+"link": "https://www.tradingview.com/script/BdfWVJWb/",
+"periods": [
+"month"
+],
+"boosts": 652
+},
+{
+"rank": 7061,
+"name": "Daily Expected Range Zones & Exhaustion Levels [PhenLabs]",
+"author": "PhenLabs",
+"part": "PUB;1ae081ffb71048f2a6f83660ea7e1d41",
+"link": "https://www.tradingview.com/script/4YDnSrhU/",
+"periods": [
+"month"
+],
+"boosts": 649
+},
+{
+"rank": 7077,
+"name": "Strong Prop Sim 2.0 | ProjectSyndicate",
+"author": "ProjectSyndicate",
+"part": "PUB;ad804a769629421e9b505b6661de91d8",
+"link": "https://www.tradingview.com/script/5Bkb6zkJ/",
+"periods": [
+"month"
+],
+"boosts": 646
+},
+{
+"rank": 7123,
+"name": "Liquidity Radar Engine Pools Sweeps and Next Draw",
+"author": "MissSippiBigFoot",
+"part": "PUB;f69e5059e9f3435985816f8ca2ed1a95",
+"link": "https://www.tradingview.com/script/eWnG3bJU/",
+"periods": [
+"month"
+],
+"boosts": 638
+},
+{
+"rank": 7128,
+"name": "SGT Supply Demand Zones",
+"author": "Gold_Trading_Expert",
+"part": "PUB;a70d036c18ca48e0ade9200d4ada343e",
+"link": "https://www.tradingview.com/script/KNUMbSn5/",
+"periods": [
+"month"
+],
+"boosts": 637
+},
+{
+"rank": 7181,
+"name": "Auto Multi-Timeframe S/R Zones [Pineify]",
+"author": "Pineify",
+"part": "PUB;47a3df789b494f81a20035a20913fc85",
+"link": "https://www.tradingview.com/script/f32tC1JZ/",
+"periods": [
+"month"
+],
+"boosts": 626
+},
+{
+"rank": 7238,
+"name": "HTF FVG Entry Engine [tradewsamet]",
+"author": "tradewsamet",
+"part": "PUB;b94c124d781f47ac87fe278ceb8c1011",
+"link": "https://www.tradingview.com/script/3xXlUIjf/",
+"periods": [
+"month"
+],
+"boosts": 614
+},
+{
+"rank": 7267,
+"name": "Smart Auto Fibonacci Retracement [JPT] ",
+"author": "Jos-ProTrader",
+"part": "PUB;09cf659a4880404bb3e403b46a1ae742",
+"link": "https://www.tradingview.com/script/z9vYT8Y7/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 606
+},
+{
+"rank": 7285,
+"name": "Huge Liquidity Hunt & S/D Zones [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;028efa364bad4252a05a4bbe0dffbdf1",
+"link": "https://www.tradingview.com/script/7kfhYd5w/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 603
+},
+{
+"rank": 7292,
+"name": "Zero-Loop 4-in-1 Confluence Suite [Pineify]",
+"author": "Pineify",
+"part": "PUB;a3be705c427944929f4e875caee3668c",
+"link": "https://www.tradingview.com/script/lwKuQYuA/",
+"periods": [
+"month"
+],
+"boosts": 602
+},
+{
+"rank": 7421,
+"name": "Smart Structure Reversal Model [JPT] ",
+"author": "Jos-ProTrader",
+"part": "PUB;e2ca28cdc38a46de8127e6abd2278749",
+"link": "https://www.tradingview.com/script/MyEqAVqJ/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 574
+},
+{
+"rank": 7429,
+"name": "W%R + Supertrend Momentum Classification",
+"author": "TVidya",
+"part": "PUB;45f6adc6c76547a197f62de219c4add6",
+"link": "https://www.tradingview.com/script/CXkBXYSL/",
+"periods": [
+"month"
+],
+"boosts": 572
+},
+{
+"rank": 7448,
+"name": "HTF Pivot Sweeps [AFD]",
+"author": "AuctionFoundry",
+"part": "PUB;6e8939a4f6d2437ba76092fa60f03135",
+"link": "https://www.tradingview.com/script/hHWo74cM/",
+"periods": [
+"month"
+],
+"boosts": 567
+},
+{
+"rank": 7478,
+"name": "Session StatMap - Volatility Regime (live stats)",
+"author": "lucymatos",
+"part": "PUB;9281bb6ce4944683803933a4124914b4",
+"link": "https://www.tradingview.com/script/hiS9qApe/",
+"periods": [
+"month"
+],
+"boosts": 562
+},
+{
+"rank": 7534,
+"name": "Market Structure Shift [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;e0b557b3a72b4a4eacf9335f3c010e9b",
+"link": "https://www.tradingview.com/script/VMrfABUc/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 552
+},
+{
+"rank": 7549,
+"name": "BeSight - Smart Money Concept",
+"author": "BeSight",
+"part": "PUB;0bf72fee5b16424cb751d65927261e2c",
+"link": "https://www.tradingview.com/script/BbKjI2Pa/",
+"periods": [
+"month"
+],
+"boosts": 549
+},
+{
+"rank": 7561,
+"name": "Eye Candle Patterns [EyeAlgo]",
+"author": "eyealgo",
+"part": "PUB;4004a42994fc46329edf6aefc664e2fc",
+"link": "https://www.tradingview.com/script/HmncKUQc/",
+"periods": [
+"month"
+],
+"boosts": 548
+},
+{
+"rank": 7565,
+"name": " Liquidity Sweep Signals: HTF, Open Interest, TP/SL [FIAT LVX]",
+"author": "FIATLVX_quant",
+"part": "PUB;906bae7c9e014c23919c2748b7bbb2ab",
+"link": "https://www.tradingview.com/script/wzHVRDiK/",
+"periods": [
+"week",
+"month"
+],
+"boosts": 547
+},
+{
+"rank": 7594,
+"name": "Candle Heartbeat [SoberLine]",
+"author": "SoberLine",
+"part": "PUB;425c73373ad5434691cdd427740c52e9",
+"link": "https://www.tradingview.com/script/JWtkEryE/",
+"periods": [
+"month"
+],
+"boosts": 541
+},
+{
+"rank": 7609,
+"name": "Accumulation, Manipulation Distribution Zones",
+"author": "Forex_Vvip_Signals",
+"part": "PUB;e6db1f42dbd94fdab41bbdd2108b9e52",
+"link": "https://www.tradingview.com/script/Mpq8F1d4/",
+"periods": [
+"month"
+],
+"boosts": 540
+},
+{
+"rank": 7624,
+"name": "CCI Divergence Volume Breakout [josseliani]",
+"author": "josseliani",
+"part": "PUB;f50f214f0ad746db95632facdaf64f4d",
+"link": "https://www.tradingview.com/script/YY0gbu2C/",
+"periods": [
+"week"
+],
+"boosts": 538
+},
+{
+"rank": 7667,
+"name": "ICT Market Structure BREAKS + OB Retest [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;0599c5647127443c9968435499652123",
+"link": "https://www.tradingview.com/script/9zSE7DhS/",
+"periods": [
+"week"
+],
+"boosts": 529
+},
+{
+"rank": 7675,
+"name": "ICT Kill Zone Sniper [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;27cb8f755eb245ae9761aecb60ed5ed0",
+"link": "https://www.tradingview.com/script/NaRhvFyk/",
+"periods": [
+"week"
+],
+"boosts": 528
+},
+{
+"rank": 7704,
+"name": "Adaptive Trend Pulse Pro [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;cb703affb89a44d396e371e4a0ce0338",
+"link": "https://www.tradingview.com/script/yiBe8gPR/",
+"periods": [
+"week"
+],
+"boosts": 524
+},
+{
+"rank": 7706,
+"name": "MMC - Liquidity Hunt Area by (JPT)",
+"author": "Jos-ProTrader",
+"part": "PUB;adfb687425554202a9e6176ae2ea9a54",
+"link": "https://www.tradingview.com/script/SWcbjZFJ/",
+"periods": [
+"week"
+],
+"boosts": 522
+},
+{
+"rank": 7741,
+"name": "Colored TMA Trend Signals [josseliani]",
+"author": "josseliani",
+"part": "PUB;2c89b08864ad49f8aa588bfab73e23fd",
+"link": "https://www.tradingview.com/script/LOqMbiyG/",
+"periods": [
+"week"
+],
+"boosts": 516
+},
+{
+"rank": 7774,
+"name": "Range Breakout Pro [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;e22838489b9c4efa98aad96549a49db0",
+"link": "https://www.tradingview.com/script/DgXYMAAG/",
+"periods": [
+"week"
+],
+"boosts": 511
+},
+{
+"rank": 7798,
+"name": "Ceilings & Floors: Volume Profile + Options Levels",
+"author": "lucymatos",
+"part": "PUB;c886eae0f76d4135811e71d1342a6c2e",
+"link": "https://www.tradingview.com/script/oC6A85TW/",
+"periods": [
+"week"
+],
+"boosts": 507
+},
+{
+"rank": 7854,
+"name": "Elliott Wave Pro Engine by (JPT)",
+"author": "Jos-ProTrader",
+"part": "PUB;5bea646cb74242f2ba0afd3b065c7045",
+"link": "https://www.tradingview.com/script/hfnyI6uz/",
+"periods": [
+"week"
+],
+"boosts": 499
+},
+{
+"rank": 7906,
+"name": "Trinity ATR SuperTrend",
+"author": "EMA34TRADER",
+"part": "PUB;3a2676dbda0c43e89c1377b01096a576",
+"link": "https://www.tradingview.com/script/HnyRg8iV/",
+"periods": [
+"week"
+],
+"boosts": 492
+},
+{
+"rank": 7913,
+"name": "Range Commander ORB [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;2ae74a76ca9b484f80d31343d9f57bc3",
+"link": "https://www.tradingview.com/script/1CuXeuyG/",
+"periods": [
+"week"
+],
+"boosts": 491
+},
+{
+"rank": 7961,
+"name": "Fakeout & Swing High/Low Signals [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;f3b10b81532e438d8bc12855e7fc43be",
+"link": "https://www.tradingview.com/script/GWBieecD/",
+"periods": [
+"week"
+],
+"boosts": 485
+},
+{
+"rank": 7972,
+"name": "Breakout Trail Signals",
+"author": "Uncle_the_shooter",
+"part": "PUB;bbad1329b67045118c44ecb2f61139b4",
+"link": "https://www.tradingview.com/script/UhCRQmyy/",
+"periods": [
+"week"
+],
+"boosts": 483
+},
+{
+"rank": 8057,
+"name": "Market Structure & Dealing Range Matrix [Algor Terminal]",
+"author": "Algor_Terminal",
+"part": "PUB;b0bc2966fad54b92965965aa54a54bd2",
+"link": "https://www.tradingview.com/script/mJnkX2T8/",
+"periods": [
+"week"
+],
+"boosts": 471
+},
+{
+"rank": 8135,
+"name": "Market Structure Scanner [GH-FX]",
+"author": "Gold_Hunter_FX",
+"part": "PUB;e080e5e481a9461da407fce4f15d6fbe",
+"link": "https://www.tradingview.com/script/KFS63O1o/",
+"periods": [
+"week"
+],
+"boosts": 460
+},
+{
+"rank": 8287,
+"name": "Market Structure Map [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;37951e3712ba4ad7a0d3705211dc598b",
+"link": "https://www.tradingview.com/script/KGxkpkNv/",
+"periods": [
+"week"
+],
+"boosts": 440
+},
+{
+"rank": 8316,
+"name": "Jurik Trend Ribbon [QuantAlgo]",
+"author": "QuantAlgo",
+"part": "PUB;44afa506110847618b0703ae83a56f10",
+"link": "https://www.tradingview.com/script/Cq3tMzy9/",
+"periods": [
+"week"
+],
+"boosts": 436
+},
+{
+"rank": 8383,
+"name": "Triple Key Breakout [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;02fb63f98e234120b120c596268687ce",
+"link": "https://www.tradingview.com/script/nRXDzeLB/",
+"periods": [
+"week"
+],
+"boosts": 426
+},
+{
+"rank": 8419,
+"name": "Order Block Retest Confirmation [MarkitTick]",
+"author": "MarkitTick",
+"part": "PUB;2e3107450da44229b8979a27c74cb6fc",
+"link": "https://www.tradingview.com/script/qKgfznAC/",
+"periods": [
+"week"
+],
+"boosts": 422
+},
+{
+"rank": 8422,
+"name": "Edo Volume Profile",
+"author": "EdoLab-Markets",
+"part": "PUB;5b5a7b9578b54cdeb52cf568c07ad37f",
+"link": "https://www.tradingview.com/script/vRn7YiY0/",
+"periods": [
+"week"
+],
+"boosts": 422
+},
+{
+"rank": 8441,
+"name": "Candlestick Patterns Engulfing, Pin Bar, Doji & Stats [LunqFX]",
+"author": "LunqFX",
+"part": "PUB;c64b7cc751424a33b90d2afa878e4567",
+"link": "https://www.tradingview.com/script/9hJzElOK/",
+"periods": [
+"week"
+],
+"boosts": 420
+},
+{
+"rank": 8457,
+"name": "FVG Map [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;ce09b60b2376408f83b2b5a1e686c11e",
+"link": "https://www.tradingview.com/script/nUWSlkrw/",
+"periods": [
+"week"
+],
+"boosts": 417
+},
+{
+"rank": 8458,
+"name": "SGT Stochastic RSI",
+"author": "Gold_Trading_Expert",
+"part": "PUB;e798968656e4446c81f92e5928b6ca78",
+"link": "https://www.tradingview.com/script/nyNkgDnt/",
+"periods": [
+"week"
+],
+"boosts": 417
+},
+{
+"rank": 8483,
+"name": "Gold R.S.I & Volume Trades",
+"author": "Gold_Signals_Expert",
+"part": "PUB;acda1dfc8d6f4b1caaca835d86d7556f",
+"link": "https://www.tradingview.com/script/UjRVDtsX/",
+"periods": [
+"week"
+],
+"boosts": 414
+},
+{
+"rank": 8540,
+"name": "Liquidation Heatmap - OI Model with Magnet Lines",
+"author": "AstrojiCharts",
+"part": "PUB;32e36c4aab654c8ca6db00fc426fa80a",
+"link": "https://www.tradingview.com/script/hCCwLQ7G/",
+"periods": [
+"week"
+],
+"boosts": 407
+},
+{
+"rank": 8601,
+"name": "Liquidity Fusion Equal High/Low [Jonkravinoff]",
+"author": "JonKravinoff",
+"part": "PUB;4e5a4643dbb54c349c37e344f0ce2fa1",
+"link": "https://www.tradingview.com/script/g4NG96wx/",
+"periods": [
+"week"
+],
+"boosts": 401
+},
+{
+"rank": 8641,
+"name": "Ultra Order Blocks Zones [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;b7ab7d1225214cd59c32421cac8c9fa1",
+"link": "https://www.tradingview.com/script/TOMXUArb/",
+"periods": [
+"week"
+],
+"boosts": 398
+},
+{
+"rank": 8845,
+"name": "Volume Imbalance Matrix [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;991ff999df5844b1b5c7b88c5ef51bac",
+"link": "https://www.tradingview.com/script/xAxKTKvn/",
+"periods": [
+"week"
+],
+"boosts": 375
+},
+{
+"rank": 8910,
+"name": "Liquidity Depth Walls [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;c26ed3a28e9544b3bd11175c3a0e905b",
+"link": "https://www.tradingview.com/script/BngNdeEV/",
+"periods": [
+"week"
+],
+"boosts": 369
+},
+{
+"rank": 8971,
+"name": "Fibonacci Impulse Layers [josseliani]",
+"author": "josseliani",
+"part": "PUB;ac5e0ea12f924063bd0ff1b8e89731d1",
+"link": "https://www.tradingview.com/script/I2FjiVKH/",
+"periods": [
+"week"
+],
+"boosts": 362
+},
+{
+"rank": 9124,
+"name": "Mastering Map Fair Value Gap (FVG) JPT",
+"author": "Jos-ProTrader",
+"part": "PUB;1997a7fc16d448a2a57dbd8b3f1700ae",
+"link": "https://www.tradingview.com/script/gQNtWHOD/",
+"periods": [
+"week"
+],
+"boosts": 348
+},
+{
+"rank": 9167,
+"name": "Ichimoku Cloud, Kumo Breakout & TK Cross Stats [LunqFX]",
+"author": "LunqFX",
+"part": "PUB;7be8d50dccd74b5e932f324510b12610",
+"link": "https://www.tradingview.com/script/9k6JcoYs/",
+"periods": [
+"week"
+],
+"boosts": 344
+},
+{
+"rank": 9277,
+"name": " Sight of Market Structure | Setup [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;00ba451841a3494fbb57c3076aec5aa9",
+"link": "https://www.tradingview.com/script/FEfLWbYS/",
+"periods": [
+"week"
+],
+"boosts": 334
+},
+{
+"rank": 9282,
+"name": "Liquidity Hunter [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;71b4a634a67c48dfb143669e1aeca8c2",
+"link": "https://www.tradingview.com/script/DLePOEY0/",
+"periods": [
+"week"
+],
+"boosts": 334
+},
+{
+"rank": 9625,
+"name": "Quant Regime Oscillator [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;ae7704c531764b7faea4f1ba08800986",
+"link": "https://www.tradingview.com/script/KZwbr006/",
+"periods": [
+"week"
+],
+"boosts": 302
+},
+{
+"rank": 9637,
+"name": "SGT Smart Money Pro",
+"author": "Gold_Trading_Expert",
+"part": "PUB;e1511007b5ba4f4bab273a9283903dde",
+"link": "https://www.tradingview.com/script/nl4K8eiI/",
+"periods": [
+"week"
+],
+"boosts": 301
+},
+{
+"rank": 9643,
+"name": "SMT Divergence Oscillator [josseliani]",
+"author": "josseliani",
+"part": "PUB;5c4a0fe6ce3d49a3873a489f2f4a1482",
+"link": "https://www.tradingview.com/script/dpLQ4XvF/",
+"periods": [
+"week"
+],
+"boosts": 300
+},
+{
+"rank": 9684,
+"name": "Structura Fibonacci",
+"author": "ionutgalbau",
+"part": "PUB;9ef88ea8ce4948979450495ac7acc26b",
+"link": "https://www.tradingview.com/script/XON5cbpe/",
+"periods": [
+"week"
+],
+"boosts": 296
+},
+{
+"rank": 9718,
+"name": "Trendline Breakouts and Retests [AI-AlgoCode]",
+"author": "AI-AlgoCode",
+"part": "PUB;1fdbedae88144749b90458fcffbc991a",
+"link": "https://www.tradingview.com/script/VLZvU6il/",
+"periods": [
+"week"
+],
+"boosts": 293
+},
+{
+"rank": 9754,
+"name": "Power Bar Finder",
+"author": "tgregg75",
+"part": "PUB;214a22d8730a43a6b73e55c37f44af3d",
+"link": "https://www.tradingview.com/script/i4LESAAL/",
+"periods": [
+"week"
+],
+"boosts": 290
+},
+{
+"rank": 9807,
+"name": "Viprasol Market Structure Pro",
+"author": "viprasol",
+"part": "PUB;1f6f86f615234f54aee9c0ed5a356bb7",
+"link": "https://www.tradingview.com/script/Md3RSfuc/",
+"periods": [
+"week"
+],
+"boosts": 285
+},
+{
+"rank": 9823,
+"name": "Swing Confirmation Progress",
+"author": "mehmetbezgincan",
+"part": "PUB;ef96c0a6677a422b98f2045d31388a62",
+"link": "https://www.tradingview.com/script/gQD7Bu0J/",
+"periods": [
+"week"
+],
+"boosts": 284
+},
+{
+"rank": 9845,
+"name": "Breakout & Retest Signals [PickMyTrade]",
+"author": "PickMyTrade_Official",
+"part": "PUB;0350ed0170c4480bbe8e298c215c1f3b",
+"link": "https://www.tradingview.com/script/aruLIatb/",
+"periods": [
+"week"
+],
+"boosts": 281
+},
+{
+"rank": 9961,
+"name": "Institutional Liquidity Signals",
+"author": "Gold_Signals_Expert",
+"part": "PUB;4169d7e4c9f44d56aa5fc2371bdffc7e",
+"link": "https://www.tradingview.com/script/fgtfC6w1/",
+"periods": [
+"week"
+],
+"boosts": 271
+},
+{
+"rank": 9968,
+"name": "Inverse Fair Value Gaps (IFVG) - Retest [Dots3Red]",
+"author": "Dots3Red",
+"part": "PUB;ada33f8aab9f45b28a7797d8769909df",
+"link": "https://www.tradingview.com/script/d533X18t/",
+"periods": [
+"week"
+],
+"boosts": 271
+},
+{
+"rank": 10043,
+"name": "SMC Technicall Analysis",
+"author": "Market_Mind_Lab",
+"part": "PUB;b383d2b4a9694ecd99975e2b46175c00",
+"link": "https://www.tradingview.com/script/ZY2j59zC/",
+"periods": [
+"week"
+],
+"boosts": 265
+},
+{
+"rank": 10110,
+"name": "Smart Money Toolkit Pro [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;bd10604b26364db58808b9155a29c611",
+"link": "https://www.tradingview.com/script/9DQV8v4R/",
+"periods": [
+"week"
+],
+"boosts": 260
+},
+{
+"rank": 10149,
+"name": "Volume Tide [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;c9369578e78d48699999a71923d63778",
+"link": "https://www.tradingview.com/script/hGGxsbCv/",
+"periods": [
+"week"
+],
+"boosts": 257
+},
+{
+"rank": 10341,
+"name": "Large Wick Ranges+ (M1D)",
+"author": "mayb1dayy",
+"part": "PUB;39c638fd259e40bb8dc41f547c165851",
+"link": "https://www.tradingview.com/script/m8eAsf4U/",
+"periods": [
+"week"
+],
+"boosts": 243
+},
+{
+"rank": 10411,
+"name": "ICT & SMC Guide [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;8fafd423de1048e39254f47b8a776ae4",
+"link": "https://www.tradingview.com/script/pTyIoJXa/",
+"periods": [
+"week"
+],
+"boosts": 239
+},
+{
+"rank": 10437,
+"name": "Order Block Matrix [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;ae242797198942f39ade0b015479e34b",
+"link": "https://www.tradingview.com/script/SUhOOQtJ/",
+"periods": [
+"week"
+],
+"boosts": 237
+},
+{
+"rank": 10443,
+"name": "Liquidity Reclaim PRO [Leo]",
+"author": "Leo-Anderson",
+"part": "PUB;55f30630ec6c410fbd2c7521f7fb71a1",
+"link": "https://www.tradingview.com/script/oVZFc49a/",
+"periods": [
+"week"
+],
+"boosts": 236
+},
+{
+"rank": 10451,
+"name": "Key Levels Map [JOAT]",
+"author": "officialjackofalltrades",
+"part": "PUB;ea0abb841ff742399c03365abae1e1f8",
+"link": "https://www.tradingview.com/script/yxyZHKHp/",
+"periods": [
+"week"
+],
+"boosts": 236
+},
+{
+"rank": 10466,
+"name": "Reversal Trap Probability Bands Pro [JPT]",
+"author": "Jos-ProTrader",
+"part": "PUB;b2eae9e7e7de4a6e806478c05008514a",
+"link": "https://www.tradingview.com/script/L0KXPirT/",
+"periods": [
+"week"
+],
+"boosts": 235
+},
+{
+"rank": 10568,
+"name": "Double Zigzag W-X-Y",
+"author": "kingshukghosh71",
+"part": "PUB;9415a9fd160447df9c1de039a41559fd",
+"link": "https://www.tradingview.com/script/8utwLopP/",
+"periods": [
+"week"
+],
+"boosts": 228
+},
+{
+"rank": 10595,
+"name": "Institutional Key Levels",
+"author": "Gold_Signals_Expert",
+"part": "PUB;156064fbcf9b4328a9f0f8ad59499c32",
+"link": "https://www.tradingview.com/script/SO2G2eFK/",
+"periods": [
+"week"
+],
+"boosts": 226
+},
+{
+"rank": 10626,
+"name": "The Analyst",
+"author": "ADXAE",
+"part": "PUB;2b697e0bfc5744579fbf8f6b69769aad",
+"link": "https://www.tradingview.com/script/sMbg8wGe/",
+"periods": [
+"week"
+],
+"boosts": 224
+},
+{
+"rank": 10667,
+"name": "Adaptive Trendflow Oscillator [SchizoQuant]",
+"author": "SchizoQuant",
+"part": "PUB;f6f3f7860c4041298dee5584ee8ac64b",
+"link": "https://www.tradingview.com/script/GjDF0FuA/",
+"periods": [
+"week"
+],
+"boosts": 222
+}
+]
