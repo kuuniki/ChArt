@@ -122,7 +122,7 @@ describe('a new line over the candles', () => {
 })
 
 describe("a script's lines", () => {
-  const script = (outputs: { color: string }[], pane = 'overlay') =>
+  const script = (outputs: { color: string; tint?: string }[], pane = 'overlay') =>
     meta({
       id: 'script:x',
       name: 'Script',
@@ -168,6 +168,26 @@ describe("a script's lines", () => {
     const made = freshIndicator(script([{ color: '#3790c9' }, { color: '#000080' }], 'separate'), present, 'd', find)
     expect(made.styles!['p0']).toBeUndefined()
     expect(seen(made.styles!['p1']!.color!)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('leaves alone a line that changes colour bar by bar, a fully transparent one, and a script with colour settings', () => {
+    expect(freshIndicator(script([{ color: '#3790c9', tint: 'bar' }]), present, 'e', find).styles).toBeUndefined()
+    expect(freshIndicator(script([{ color: '#3790c900' }]), present, 'f', find).styles).toBeUndefined()
+    const coloured = meta({
+      id: 'script:y',
+      name: 'Coloured',
+      short: 'Coloured',
+      group: 'script',
+      pane: 'overlay',
+      params: [{ id: 'col', name: 'Colour', type: 'color', default: '#3790c9' }],
+      outputs: [{ id: 'p0', name: 'p0', plot: 'line', color: '#3790c9' }],
+    })
+    expect(freshIndicator(coloured, present, 'g', find).styles).toBeUndefined()
+  })
+
+  it('keeps the see-through part of a colour it moves', () => {
+    const made = freshIndicator(script([{ color: '#3790c980' }]), present, 'h', find)
+    expect(made.styles!['p0']!.color).toBe('#e8b84a80')
   })
 })
 

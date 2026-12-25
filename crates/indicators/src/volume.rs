@@ -174,7 +174,7 @@ pub const ALL: &[Meta] = &[
         name: "Chaikin money flow",
         short: "CMF",
         params: &[Param::length("length", "Length", 20)],
-        outputs: &[Output::new("cmf", "CMF", Plot::Line, LEAF)],
+        outputs: &[Output::new("cmf", "CMF", Plot::Line, TEAL)],
         levels: ZERO,
         build: |p| {
             let n = p.len("length");

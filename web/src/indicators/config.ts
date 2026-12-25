@@ -186,6 +186,8 @@ export function freshIndicator(
     const next = [length.default as number, ...LENGTHS].find((n) => !taken.includes(n))
     if (next !== undefined && next !== length.default) made.settings = { length: next }
   }
+  // A script with colour settings has its colours chosen there, and a line given a colour here would not follow them.
+  if (meta.group === 'script' && meta.params.some((p) => p.type === 'color')) return made
   // A pane of its own is shared with nothing. A script keeps the colours in its code unless one of them is the colour
   // of another line here, or cannot be seen on the ground: then it takes one that is.
   const alone = meta.pane === 'separate'
@@ -197,13 +199,15 @@ export function freshIndicator(
   const styles: Record<string, PlotStyle> = {}
   for (const o of meta.outputs) {
     const from = plain(o.color)
-    if (!NUMBERS.has(o.plot) || SIGNS.has(from)) continue
+    // A line that changes colour bar by bar keeps doing so, and a fully transparent one stays hidden.
+    const hidden = o.color.length > 7 && o.color.endsWith('00')
+    if (!NUMBERS.has(o.plot) || SIGNS.has(from) || o.tint || hidden) continue
     if (used.has(from)) {
       const to = moved.get(from) ?? SWATCHES.find((c) => !SIGNS.has(c) && !used.has(c) && !own.has(c))
       if (!to) continue
       moved.set(from, to)
       used.add(to)
-      styles[o.id] = { color: to }
+      styles[o.id] = { color: to + o.color.slice(7) }
     } else if (contrast(from, GROUND) < MIN_CONTRAST) {
       // How far a colour can be seen through stays, as it does for the colours saved before.
       styles[o.id] = { color: seeable(from) + o.color.slice(7) }
