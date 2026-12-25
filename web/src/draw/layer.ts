@@ -19,7 +19,7 @@ import { forgetWidths, FONT, paint, textWidth, type Target } from './render'
 import { handlesOf, pick, pixels, place, posOf, Positions, type Camera, type Hit, type Placed } from './scene'
 import { MAX_BRUSH_POINTS } from './schema'
 import type { DrawingStore } from './store'
-import { GROUND, label, LINEN, TOOLS, UP, DOWN, type Shape } from './tools'
+import { ASH, FIRST_COLOR, GROUND, label, LINEN, manyColors, TOOLS, UP, DOWN, type Shape } from './tools'
 import type { BarLike, Drawing, Kind, Point, Px, Style } from './types'
 
 export interface DrawingLayerOptions {
@@ -53,7 +53,7 @@ const TAP_MS = 350
 const TAP_PX = 8
 const HOLD_MS = 140
 
-const DEFAULT_STYLE: Style = { color: '#6fb1e0', width: 2, line: 'solid' }
+const DEFAULT_STYLE: Style = { color: FIRST_COLOR, width: 2, line: 'solid' }
 
 /** Kinds with many lines, which start out thin. */
 const FINE: ReadonlySet<Kind> = new Set(['fib', 'fibext', 'measure'])
@@ -504,11 +504,12 @@ export class DrawingLayer {
         if (d.kind === 'vline') time(d, 0, d.style.color)
       }
       if (active && active.kind !== 'brush') {
-        const tone = (i: number) => (active.kind === 'long' || active.kind === 'short') && i > 0 ? (i === 1 ? UP : DOWN) : active.style.color
+        // A tool with a colour for every level has none of its own.
+        const own = manyColors(active) ? ASH : active.style.color
+        const tone = (i: number) => (active.kind === 'long' || active.kind === 'short') && i > 0 ? (i === 1 ? UP : DOWN) : own
         active.points.forEach((p, i) => {
           if (active.kind !== 'vline') price(p.price, tone(i))
-          if (active.kind !== 'hline' && !(i === 2 && (active.kind === 'long' || active.kind === 'short')))
-            time(active, i, active.style.color)
+          if (active.kind !== 'hline' && !(i === 2 && (active.kind === 'long' || active.kind === 'short'))) time(active, i, own)
         })
       }
     }
@@ -770,7 +771,16 @@ export class DrawingLayer {
   }
 
   private make(kind: Kind, points: readonly Point[]): Drawing {
-    const style = kind === 'text' ? { ...this.style, line: 'solid' as const } : FINE.has(kind) ? { ...this.style, width: 1 as const } : this.style
+    // Only a Fibonacci tool has levels to colour.
+    const { many, ...look } = this.style
+    const style: Style =
+      kind === 'text'
+        ? { ...look, line: 'solid' }
+        : kind === 'fib' || kind === 'fibext'
+          ? { ...look, width: 1, many: many ?? true }
+          : FINE.has(kind)
+            ? { ...look, width: 1 }
+            : look
     return { id: newId(), kind, points, style, text: kind === 'text' ? 'Text' : '', locked: false, hidden: false }
   }
 

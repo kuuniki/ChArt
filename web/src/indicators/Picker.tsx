@@ -31,6 +31,7 @@ const matches = (text: string, query: string): boolean =>
 export function IndicatorPicker() {
   const [query, setQuery] = useState('')
   const lib = indicators.value
+  const named = (kind: string) => lib?.find(kind)
   const chart = activeChart.value
   const { base, quote } = symbolParts(chart.symbol, infoOf(chart.symbol).value ?? undefined)
   const close = () => {
@@ -76,7 +77,7 @@ export function IndicatorPicker() {
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || !words) return
             if (brought[0]) void showScript(brought[0].id)
-            else if (found[0]) addIndicator(chart.id, found[0])
+            else if (found[0]) addIndicator(chart.id, found[0], named)
           }}
         />
         <button type="button" class="text-button" onClick={close}>
@@ -242,7 +243,7 @@ export function IndicatorPicker() {
                 <ul>
                   {list.map((m) => (
                     <li key={m.id}>
-                      <button type="button" class="add-row" onClick={() => addIndicator(chart.id, m)}>
+                      <button type="button" class="add-row" onClick={() => addIndicator(chart.id, m, named)}>
                         <span>{m.name}</span>
                         <small>{count(m.id) > 0 ? <em>{count(m.id)} on chart</em> : m.short}</small>
                         <Icon name="plus" size={16} />

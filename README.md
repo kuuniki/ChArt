@@ -55,7 +55,7 @@ If the author changes a script, its settings have a button that gets the newest 
 
 ### More on a chart
 
-The candle button above a chart (below it on the phone) has the chart type, the scale, comparing with other symbols, replay, going to a date and a picture to share.
+The candle button above a chart (below it on a phone held upright) has the chart type, the scale, comparing with other symbols, replay, going to a date and a picture to share.
 Indicators, "Save these indicators as a set", keeps them for any other chart. On a PC, press `?` for all keys.
 
 ## Development

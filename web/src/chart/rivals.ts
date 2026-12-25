@@ -2,7 +2,10 @@ import type { BarTuple } from '../lib/types'
 
 export const MOST_RIVALS = 3
 /** Colors of the symbols that a chart is compared with, unlike those of candles. */
-export const RIVAL_COLORS = ['#5aa9f5', '#f0a04b', '#b58cf0'] as const
+export const RIVAL_COLORS = ['#3790c9', '#c47901', '#b095ff'] as const
+/** The same three before the palette was spread out. A saved line follows, or an old and a new one would be nearly alike. */
+const FORMER: Readonly<Record<string, string>> = { '#5aa9f5': '#3790c9', '#f0a04b': '#c47901', '#b58cf0': '#b095ff' }
+export const rivalColor = (saved: string): string => FORMER[saved.toLowerCase()] ?? saved
 
 /** A second symbol on a chart. */
 export interface Rival {

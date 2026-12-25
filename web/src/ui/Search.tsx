@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../data/api'
 import { providerName, providers, rememberSymbols } from '../data/market'
+import { indicators } from '../indicators/engine'
 import { DIRECT } from '../lib/direct'
 import { symbolParts } from '../lib/format'
 import type { Hours, SymbolInfo } from '../lib/types'
@@ -79,7 +80,7 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
       return
     }
     const chart = activeChart.peek().id
-    if (mode === 'compare') addRival(chart, info.id)
+    if (mode === 'compare') addRival(chart, info.id, (kind) => indicators.peek()?.find(kind))
     else updateChart(chart, { symbol: info.id })
     if (isPhone.peek()) screen.value = 'chart'
     close()

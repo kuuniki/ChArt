@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks'
 import { Icon } from '../../ui/Icon'
 import { KEYS, type DrawingLayer } from '../layer'
-import { TOOLS } from '../tools'
+import { swatchOf, TOOLS } from '../tools'
 import type { Drawing, Kind } from '../types'
 import { Line, ToolIcon } from './Glyph'
 import { Pop } from './Pop'
@@ -187,7 +187,7 @@ function DrawingList({ layer, close }: { layer: DrawingLayer; close: () => void 
                 close()
               }}
             >
-              <span class="draw-dot" style={{ background: d.style.color }} />
+              <span class="draw-dot" style={{ background: swatchOf(d) }} />
               <span>{nameOf(d)}</span>
             </button>
             <button

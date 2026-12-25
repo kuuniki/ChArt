@@ -1,5 +1,5 @@
 import { migrateIndicators, type IndicatorConfig } from '../indicators/config'
-import { MOST_RIVALS, RIVAL_COLORS, type Rival } from '../chart/rivals'
+import { MOST_RIVALS, RIVAL_COLORS, rivalColor, type Rival } from '../chart/rivals'
 import { CHART_TYPES, type ChartType } from '../chart/types'
 import { isTimeframe, type Timeframe } from './timeframe'
 
@@ -126,7 +126,7 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
             .map(obj)
             .filter((r) => isSymbol(r['symbol']))
             .slice(0, MOST_RIVALS)
-            .map((r, k): Rival => ({ ...r, symbol: r['symbol'] as string, color: text(r['color'], RIVAL_COLORS[k]!) })),
+            .map((r, k): Rival => ({ ...r, symbol: r['symbol'] as string, color: rivalColor(text(r['color'], RIVAL_COLORS[k]!)) })),
           log: c['log'] === true,
           indicators: migrateIndicators(c['indicators'], newId),
           split: Object.fromEntries(

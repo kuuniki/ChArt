@@ -479,7 +479,7 @@ export class IndicatorLayer {
       },
       this.separate().indexOf(item) + 1,
     )
-    anchor.priceScale().applyOptions({ autoScale: true, mode: 0, scaleMargins: { top: 0.2, bottom: 0.08 } })
+    anchor.priceScale().applyOptions({ autoScale: true, mode: 0, scaleMargins: { top: 0.2, bottom: 0.08 }, entireTextOnly: true })
     item.anchor = anchor
     put(anchor, false)
     // Drawings only say where they belong once they are there.

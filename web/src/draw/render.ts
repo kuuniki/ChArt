@@ -1,6 +1,6 @@
 import type { DrawingUtils, IPrimitivePaneRenderer } from 'lightweight-charts'
 import type { Box } from './geometry'
-import { labelPad, lineHeight, type Shape } from './tools'
+import { GROUND, labelPad, lineHeight, type Shape } from './tools'
 import type { LineLook, Px } from './types'
 
 export type Target = Parameters<IPrimitivePaneRenderer['draw']>[0]
@@ -16,7 +16,8 @@ function makeRuler(): CanvasRenderingContext2D | null {
   if (typeof document === 'undefined') return null
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1
-  canvas.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none'
+  // At the top left corner: after everything else it would make the page a pixel taller than the screen.
+  canvas.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;pointer-events:none'
   canvas.setAttribute('aria-hidden', 'true')
   document.body.append(canvas)
   return canvas.getContext('2d')
@@ -100,7 +101,15 @@ export function paint(g: CanvasRenderingContext2D, shapes: readonly Shape[], rat
       g.textBaseline = 'middle'
       g.textAlign = s.h
       const x = s.h === 'left' ? s.box.x0 + pad : s.h === 'right' ? s.box.x1 - pad : (s.box.x0 + s.box.x1) / 2
-      s.lines.forEach((text, i) => g.fillText(text, x, s.box.y0 + pad + (i + 0.5) * lineHeight(s.size) + 0.5))
+      const at = (i: number) => s.box.y0 + pad + (i + 0.5) * lineHeight(s.size) + 0.5
+      if (s.edge) {
+        g.strokeStyle = GROUND
+        g.lineWidth = 3
+        g.lineJoin = 'round'
+        g.setLineDash([])
+        s.lines.forEach((text, i) => g.strokeText(text, x, at(i)))
+      }
+      s.lines.forEach((text, i) => g.fillText(text, x, at(i)))
     }
   }
   g.globalAlpha = 1

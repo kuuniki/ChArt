@@ -9,6 +9,8 @@
   --rose: #e5657a;
 
   --lifted: #2e2935;
+  /* Behind names and numbers that lie over the chart. */
+  --plate: color-mix(in srgb, var(--smoke) 88%, transparent);
   --up: var(--leaf);
   --down: var(--rose);
 
