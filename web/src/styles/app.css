@@ -222,6 +222,10 @@ a {
 .links .icon {
   margin-right: 4px;
 }
+/* On reads as a switch that is down, not only as a colour. */
+.links .chip[aria-pressed='true'] {
+  background: var(--lifted);
+}
 .status {
   display: flex;
   align-items: center;
@@ -304,6 +308,9 @@ a {
   height: 36px;
   padding: 0 4px;
   flex: none;
+  /* A double click fills the screen with this chart; it should not also paint its name blue. */
+  user-select: none;
+  -webkit-user-select: none;
 }
 .symbol {
   display: flex;
@@ -1461,6 +1468,12 @@ dialog.anchored::backdrop {
   padding: 6px;
   overflow-y: auto;
 }
+.menu-title {
+  padding: 8px 10px 6px;
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--ash);
+}
 .menu-items {
   display: flex;
   flex-direction: column;
@@ -2042,7 +2055,7 @@ input::placeholder {
 }
 .sources {
   display: grid;
-  gap: 10px;
+  gap: 18px;
 }
 .source-name {
   display: flex;
@@ -2051,6 +2064,26 @@ input::placeholder {
 .sources small {
   display: block;
   max-width: 64ch;
+}
+/* What a source gives and what its licence allows, folded so that the list can be read at a glance. */
+.source-notes summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  min-height: var(--hit);
+  /* The room a finger needs overlaps the lines around it, so that a source still reads as one block. */
+  margin-block: -6px;
+  color: var(--ash);
+  font-size: var(--small);
+  list-style: none;
+  cursor: pointer;
+}
+.source-notes summary::-webkit-details-marker {
+  display: none;
+}
+.source-notes[open] summary .glyph {
+  transform: rotate(180deg);
 }
 .feed::before {
   content: '';
@@ -2263,9 +2296,17 @@ a.button {
   line-height: 1.25;
 }
 .phone .symbol b {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   max-width: 100%;
+}
+.phone .symbol b span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.phone .symbol b .glyph {
+  flex: none;
 }
 .phone .price {
   font-size: var(--strong);
@@ -2377,6 +2418,14 @@ a.button {
 }
 .phone .tools {
   bottom: calc(var(--below, 26px) + 2px);
+}
+/* Offered for a moment, so they read as something to press. */
+.phone .tool.aim {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--linen);
 }
 .phone-bar {
   display: flex;
