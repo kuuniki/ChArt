@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { CANDLES } from '../chart/colors'
+import { chartColors } from '../chart/colors'
 import { formatPercent } from '../lib/format'
 import { changeIndicator, layout, prefs, removeIndicator, selectChart } from '../state/app'
 import { fetching, renewScript, scripts } from '../state/scripts'
@@ -63,17 +63,19 @@ const drawn = (meta: Meta): Output[] => meta.outputs.filter((o) => !NEVER.has(o.
 export function IndicatorSettings({ chart, id, back }: { chart: string; id: string; back: boolean }) {
   const lib = indicators.value
   const [busy, setBusy] = useState(false)
-  const config = layout.value.charts.find((c) => c.id === chart)?.indicators.find((i) => i.id === id)
+  const on = layout.value.charts.find((c) => c.id === chart)
+  const config = on?.indicators.find((i) => i.id === id)
   const meta = config && lib?.find(config.kind)
   const close = () => {
     overlay.value = back ? { kind: 'indicators' } : null
   }
-  if (!lib || !config || !meta) return null
+  if (!lib || !on || !config || !meta) return null
   const set = (patch: Partial<Omit<IndicatorConfig, 'id' | 'kind'>>) => changeIndicator(chart, id, patch)
   const style = (output: string, patch: PlotStyle) =>
     set({ styles: { ...config.styles, [output]: { ...config.styles?.[output], ...patch } } })
   const status = statuses.value[id]
-  const styles = stylesOf(meta, config, CANDLES[prefs.value.colors], status?.looks)
+  // As the chart draws them, which on a flipped one may be with up and down exchanged.
+  const styles = stylesOf(meta, config, chartColors(prefs.value, on), status?.looks)
   const { credit } = meta
   const script = scripts.value?.find((s) => s.id === meta.id)
   const label = labelOf(meta, config)

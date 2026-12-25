@@ -44,6 +44,8 @@ export interface View {
   width: number
   height: number
   ratio: number
+  /** The pane's scale is upside down, so signs and labels turn over with it. */
+  flip: boolean
   /** Whether an output belongs to the pane that is drawn. */
   here: (main: boolean) => boolean
   /** How far a table of this height stays from the edge at `place`, such as 'top_right'. */

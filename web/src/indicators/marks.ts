@@ -7,6 +7,10 @@ import type { Sign } from './types'
 const SIZES = [0, 7, 9, 12, 17, 24]
 const WORDS = [10.5, 9, 10, 11.5, 15, 20]
 
+const TURNED: Partial<Record<Sign, Sign>> = { up: 'down', down: 'up', arrowup: 'arrowdown', arrowdown: 'arrowup' }
+/** A sign as it looks on the pane: on a flipped scale the pointed ones turn over, to go on pointing at their bar. */
+export const turned = (kind: Sign, flip: boolean): Sign => (flip ? (TURNED[kind] ?? kind) : kind)
+
 /** How far the signs above and below each bar reach already, so that the next one does not cover them. */
 export type Stack = Map<number, number>
 
@@ -17,6 +21,8 @@ export function marks(ctx: CanvasRenderingContext2D, d: Drawn, view: View, k: nu
   const { offset, from, to } = span(d, view, k, style.last)
   const color = colorAt(d, k)
   const { ratio } = view
+  // On a flipped scale what stood over a bar stands under it, and the other way round.
+  const turn = view.flip ? -1 : 1
   const room = view.spacing / ratio
   const size = (SIZES[mark.size] || Math.max(5, Math.min(11, room * 0.8))) * ratio
   const cramped = room < 3.5
@@ -40,29 +46,29 @@ export function marks(ctx: CanvasRenderingContext2D, d: Drawn, view: View, k: nu
     if (mark.place === 'value') y = view.y(v)
     else {
       if (mark.place === 'top' || mark.place === 'bottom') {
-        way = mark.place === 'top' ? 1 : -1
+        way = mark.place === 'top' ? turn : -turn
         y = (way > 0 ? 6 * ratio : view.height - 6 * ratio) + way * before
       } else {
         if (!bar) continue
-        way = mark.place === 'below' ? 1 : -1
-        y = view.y(way > 0 ? bar[3] : bar[2]) + way * (5 * ratio + before)
+        way = mark.place === 'below' ? turn : -turn
+        y = view.y(mark.place === 'below' ? bar[3] : bar[2]) + way * (5 * ratio + before)
       }
       y += (way * size) / 2
     }
     let reach = size
     ctx.fillStyle = ctx.strokeStyle = paint
     if (mark.sign === 'label' && words && !cramped) {
-      reach = pill(ctx, x, y - (way * size) / 2, way || -1, lines, paint, mark.ink, letter)
+      reach = pill(ctx, x, y - (way * size) / 2, way || -turn, lines, paint, mark.ink, letter)
     } else {
       if (mark.sign === 'char') {
         ctx.font = font(size * 1.25, true)
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillText(char ?? '', x, y)
-      } else sign(ctx, mark.sign === 'label' ? (way < 0 ? 'down' : 'up') : mark.sign, x, y, size)
+      } else sign(ctx, mark.sign === 'label' ? ((way || turn) < 0 ? 'down' : 'up') : turned(mark.sign, view.flip), x, y, size)
       if (words && !cramped && mark.sign !== 'label') {
         // On the far side of the sign, away from the bar.
-        const side = way || -1
+        const side = way || -turn
         ctx.font = font(letter, true)
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'

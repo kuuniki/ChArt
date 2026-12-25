@@ -613,6 +613,8 @@ pub struct Meta {
     /// The value accumulates from the first loaded bar, so its level depends on how much history is
     /// loaded; only its changes are comparable.
     pub cumulative: bool,
+    /// It says how much and not which way, so its pane stays the right way up on a flipped chart.
+    pub upright: bool,
     pub params: &'static [Param],
     pub outputs: &'static [Output],
     pub levels: &'static [Level],
@@ -637,6 +639,7 @@ impl Meta {
         format: Format::Number,
         uses_volume: false,
         cumulative: false,
+        upright: false,
         params: &[],
         outputs: &[],
         levels: &[],

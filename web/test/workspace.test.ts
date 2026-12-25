@@ -50,7 +50,13 @@ describe('reading saved state', () => {
   it('cleans watchlists and preferences', () => {
     const w = migrateWatchlists({ lists: [{ id: 'l', symbols: ['kraken:A/B', 'kraken:A/B', 'bad', 3] }] }, SYMS)
     expect(w.lists[0]).toEqual({ id: 'l', name: 'List 1', symbols: ['kraken:A/B'] })
-    expect(migratePrefs({ colors: 'neon', zone: 'utc' })).toEqual({ v: 1, colors: 'garden', zone: 'utc' })
+    expect(migratePrefs({ colors: 'neon', zone: 'utc' })).toEqual({ v: 1, colors: 'garden', zone: 'utc', flipColors: true })
+    expect(migratePrefs({ flipColors: false }).flipColors).toBe(false)
+  })
+  it('keeps a chart the way up that it was left', () => {
+    const charts = [{ symbol: SYMS[0], flip: true }, { symbol: SYMS[1], flip: 'yes' }, { symbol: SYMS[2] }]
+    const w = migrateWorkspace({ layouts: [{ id: 'a', grid: '3', charts }] }, SYMS)
+    expect(w.layouts[0]!.charts.map((c) => c.flip)).toEqual([true, false, false])
   })
 })
 

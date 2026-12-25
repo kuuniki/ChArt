@@ -1,10 +1,12 @@
-import type { ColorSet } from '../lib/workspace'
+import type { ColorSet, Prefs } from '../lib/workspace'
 
 export interface CandleColors {
   name: string
   hint: string
   up: string
   down: string
+  /** Up and down have changed places. */
+  swapped?: boolean
 }
 
 export const CANDLES: Record<ColorSet, CandleColors> = {
@@ -13,6 +15,15 @@ export const CANDLES: Record<ColorSet, CandleColors> = {
   east: { name: 'Rose and leaf', hint: 'Red up, green down', up: '#e5657a', down: '#7cc36a' },
   mono: { name: 'Linen and slate', hint: 'No hue, only light and dark', up: '#ece6ee', down: '#82778f' },
 }
+
+// Made once: a chart redraws everything when it is handed another object.
+const SWAPPED = Object.fromEntries(
+  Object.entries(CANDLES).map(([id, c]) => [id, { ...c, up: c.down, down: c.up, swapped: true }]),
+) as Record<ColorSet, CandleColors>
+
+/** The colours of one chart. */
+export const chartColors = (prefs: Pick<Prefs, 'colors' | 'flipColors'>, chart: { flip: boolean }): CandleColors =>
+  (chart.flip && prefs.flipColors ? SWAPPED : CANDLES)[prefs.colors]
 
 export const withAlpha = (hex: string, alpha: number): string =>
   hex +

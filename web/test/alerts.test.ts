@@ -13,18 +13,18 @@ const output = (id: string, name: string): Output => ({
 const metas: Record<string, Meta> = {
   ema: {
     id: 'ema', name: 'Exponential moving average', short: 'EMA', group: 'averages', pane: 'overlay', format: 'price',
-    uses_volume: false, cumulative: false, levels: [], fills: [], credit: null,
+    uses_volume: false, cumulative: false, upright: false, levels: [], fills: [], credit: null,
     params: [{ id: 'length', name: 'Length', type: 'int', default: 20, min: 1, max: 999 }],
     outputs: [output('ma', 'Average')],
   },
   macd: {
     id: 'macd', name: 'MACD', short: 'MACD', group: 'momentum', pane: 'separate', format: 'price',
-    uses_volume: false, cumulative: false, levels: [{ value: 0, name: 'Zero' }], fills: [], params: [], credit: null,
+    uses_volume: false, cumulative: false, upright: false, levels: [{ value: 0, name: 'Zero' }], fills: [], params: [], credit: null,
     outputs: [output('macd', 'MACD'), output('signal', 'Signal')],
   },
   'script:1': {
     id: 'script:1', name: 'Their own way', short: 'Own way', group: 'script', pane: 'overlay', format: 'price',
-    uses_volume: false, cumulative: false, levels: [], fills: [], credit: null,
+    uses_volume: false, cumulative: false, upright: false, levels: [], fills: [], credit: null,
     params: [{ id: 'i0', name: 'Fast', type: 'int', default: 9, min: 1, max: 999 }],
     outputs: [
       output('p0', 'Fast line'),
@@ -37,7 +37,7 @@ const metas: Record<string, Meta> = {
   },
   trades: {
     id: 'script:2', name: 'Trades', short: 'Trades', group: 'script', pane: 'overlay', format: 'price',
-    uses_volume: false, cumulative: false, levels: [], fills: [], credit: null, params: [],
+    uses_volume: false, cumulative: false, upright: false, levels: [], fills: [], credit: null, params: [],
     outputs: [{ ...output('buy', 'Buy'), plot: 'mark' }],
   },
 }

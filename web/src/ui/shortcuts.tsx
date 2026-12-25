@@ -53,6 +53,9 @@ function withAlt(code: string): boolean {
   if (code === 'KeyA') {
     const price = aimedPrice()
     overlay.value = { kind: 'alert', id: null, ...(price === null ? {} : { price }) }
+  } else if (code === 'KeyI') {
+    const { id, flip } = activeChart.peek()
+    updateChart(id, { flip: !flip })
   } else if (code === 'KeyG') overlay.value = { kind: 'goto' }
   else if (code === 'KeyP') replay.peek() ? endReplay() : pickReplay()
   else if (code === 'KeyC') void takePicture()
@@ -103,6 +106,7 @@ const GROUPS: { name: string; keys: [what: string, ...keys: string[]][] }[] = [
       ['Previous or next in the watchlist', '↑', '↓'],
       ['Scroll', '←', '→'],
       ['Zoom', '+', '−'],
+      ['Flip upside down', 'Alt I'],
       ['Newest bar', 'End'],
       ['Go to a date', 'Alt G'],
       ['Indicators', '/'],
