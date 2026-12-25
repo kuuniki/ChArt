@@ -116,6 +116,7 @@ export function noticeOf(id: string): Signal<string> {
 /** After keys were added or removed, everything from that source may look different. */
 export async function sourcesChanged(): Promise<void> {
   asked.clear()
+  renewed.clear()
   await loadProviders()
   pool.refreshAll()
 }
@@ -132,6 +133,15 @@ export function infoOf(id: string): Signal<SymbolInfo | null> {
     void lookUp(id)
   }
   return s
+}
+
+const renewed = new Set<string>()
+/** How much a market trades changes over time, so what is remembered of a symbol is asked for again once per visit. */
+export function renewInfo(id: string): void {
+  if (renewed.has(id)) return
+  renewed.add(id)
+  // A symbol that is not known yet is being looked up already.
+  if (infos.get(id)?.peek()) void lookUp(id)
 }
 
 export function rememberSymbols(list: readonly SymbolInfo[]): void {

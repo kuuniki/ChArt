@@ -25,8 +25,8 @@ use crate::{
     store::{Chunk, Store},
 };
 
-const TICK: Duration = Duration::from_millis(50);
-const QUOTE_GAP_MS: i64 = 500;
+const TICK: Duration = Duration::from_millis(20);
+const QUOTE_GAP_MS: i64 = 200;
 /// At most one resync per series in this time when trades go missing.
 const SYNC_GAP: Duration = Duration::from_secs(5);
 const CHECK_LEN: usize = 10;

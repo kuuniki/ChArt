@@ -527,6 +527,8 @@ impl Provider for Alpaca {
                     base: a.symbol,
                     tick: 0.01,
                     kind: if etf { "etf" } else { "stock" }.into(),
+                    volume: None,
+                    busier: None,
                 }
             })
             .collect())

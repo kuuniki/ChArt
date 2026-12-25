@@ -490,11 +490,34 @@ a {
 }
 .tools {
   position: absolute;
+  left: 6px;
   right: calc(var(--axis, 70px) + 6px);
   bottom: calc(var(--below, 28px) + 6px);
   z-index: 4;
   display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
   gap: 2px;
+  pointer-events: none;
+}
+.tools > * {
+  pointer-events: auto;
+}
+/* It stays for as long as the chart shows the quiet market, so it stands clear of the numbers at the top. */
+.hint {
+  min-width: 0;
+  min-height: 26px;
+  margin-right: auto;
+  text-align: left;
+}
+.hint[data-logo='true'] {
+  margin-left: 46px;
+}
+/* A pane this narrow has no room for a sentence. The search says the same. */
+@container pane (max-width: 360px) {
+  .hint {
+    display: none;
+  }
 }
 .tool {
   display: flex;
@@ -1814,10 +1837,20 @@ input::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
 .badge {
   padding: 1px 7px;
   border: 1px solid #4a4256;
   border-radius: 4px;
+  font-size: var(--small);
+}
+.scant {
+  color: var(--ash);
   font-size: var(--small);
 }
 .star[aria-pressed='false'] .icon {
@@ -2318,7 +2351,13 @@ a.button {
   justify-content: center;
   background: none;
 }
-.phone .tool::before {
+.phone .hint {
+  position: relative;
+  padding-block: 11px;
+  background: none;
+}
+.phone .tool::before,
+.phone .hint::before {
   content: '';
   position: absolute;
   inset: 8px 0;
@@ -2540,7 +2579,7 @@ a.button {
     align-self: start;
     font-size: var(--small);
   }
-  .badge {
+  .badges {
     grid-area: 1 / 2 / 3 / 3;
   }
   .color-sets {

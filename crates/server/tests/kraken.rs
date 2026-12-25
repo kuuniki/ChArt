@@ -134,6 +134,34 @@ async fn quotes_carry_the_day_open() {
     );
 }
 
+#[tokio::test]
+async fn symbols_carry_the_days_volume() {
+    let fake = Fake::kraken().await;
+    let server = Server::with_kraken(&fake).await;
+    assert_eq!(server.symbols("eth").await[0]["volume"], 64762.62788914);
+    assert_eq!(server.symbols("btc").await[0]["volume"], 2500.25);
+}
+
+#[tokio::test]
+async fn symbols_load_without_volumes_when_the_ticker_fails() {
+    let fake = Fake::kraken().await;
+    fake.with(|s| s.fail_stats = true);
+    let server = Server::with_kraken(&fake).await;
+    let all = server.symbols("").await;
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|s| s.get("volume").is_none()));
+}
+
+#[tokio::test]
+async fn symbols_do_not_wait_for_a_silent_ticker_route() {
+    let fake = Fake::kraken().await;
+    fake.with(|s| s.hang_stats = true);
+    let server = Server::with_kraken(&fake).await;
+    let all = server.symbols("").await;
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|s| s.get("volume").is_none()));
+}
+
 /// Talks to the real exchange. Run with `cargo test --test kraken -- --ignored`.
 #[tokio::test]
 #[ignore = "needs the internet"]

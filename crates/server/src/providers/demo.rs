@@ -193,6 +193,8 @@ impl Provider for Demo {
                     name: name_of(base),
                     tick: c.tick,
                     kind: "crypto".into(),
+                    volume: None,
+                    busier: None,
                 }
             })
             .collect())

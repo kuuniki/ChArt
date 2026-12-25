@@ -93,16 +93,52 @@ describe('live bars', () => {
     expect(s.bars().pop()!.bar).toEqual([T, 10, 15, 9, 14, 7])
   })
 
-  it('sends at most five updates a second and ends with the newest', async () => {
+  it('shows a lone trade at once', async () => {
+    const s = setup()
+    s.recent.mockResolvedValueOnce([[T, 10, 12, 9, 11, 5]])
+    s.engine.subscribe(s.sink, 'x:A', '1m')
+    s.events.ready('A')
+    await settle()
+    s.got.length = 0
+    s.events.trade('A', T + 31, 13, 1)
+    // No timer ran: nothing held it back.
+    expect(s.bars().map((m) => m.bar)).toEqual([[T, 10, 13, 9, 13, 6]])
+  })
+
+  it('sends a burst once a frame and ends with the newest', async () => {
     const s = setup('bars')
     s.engine.subscribe(s.sink, 'x:A', '1m')
     for (let i = 0; i < 100; i++) {
       s.events.bar('A', '1m', [T, 10, 200, 9, 10 + i, i])
+      await vi.advanceTimersByTimeAsync(4)
+    }
+    await settle()
+    // 400 ms of updates, one every 16 ms at most.
+    expect(s.bars().length).toBeGreaterThan(20)
+    expect(s.bars().length).toBeLessThanOrEqual(27)
+    expect(s.bars().pop()!.bar[4]).toBe(109)
+  })
+
+  it('keeps prices for a list to five a second', async () => {
+    const s = setup()
+    s.engine.setQuotes(s.sink, ['x:A'])
+    for (let i = 0; i < 100; i++) {
+      s.events.quote('A', 10 + i, 9)
       await vi.advanceTimersByTimeAsync(10)
     }
     await settle()
-    expect(s.bars().length).toBeLessThanOrEqual(7)
-    expect(s.bars().pop()!.bar[4]).toBe(109)
+    const quotes = s.got.filter((m) => m.type === 'quote') as unknown as { last: number }[]
+    expect(quotes.length).toBeLessThanOrEqual(7)
+    expect(quotes.pop()!.last).toBe(109)
+  })
+
+  it('goes on when the clock of the device is set back', async () => {
+    const s = setup('bars')
+    s.engine.subscribe(s.sink, 'x:A', '1m')
+    s.events.bar('A', '1m', [T, 10, 12, 9, 11, 1])
+    vi.setSystemTime((T - 3600) * 1000)
+    s.events.bar('A', '1m', [T, 10, 12, 9, 12, 2])
+    expect(s.bars().pop()!.bar[4]).toBe(12)
   })
 
   it('works when the market had no trades at first', async () => {

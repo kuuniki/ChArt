@@ -54,13 +54,16 @@ trait Provider: Send + Sync {            // async via async-trait or boxed futur
 enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{native,last,open24h}, Status{state} }
 ```
 
-* **Kraken**: REST `/0/public/AssetPairs`, `/0/public/OHLC?pair=&interval=` (max 720 newest bars; `since` does
+* **Kraken**: REST `/0/public/AssetPairs`, `/0/public/Ticker` (24-hour volume of every pair, for the search),
+  `/0/public/OHLC?pair=&interval=` (max 720 newest bars; `since` does
   NOT reach further back, so older bars exist only if our store already has them). WS v2 `wss://ws.kraken.com/v2`,
   channels `ohlc` (interval minutes) and `ticker`. `ohlc` gives authoritative bars: emit `Bar`.
   One `ohlc` interval per symbol: Kraken refuses a second one without naming the symbol. The first timeframe gets it, the others are built from `trade`.
-* **Coinbase Exchange**: REST `https://api.exchange.coinbase.com/products`, `/products/{id}/candles?granularity=&start=&end=`
+* **Coinbase Exchange**: REST `https://api.exchange.coinbase.com/products`, `/products/stats` (24-hour volume of every
+  product, for the search), `/products/{id}/candles?granularity=&start=&end=`
   (max 300 bars, response is NEWEST FIRST as `[time, low, high, open, close, volume]`; native 60,300,900,3600,21600,86400;
-  empty intervals are omitted). WS `wss://ws-feed.exchange.coinbase.com`, channels `matches`, `ticker_batch`, `heartbeat`.
+  empty intervals are omitted). WS `wss://ws-feed.exchange.coinbase.com`, channels `matches`, `ticker`, `heartbeat`.
+  `ticker` tells of every trade; `ticker_batch` would only report every 5 seconds.
   Deep paged history. Emit `Trade`; the engine builds the forming bar, and re-fetches it from REST on
   subscribe, on reconnect and shortly after each close, so missed trades cannot leave a wrong bar.
 * A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`) exists for tests.
@@ -77,7 +80,9 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
 
 Clients share upstream subscriptions (ref-counted, 30 s linger). Per (symbol, base tf) it keeps the forming bar;
 for aggregated timeframes it folds the closed base bars of the current bucket with the forming one.
-Client updates are coalesced to at most 5 per second per series; a bar close is always sent at once.
+Client updates are coalesced to at most 25 per second per series, and prices for lists to 5 per second per symbol;
+a bar close is always sent at once. A lone trade goes out at the next tick, 20 ms at most.
+The preview sends a bar once per frame of the screen at most, and prices for lists 5 times a second.
 Slow clients are dropped to latest-value semantics and never grow an unbounded queue.
 Out-of-order trades that belong to a closed bar never alter the forming bar.
 
@@ -102,7 +107,12 @@ are skipped; 14 daily and 12 monthly files stay. Putting one back saves what is 
   volume `exchange|delayed|ticks`, keys `null` (none needed) or whether they are saved
 * `GET /api/hours` → `{us_stocks,us_extended,forex}`, each `[[date,open,close],…]` from a week ago until two weeks ahead, for countdowns
 * `GET /api/keys` → the forms and whether they are filled in; `PUT /api/keys/{provider}` `{fields}` tests and then saves; `POST …/test`; `DELETE`
-* `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind}]`, best match first (exact base, then major quotes USD/USDT/EUR)
+* `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind,volume?,busier?}]`, best match first (exact base, then major quotes USD/USDT/EUR).
+  `volume` is what traded in the last 24 hours, in units of the base, where the source says. The markets of one base whose volume is known
+  swap places among themselves so that the most traded comes first; a market without a volume stays where its quote puts it. `busier` is the id of the market of the same base,
+  priced in the same money (USD, USDT and USDC count as one), that traded at least 20 times as much. The app marks such a market
+  "Few trades" and offers the busy one. A search whose best hit has a `busier` market gets that market too, right after it.
+  The volumes are an extra: a list that comes without them keeps the ones known before and is asked for again after 10 minutes.
 * `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
 * `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, `sets` (indicators saved under a name), and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.

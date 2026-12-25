@@ -1,7 +1,7 @@
 import { useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { countsTicks, feedId, hoursOf, infoOf, noticeOf, plainId, pool, providerName, providerOf, providers, quoteOf, refreshHours, sessionsOf } from '../data/market'
+import { countsTicks, feedId, hoursOf, infoOf, noticeOf, plainId, pool, providerName, providerOf, providers, quoteOf, refreshHours, renewInfo, sessionsOf } from '../data/market'
 import { Cut } from '../data/replay'
 import type { BarSource } from '../data/series'
 import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, symbolParts } from '../lib/format'
@@ -129,6 +129,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     }
   }, [ctl, feed, tf, past])
 
+  useEffect(() => renewInfo(symbol), [symbol])
   useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
   useEffect(() => ctl?.applyLook(look), [ctl, colors, type, zone, log, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
@@ -328,7 +329,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         </div>
         {ctl && ((lib && some) || rivals.length > 0) && <IndicatorRows config={config} rivals={rivals} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
         {!phone && ctl && <Editing layer={ctl.drawings} />}
-        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} />}
+        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} logo={logo} />}
       </div>
       {phone && !wide && ctl && (
         <div class="phone-bar">
@@ -541,6 +542,13 @@ export function Change({ symbol, last }: { symbol: string; last?: ReadonlySignal
   )
 }
 
+/** "ETH/USD", and where it trades when that is another exchange than `from`. */
+function marketName(symbol: string, from: string): string {
+  const { base, quote } = symbolParts(symbol, infoOf(symbol).value ?? undefined)
+  const pair = quote ? `${base}/${quote}` : base
+  return providerOf(symbol) === providerOf(from) ? pair : `${pair} on ${providerName(providerOf(symbol))}`
+}
+
 function showReading(r: Reading, legend: HTMLElement | null, price: HTMLElement | null): void {
   if (!r.last || !r.bar) {
     legend?.classList.remove('filled')
@@ -604,12 +612,14 @@ function Overlays({
   config,
   label,
   phone,
+  logo,
 }: {
   series: BarSource
   ctl: ChartController
   config: ChartConfig
   label: string
   phone: boolean
+  logo: boolean
 }) {
   const [slow, setSlow] = useState(false)
   const state = series.state.value
@@ -617,6 +627,9 @@ function Overlays({
   const away = ctl.away.value
   const source = providers.value.find((p) => p.id === providerOf(config.symbol))
   const notice = noticeOf(series.symbol).value
+  const busier = replaying.value ? undefined : infoOf(config.symbol).value?.busier
+  // The library's logo stands at the bottom left of the last pane. Without indicators below, that is this one.
+  const besideLogo = logo && ctl.layer.panes.value.length < 2
 
   useEffect(() => {
     setSlow(false)
@@ -685,6 +698,11 @@ function Overlays({
         {ctl.atStart.value && <span class="note">Start of the available history</span>}
       </div>
       <div class="tools">
+        {busier && (
+          <button type="button" class="note press hint" data-logo={besideLogo} onClick={() => updateChart(config.id, { symbol: busier })}>
+            Few trades here. Switch to {marketName(busier, config.symbol)}
+          </button>
+        )}
         {away && (
           <button type="button" class="tool" title="Jump to the latest bar" onClick={() => ctl.toLatest()}>
             <Icon name="fast-forward-button" size={16} />

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     time::Duration,
 };
 
@@ -11,13 +11,14 @@ use tokio::sync::{mpsc, watch};
 use wickit_core::{Bar, Timeframe, date};
 
 use super::{
-    Backoff, LiveEvent, Provider, ProviderInfo, Result, State, Sub, SymbolInfo,
+    Backoff, LiveEvent, Provider, ProviderInfo, Result, State, Sub, SymbolInfo, amount,
     http::{Http, Verdict},
     kind_of,
     limiter::Limiter,
     names::name_of,
     positive,
     socket::{End, Socket, keep_connected},
+    soon,
 };
 use crate::clock;
 
@@ -48,6 +49,17 @@ struct Product {
     trading_disabled: bool,
 }
 
+/// One product's entry in `/products/stats`.
+#[derive(Deserialize)]
+struct Stats {
+    stats_24hour: Option<Day>,
+}
+
+#[derive(Deserialize)]
+struct Day {
+    volume: Option<String>,
+}
+
 /// `[time, low, high, open, close, volume]`
 #[derive(Deserialize)]
 struct Candle(i64, f64, f64, f64, f64, f64);
@@ -63,11 +75,6 @@ enum Incoming {
         trade_id: u64,
     },
     Ticker {
-        product_id: String,
-        price: String,
-        open_24h: String,
-    },
-    TickerBatch {
         product_id: String,
         price: String,
         open_24h: String,
@@ -103,7 +110,15 @@ fn candles(rows: Vec<Candle>) -> Vec<Bar> {
     bars
 }
 
-fn products(rows: Vec<Product>) -> Vec<SymbolInfo> {
+/// Base units traded in the last 24 hours, by product.
+fn volumes(stats: HashMap<String, Stats>) -> HashMap<String, f64> {
+    stats
+        .into_iter()
+        .filter_map(|(id, s)| Some((id, amount(&s.stats_24hour?.volume?)?)))
+        .collect()
+}
+
+fn products(rows: Vec<Product>, volumes: &HashMap<String, f64>) -> Vec<SymbolInfo> {
     rows.into_iter()
         .filter(|p| p.status == "online" && !p.trading_disabled)
         .map(|p| SymbolInfo {
@@ -112,6 +127,8 @@ fn products(rows: Vec<Product>) -> Vec<SymbolInfo> {
             name: name_of(&p.base_currency),
             kind: kind_of(&p.base_currency, &p.quote_currency).into(),
             tick: p.quote_increment.parse().unwrap_or(0.01),
+            volume: volumes.get(&p.id).copied(),
+            busier: None,
             base: p.base_currency,
             quote: p.quote_currency,
         })
@@ -186,12 +203,26 @@ impl Provider for Coinbase {
         &self.info
     }
 
+    fn tells_volume(&self) -> bool {
+        true
+    }
+
     async fn symbols(&self) -> Result<Vec<SymbolInfo>> {
-        self.http
-            .get(&format!("{}/products", self.rest), &[], |rows| {
-                Verdict::Done(products(rows))
-            })
-            .await
+        let list = format!("{}/products", self.rest);
+        let stats = format!("{}/products/stats", self.rest);
+        let (rows, stats) = tokio::join!(
+            self.http.get(&list, &[], Verdict::Done),
+            soon(
+                self.http
+                    .get(&stats, &[], |stats| Verdict::Done(volumes(stats)))
+            ),
+        );
+        // The list is worth having without volumes.
+        let volumes = stats.unwrap_or_else(|e| {
+            tracing::warn!(provider = "coinbase", error = %e, "24-hour volumes failed");
+            HashMap::new()
+        });
+        Ok(products(rows?, &volumes))
     }
 
     async fn history(
@@ -254,13 +285,14 @@ impl Provider for Coinbase {
 /// Products per channel.
 type Channels = BTreeMap<&'static str, BTreeSet<String>>;
 
+/// Quotes come from `ticker`, one message per match. `ticker_batch` only reports every 5 seconds.
 fn channels(wanted: &BTreeSet<Sub>, refused: &BTreeSet<String>) -> Channels {
     let mut out = Channels::new();
     for sub in wanted.iter().filter(|s| !refused.contains(&s.native)) {
         let names: &[&str] = if sub.tf.is_some() {
-            &["matches", "heartbeat", "ticker_batch"]
+            &["matches", "heartbeat", "ticker"]
         } else {
-            &["ticker_batch"]
+            &["ticker"]
         };
         for name in names {
             out.entry(name).or_default().insert(sub.native.clone());
@@ -412,11 +444,6 @@ fn translate(message: Incoming) -> Option<LiveEvent> {
             product_id,
             price,
             open_24h,
-        }
-        | Incoming::TickerBatch {
-            product_id,
-            price,
-            open_24h,
         } => Some(LiveEvent::Quote {
             native: product_id,
             last: positive(&price)?,
@@ -470,10 +497,19 @@ mod tests {
                  "status":"delisted","trading_disabled":true}]"#,
         )
         .unwrap();
-        let list = products(rows);
+        let stats = serde_json::from_str(
+            r#"{"BTC-USD":{"stats_30day":{"volume":"9"},"stats_24hour":{"open":"1","volume":"184876.95873021"}},
+                "XYZ-USD":{"stats_24hour":{"volume":"-1"}},
+                "NEW-USD":{"stats_30day":{"volume":"9"}}}"#,
+        )
+        .unwrap();
+        let volumes = volumes(stats);
+        assert_eq!(volumes.len(), 1, "no day or no sense means unknown");
+        let list = products(rows, &volumes);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, "coinbase:BTC-USD");
         assert_eq!((list[0].name.as_str(), list[0].tick), ("Bitcoin", 0.01));
+        assert_eq!(list[0].volume, Some(184876.95873021));
     }
 
     #[test]
@@ -503,10 +539,6 @@ mod tests {
             "best_ask":"1285.27","best_ask_size":"1.56637040","side":"buy",
             "time":"2022-10-19T23:28:22.061769Z","trade_id":370843401,"last_size":"11.4396987"}"#;
         assert_eq!(parse(ticker), quote);
-        assert_eq!(
-            parse(&ticker.replace("\"ticker\"", "\"ticker_batch\"")),
-            quote
-        );
         assert_eq!(
             parse(
                 r#"{"type":"heartbeat","sequence":90,"last_trade_id":20,"product_id":"BTC-USD","time":"x"}"#
@@ -541,16 +573,16 @@ mod tests {
             &[sub("BTC-USD", None), sub("SOL-USD", Some(Timeframe::M1))].into(),
             &none,
         );
-        assert_eq!(a["ticker_batch"].len(), 2);
+        assert_eq!(a["ticker"].len(), 2);
         assert_eq!(a["matches"], ["BTC-USD".to_owned()].into());
         let add = request("subscribe", &minus(&b, &a));
         assert_eq!(
             add.to_string(),
-            r#"{"channels":[{"name":"heartbeat","product_ids":["SOL-USD"]},{"name":"matches","product_ids":["SOL-USD"]},{"name":"ticker_batch","product_ids":["SOL-USD"]}],"type":"subscribe"}"#
+            r#"{"channels":[{"name":"heartbeat","product_ids":["SOL-USD"]},{"name":"matches","product_ids":["SOL-USD"]},{"name":"ticker","product_ids":["SOL-USD"]}],"type":"subscribe"}"#
         );
         let remove = minus(&a, &b);
         assert_eq!(remove["matches"], ["BTC-USD".to_owned()].into());
-        assert_eq!(remove["ticker_batch"], ["ETH-USD".to_owned()].into());
+        assert_eq!(remove["ticker"], ["ETH-USD".to_owned()].into());
         assert!(minus(&a, &a).is_empty());
     }
 }
