@@ -657,7 +657,8 @@ export function Change({ symbol, last }: { symbol: string; last?: ReadonlySignal
   const text = useComputed(() => (Number.isNaN(ratio.value) ? '' : formatPercent(ratio.value)))
   const tone = useComputed(() => {
     const r = ratio.value
-    return `change ${Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
+    // Not known yet is neither up nor down, or an empty badge turns green.
+    return `change ${Number.isNaN(r) || Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
   })
   return (
     <span class={tone} title={hoursOf(symbol) === 'always' ? 'Change over 24 hours' : 'Change since the previous close'}>
