@@ -2161,22 +2161,31 @@ input::placeholder {
   border-radius: 1px;
 }
 .thumb[data-grid='2h'],
-.thumb[data-grid='4'] {
+.thumb[data-grid='4'],
+.preview[data-grid='2h'],
+.preview[data-grid='4'] {
   grid-template-columns: 1fr 1fr;
 }
-.thumb[data-grid='3'] {
+.thumb[data-grid='3'],
+.preview[data-grid='3'] {
   grid-template-columns: 2fr 1fr;
 }
-.thumb[data-grid='3'] i:first-child {
+.thumb[data-grid='3'] i:first-child,
+.preview[data-grid='3'] > span:first-child {
   grid-row: span 2;
 }
 .thumb[data-grid='6'],
-.thumb[data-grid='9'] {
+.thumb[data-grid='9'],
+.preview[data-grid='6'],
+.preview[data-grid='9'] {
   grid-template-columns: repeat(3, 1fr);
 }
 .thumb[data-grid='8'],
 .thumb[data-grid='12'],
-.thumb[data-grid='16'] {
+.thumb[data-grid='16'],
+.preview[data-grid='8'],
+.preview[data-grid='12'],
+.preview[data-grid='16'] {
   grid-template-columns: repeat(4, 1fr);
 }
 .grid-picker {
@@ -2224,6 +2233,28 @@ input::placeholder {
 }
 .group {
   padding: 14px 0;
+}
+/* The settings menu: one line for each part, each with how things stand there. */
+.menu-list .account-row {
+  min-height: 60px;
+  border-bottom: 1px solid var(--seam);
+}
+.menu-list .account-row:last-child {
+  border-bottom: 0;
+}
+.settings-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--hit);
+  margin-left: -4px;
+  padding-right: 10px;
+  border-radius: 6px;
+  color: var(--beeswax);
+  font-weight: 600;
+}
+.settings-back .glyph {
+  rotate: 90deg;
 }
 .group + .group {
   border-top: 1px solid var(--seam);
@@ -2877,29 +2908,43 @@ a.button {
   margin-bottom: 14px;
 }
 .layout-list li {
-  display: flex;
-  align-items: center;
+  position: relative;
+  margin-bottom: 10px;
+  border: 1px solid var(--seam);
+  border-radius: 10px;
+}
+.layout-list li.on {
+  border-color: var(--beeswax);
 }
 .layout-open {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 1;
-  min-width: 0;
-  min-height: 60px;
-}
-.layout-open .thumb {
-  width: 38px;
-  height: 26px;
-  gap: 2px;
-}
-.layout-open span:last-child {
-  display: grid;
-  min-width: 0;
-  line-height: 1.3;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
 }
 .layout-open b {
   overflow: hidden;
+  max-width: calc(100% - 40px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layout-list li > .square {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+.preview {
+  display: grid;
+  gap: 4px;
+}
+.preview > span {
+  overflow: hidden;
+  padding: 7px 4px;
+  border-radius: 6px;
+  background: var(--lifted);
+  font-size: var(--small);
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

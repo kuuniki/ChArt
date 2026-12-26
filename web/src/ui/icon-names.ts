@@ -1,4 +1,5 @@
 export const ICON_NAMES = [
+  'artist-palette',
   'balance-scale',
   'bar-chart',
   'bell',
@@ -14,6 +15,7 @@ export const ICON_NAMES = [
   'floppy-disk',
   'gear',
   'identification-card',
+  'information',
   'input-latin-letters',
   'key',
   'keyboard',
@@ -30,6 +32,8 @@ export const ICON_NAMES = [
   'pencil',
   'play-button',
   'plus',
+  'puzzle-piece',
+  'satellite-antenna',
   'spiral-calendar',
   'star',
   'straight-ruler',

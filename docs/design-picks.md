@@ -25,10 +25,10 @@ in a small group, merged on its own.
 | Recent drawing tools | Drawing | Built |
 | Grouped drawing tools | Drawing | Built |
 | Fold indicator panels | Indicator panels | Built |
-| Quick alert | Alerts | To do |
-| Distance to alert | Alerts | To do |
-| Layout previews | Layouts | To do |
-| Short settings menu | Settings | To do |
+| Quick alert | Alerts | Built |
+| Distance to alert | Alerts | Built |
+| Layout previews | Layouts | Built |
+| Short settings menu | Settings | Built |
 | Quiet charts | Desktop charts | To do |
 | Command bar | Desktop | To do |
 
@@ -56,3 +56,7 @@ in a small group, merged on its own.
 - The phone's drawing row holds "Tools", the last three tools, the helpers and "Done". The desktop
   strip has one button for each family of tools, showing the one used last, with the rest at its corner.
 - A lower panel shuts to its line of names with the arrow beside them.
+- A new price alert opens with only the condition, the price and four steps from the price now. The
+  rest is under "More options". Editing an alert, or one on an indicator, shows the whole form.
+- The distance to an alert is a bar that fills as the price gets near, with the gap in words.
+- The settings menu opens one part at a time. "Settings" at the top goes back to the menu.
