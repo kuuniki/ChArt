@@ -22,6 +22,7 @@ import {
   watchlist,
 } from '../state/app'
 import { askName, isPhone, openMenu, openSearch, screen } from '../state/ui'
+import { HidePanel } from './HidePanel'
 import { Glyph, Icon } from './Icon'
 
 function openLists(anchor: HTMLElement): void {
@@ -106,6 +107,7 @@ export function Watchlist() {
         >
           <Icon name="plus" />
         </button>
+        <HidePanel />
       </header>
       {list.symbols.length > 1 && !edit && (
         <div class="sorts" role="group" aria-label="Sort the list">

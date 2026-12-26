@@ -6,6 +6,7 @@ import { isTimeframe } from '../lib/timeframe'
 import { alertList, alertsState, clearFired, fired, loadAlerts, showChart, switchAlert, tickerOf } from '../state/alerts'
 import { activeChart, prefs, wantQuotes } from '../state/app'
 import { openSettings, overlay } from '../state/ui'
+import { HidePanel } from '../ui/HidePanel'
 import { Icon } from '../ui/Icon'
 import { awayFrom, closeness, sentence } from './draft'
 import { devices, pushState } from './push'
@@ -37,6 +38,7 @@ export function AlertList() {
             <Icon name="plus" />
           </button>
         )}
+        <HidePanel />
       </header>
       <div class="rows">
         {silent && (

@@ -10,9 +10,9 @@ import { bumped, pairsOf, type Pair } from '../lib/search'
 import { TIMEFRAMES, tfName } from '../lib/timeframe'
 import type { SymbolInfo } from '../lib/types'
 import { GRIDS, gridName } from '../lib/workspace'
-import { activeChart, addIndicator, addRival, layout, layouts, removeFromList, selectLayout, setGrid, toggleInList, updateChart, watchlist } from '../state/app'
+import { activeChart, addIndicator, addRival, device, layout, layouts, removeFromList, selectLayout, setGrid, toggleInList, toggleSide, updateChart, watchlist } from '../state/app'
 import { pickReplay } from '../state/replay'
-import { openSettings, overlay, recentSymbols, setRecent, showToast } from '../state/ui'
+import { isPhone, openSettings, overlay, recentSymbols, setRecent, showToast } from '../state/ui'
 import { Icon } from './Icon'
 import type { IconName } from './icon-names'
 import { Modal } from './Modal'
@@ -54,6 +54,9 @@ function commands(query: string): Command[] {
     if (g !== current.grid) list.push({ key: `grid-${g}`, icon: 'card-index-dividers', label: `Change to ${gridName(g)}`, hint: 'layout', words: 'grid split', quiet: g !== offered, run: () => setGrid(g) })
   for (const l of layouts.value)
     if (l.id !== current.id) list.push({ key: `layout-${l.id}`, icon: 'card-index-dividers', label: `Open layout ${l.name}`, words: 'switch', quiet: true, run: () => selectLayout(l.id) })
+  const { rail, side } = device.value
+  if (!isPhone.peek())
+    list.push({ key: 'panel', icon: side === 'alerts' ? 'bell' : 'star', label: `${rail ? 'Hide' : 'Show'} the ${side}`, words: 'side panel sidebar collapse open close', quiet: true, run: () => toggleSide(side) })
   list.push(
     { key: 'goto', icon: 'spiral-calendar', label: 'Go to a date', words: 'jump history', run: () => (overlay.value = { kind: 'goto' }) },
     { key: 'replay', icon: 'fast-forward-button', label: 'Replay bars', words: 'bar replay practice', run: () => pickReplay() },

@@ -21,6 +21,7 @@ import {
   saveState,
   selectLayout,
   shownCharts,
+  showSide,
   start,
   toggleDraw,
   toggleLink,
@@ -283,10 +284,21 @@ function Desktop() {
           <Icon name="gear" />
         </button>
       </header>
-      {device.value.rail && (
+      {device.value.rail ? (
         <aside class="rail" aria-label={device.value.side === 'alerts' ? 'Alerts' : 'Watchlist'}>
           {device.value.side === 'alerts' ? <AlertList /> : <Watchlist />}
         </aside>
+      ) : (
+        // A strip stays at the edge, so it is plain how the panel comes back.
+        <button
+          type="button"
+          class="rail-open"
+          title={`Show the ${device.value.side}, or press [`}
+          aria-label={`Show the ${device.value.side}`}
+          onClick={() => showSide(device.peek().side)}
+        >
+          <Glyph shape="chevron" />
+        </button>
       )}
       {device.value.draw && activeLayer.value && <DrawBar layer={activeLayer.value} />}
       <Grid />
