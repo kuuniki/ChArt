@@ -5,8 +5,8 @@ import XCTest
 final class WalkTests: XCTestCase {
     private let wickit = ProcessInfo.processInfo.environment["WICKIT_URL"] ?? "http://127.0.0.1:8095"
     private let folder = ProcessInfo.processInfo.environment["WICKIT_SHOTS"]
-    /// Nothing listens here.
-    private let nowhere = "http://127.0.0.1:9"
+    /// Nothing listens here. Not a low port: WebKit refuses some of those before it tries them.
+    private let nowhere = "http://127.0.0.1:8099"
 
     @MainActor
     private func picture(_ name: String) {
