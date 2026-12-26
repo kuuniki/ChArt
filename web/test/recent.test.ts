@@ -13,6 +13,9 @@ describe('the last day', () => {
     expect(day.closes.length).toBeLessThanOrEqual(8)
     expect(day.closes.at(-1)).toBe(47)
     expect(dayOf([])).toBeNull()
+    expect(day.partial).toBe(false)
+    expect(dayOf(bars, 8, 40 * HOUR)!.partial).toBe(true)
+    expect(dayOf(bars, 8, 48 * HOUR)!.partial).toBe(false)
   })
 
   it('looks a week and a month back, when the history goes that far', () => {

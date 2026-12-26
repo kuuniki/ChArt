@@ -10,6 +10,8 @@ export interface Day {
   high: number
   low: number
   volume: number
+  /** The volume counts only part of the market's in the newest bars. */
+  partial: boolean
 }
 
 export interface Long {
@@ -25,7 +27,7 @@ const STALE = 5 * 60_000
 const AT_ONCE = 4
 
 /** The bars of the day that ends with the newest one: for a market that closes, its last session. */
-export function dayOf(bars: readonly BarTuple[], points = 32): Day | null {
+export function dayOf(bars: readonly BarTuple[], points = 32, partialFrom = Infinity): Day | null {
   const last = bars.at(-1)
   if (!last) return null
   const day = bars.filter((b) => b[0] > last[0] - DAY)
@@ -37,6 +39,7 @@ export function dayOf(bars: readonly BarTuple[], points = 32): Day | null {
     high: Math.max(...day.map((b) => b[2])),
     low: Math.min(...day.map((b) => b[3])),
     volume: day.reduce((sum, b) => sum + b[5], 0),
+    partial: partialFrom <= last[0],
   }
 }
 
@@ -63,7 +66,7 @@ function next(): void {
   }
 }
 
-function remembered<T>(tf: '15m' | '1D', limit: number, read: (bars: BarTuple[]) => T): (symbol: string) => Signal<T | null> {
+function remembered<T>(tf: '15m' | '1D', limit: number, read: (bars: BarTuple[], partialFrom?: number) => T): (symbol: string) => Signal<T | null> {
   const known = new Map<string, { value: Signal<T | null>; asked: number }>()
   return (symbol) => {
     let entry = known.get(symbol)
@@ -74,7 +77,7 @@ function remembered<T>(tf: '15m' | '1D', limit: number, read: (bars: BarTuple[])
       queue.push(async () => {
         try {
           const answer = await api.candles(symbol, tf, null, limit)
-          found.value.value = read(cleanBars(answer.bars))
+          found.value.value = read(cleanBars(answer.bars), answer.partial_from)
         } catch {
           // What was known stays; the next look asks again after a while.
         }
@@ -86,5 +89,5 @@ function remembered<T>(tf: '15m' | '1D', limit: number, read: (bars: BarTuple[])
 }
 
 /** Both return what is known and fetch anew when it is old. Call them while rendering. */
-export const daySignal = remembered('15m', 120, (bars) => dayOf(bars))
-export const longSignal = remembered('1D', 40, longOf)
+export const daySignal = remembered('15m', 120, (bars, partialFrom) => dayOf(bars, undefined, partialFrom))
+export const longSignal = remembered('1D', 40, (bars) => longOf(bars))

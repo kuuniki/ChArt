@@ -1,8 +1,9 @@
 import { useComputed, useSignal } from '@preact/signals'
 import { useRef } from 'preact/hooks'
 import { Change } from '../chart/ChartPane'
-import { infoOf, providerName, providerOf, quoteOf } from '../data/market'
+import { countsTicks, infoOf, providerName, providerOf, quoteOf } from '../data/market'
 import { daySignal, longSignal } from '../data/recent'
+import { VOLUME } from '../indicators/Rows'
 import { formatPercent, formatPrice, formatVolume, guessTick, symbolParts } from '../lib/format'
 import { pickSort, rangeAt, sorted, sparkPath, type SortBy } from '../lib/watch'
 import { move } from '../lib/workspace'
@@ -208,6 +209,8 @@ function Stats({ symbol }: { symbol: string }) {
   const t = today(symbol)
   const long = longSignal(symbol).value
   const tick = infoOf(symbol).value?.tick ?? guessTick(t?.last ?? 1)
+  // Not every source has the whole market's volume, and the figure has to say so.
+  const short = countsTicks(symbol) ? 'ticks' : t?.day.partial ? 'partial' : null
   const share = (v: number | null | undefined) => (
     <dd class={v == null || Math.abs(v) < 0.00005 ? '' : v < 0 ? 'down' : 'up'}>{v == null ? '–' : formatPercent(v)}</dd>
   )
@@ -234,7 +237,10 @@ function Stats({ symbol }: { symbol: string }) {
       <dl>
         <div>
           <dt>Day volume</dt>
-          <dd>{t ? formatVolume(t.day.volume) : '–'}</dd>
+          <dd title={short ? VOLUME[short] : undefined}>
+            {t ? formatVolume(t.day.volume) : '–'}
+            {short && <small> {short}</small>}
+          </dd>
         </div>
         <div>
           <dt>Week</dt>

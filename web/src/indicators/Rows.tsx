@@ -198,7 +198,8 @@ function Absent({ chart, c }: { chart: string; c: IndicatorConfig }) {
   )
 }
 
-const VOLUME = {
+/** What to say where a volume is not all of the market's. */
+export const VOLUME = {
   ticks: 'This market has no traded volume. The indicator uses the number of price changes instead.',
   partial: 'The newest bars count only part of the volume. The rest follows after about 15 minutes.',
 }
