@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { infoOf } from '../data/market'
 import { symbolParts } from '../lib/format'
 import { gridCount } from '../lib/workspace'
-import { activeChart, addIndicator, changeIndicator, copyIndicators, layout, removeIndicator, updateChart } from '../state/app'
+import { activeChart, addIndicator, changeIndicator, copyIndicators, layout, prefs, removeIndicator, setPrefs, updateChart } from '../state/app'
 import { isScript, loadScripts, nameOf, removeScript, scripts, showScript, troubles } from '../state/scripts'
 import { applySet, removeSet, saveSet, setsDoc } from '../state/sets'
 import { askName, isPhone, overlay } from '../state/ui'
@@ -10,7 +10,7 @@ import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
 import { labelOf, type IndicatorConfig } from './config'
 import { indicators, indicatorsError, loadIndicators } from './engine'
-import type { Group } from './types'
+import type { Group, Meta } from './types'
 
 const GROUPS: [Group, string][] = [
   ['averages', 'Moving averages'],
@@ -22,6 +22,21 @@ const GROUPS: [Group, string][] = [
   ['volume', 'Volume'],
 ]
 
+type Category = 'all' | 'favourites' | 'tradingview' | Group
+
+const CATEGORIES: [Category, string][] = [
+  ['all', 'All'],
+  ['favourites', 'Favourites'],
+  ['averages', 'Averages'],
+  ['bands', 'Bands'],
+  ['trend', 'Trend'],
+  ['structure', 'Structure'],
+  ['momentum', 'Momentum'],
+  ['volatility', 'Volatility'],
+  ['volume', 'Volume'],
+  ['tradingview', 'TradingView'],
+]
+
 const matches = (text: string, query: string): boolean =>
   query
     .toLowerCase()
@@ -30,7 +45,9 @@ const matches = (text: string, query: string): boolean =>
 
 export function IndicatorPicker() {
   const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState<Category>('all')
   const lib = indicators.value
+  const named = (kind: string) => lib?.find(kind)
   const chart = activeChart.value
   const { base, quote } = symbolParts(chart.symbol, infoOf(chart.symbol).value ?? undefined)
   const close = () => {
@@ -56,6 +73,43 @@ export function IndicatorPicker() {
       })
       .join(', ') || 'Only candles'
   const count = (kind: string) => chart.indicators.filter((i) => i.kind === kind).length
+  // What is typed is looked for everywhere.
+  const category: Category = words ? 'all' : picked
+  const kept = prefs.value.favourites ?? []
+  const keep = (kind: string) => setPrefs({ favourites: kept.includes(kind) ? kept.filter((k) => k !== kind) : [...kept, kind] })
+  const star = (kind: string, name: string) => (
+    <button type="button" class="square star" aria-pressed={kept.includes(kind)} title="Keep in Favourites" aria-label={`Favourite ${name}`} onClick={() => keep(kind)}>
+      <Icon name="star" size={18} />
+    </button>
+  )
+  const builtIn = (m: Meta) => (
+    <li class="kind" key={m.id}>
+      <button type="button" class="add-row" onClick={() => addIndicator(chart.id, m, named)}>
+        <span>{m.name}</span>
+        <small>{count(m.id) > 0 ? <em>{count(m.id)} on chart</em> : m.short}</small>
+        <Icon name="plus" size={16} />
+      </button>
+      {star(m.id, m.name)}
+    </li>
+  )
+  const script = (sc: (typeof brought)[number]) => (
+    <li class="mine" key={sc.id}>
+      <button type="button" class="add-row two" onClick={() => void showScript(sc.id)}>
+        <span>
+          <b>{sc.name}</b>
+          <small>{sc.author ? `By ${sc.author}` : 'Your own code'}</small>
+        </span>
+        <small>{count(sc.id) > 0 && <em>{count(sc.id)} on chart</em>}</small>
+        <Icon name="plus" size={16} />
+      </button>
+      {star(sc.id, sc.name)}
+      <button type="button" class="square" title="Remove from Wickit" aria-label={`Remove ${sc.name} from Wickit`} onClick={() => void removeScript(sc)}>
+        <Icon name="wastebasket" />
+      </button>
+    </li>
+  )
+  const favourites = found.filter((m) => kept.includes(m.id))
+  const favouriteScripts = brought.filter((sc) => kept.includes(sc.id))
 
   return (
     <Modal class="sheet search picker" label="Indicators" close={close}>
@@ -76,13 +130,22 @@ export function IndicatorPicker() {
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || !words) return
             if (brought[0]) void showScript(brought[0].id)
-            else if (found[0]) addIndicator(chart.id, found[0])
+            else if (found[0]) addIndicator(chart.id, found[0], named)
           }}
         />
         <button type="button" class="text-button" onClick={close}>
           Done
         </button>
       </div>
+      {!words && lib && (
+        <div class="cats" role="radiogroup" aria-label="Kind of indicator">
+          {CATEGORIES.map(([id, name]) => (
+            <button type="button" role="radio" key={id} aria-checked={category === id} class={category === id ? 'chip on' : 'chip'} onClick={() => setPicked(id)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       <div class="hits">
         {!lib && (
           <div class="empty">
@@ -94,7 +157,7 @@ export function IndicatorPicker() {
             )}
           </div>
         )}
-        {lib && !words && (
+        {lib && !words && category === 'all' && (
           <section>
             <h3>
               On {base}
@@ -159,14 +222,28 @@ export function IndicatorPicker() {
                 </button>
               </li>
             </ul>
-            {gridCount(layout.value.grid) > 1 && (
+            {gridCount(layout.value.grid) > 1 && chart.indicators.length > 0 && (
               <button type="button" class="button quiet copy-all" onClick={() => copyIndicators(chart.id)}>
                 Use these on all {gridCount(layout.value.grid)} charts
               </button>
             )}
           </section>
         )}
-        {lib && (sets.length > 0 || (!words && chart.indicators.length > 0)) && (
+        {lib && !words && (category === 'all' || category === 'favourites') && (favourites.length + favouriteScripts.length > 0 || category === 'favourites') && (
+          <section>
+            <h3>Favourites</h3>
+            {favourites.length + favouriteScripts.length === 0 && (
+              <div class="empty">
+                <p>Tap the star beside an indicator to keep it here.</p>
+              </div>
+            )}
+            <ul>
+              {favourites.map(builtIn)}
+              {favouriteScripts.map(script)}
+            </ul>
+          </section>
+        )}
+        {lib && category === 'all' && (sets.length > 0 || (!words && chart.indicators.length > 0)) && (
           <section>
             <h3>Your sets</h3>
             <ul>
@@ -203,25 +280,11 @@ export function IndicatorPicker() {
             </ul>
           </section>
         )}
-        {lib && (brought.length > 0 || !words) && (
+        {lib && (category === 'all' || category === 'tradingview') && (brought.length > 0 || !words) && (
           <section>
             <h3>From TradingView</h3>
             <ul>
-              {brought.map((s) => (
-                <li class="mine" key={s.id}>
-                  <button type="button" class="add-row two" onClick={() => void showScript(s.id)}>
-                    <span>
-                      <b>{s.name}</b>
-                      <small>{s.author ? `By ${s.author}` : 'Your own code'}</small>
-                    </span>
-                    <small>{count(s.id) > 0 && <em>{count(s.id)} on chart</em>}</small>
-                    <Icon name="plus" size={16} />
-                  </button>
-                  <button type="button" class="square" title="Remove from Wickit" aria-label={`Remove ${s.name} from Wickit`} onClick={() => void removeScript(s)}>
-                    <Icon name="wastebasket" />
-                  </button>
-                </li>
-              ))}
+              {brought.map(script)}
               {!words && (
                 <li>
                   <button type="button" class="add-row" onClick={() => bring('')}>
@@ -234,22 +297,12 @@ export function IndicatorPicker() {
           </section>
         )}
         {GROUPS.map(([group, title]) => {
-          const list = found.filter((m) => m.group === group)
+          const list = category === 'all' || category === group ? found.filter((m) => m.group === group) : []
           return (
             list.length > 0 && (
               <section key={group}>
                 <h3>{title}</h3>
-                <ul>
-                  {list.map((m) => (
-                    <li key={m.id}>
-                      <button type="button" class="add-row" onClick={() => addIndicator(chart.id, m)}>
-                        <span>{m.name}</span>
-                        <small>{count(m.id) > 0 ? <em>{count(m.id)} on chart</em> : m.short}</small>
-                        <Icon name="plus" size={16} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <ul>{list.map(builtIn)}</ul>
               </section>
             )
           )

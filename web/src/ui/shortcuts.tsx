@@ -1,10 +1,10 @@
 import { signal } from '@preact/signals'
 import { tfName, typedTimeframe } from '../lib/timeframe'
-import { activeChart, maximised, stepSymbol, updateChart } from '../state/app'
+import { activeChart, device, maximised, stepSymbol, toggleSide, updateChart } from '../state/app'
 import { activeController } from '../state/charts'
 import { activeLayer, aimedPrice } from '../state/drawings'
 import { endReplay, picking, pickReplay, playPause, replay, stepReplay } from '../state/replay'
-import { covered, openSearch, overlay } from '../state/ui'
+import { covered, isPhone, openSearch, overlay } from '../state/ui'
 import { takePicture } from '../chart/actions'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
@@ -41,6 +41,10 @@ export function TypedTimeframe() {
 
 export function onKey(e: KeyboardEvent): void {
   if (covered.peek() || e.defaultPrevented) return
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+    overlay.value = { kind: 'commands' }
+    return e.preventDefault()
+  }
   if (activeLayer.peek()?.key(e)) return e.preventDefault()
   const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
   if (field || e.ctrlKey || e.metaKey) return
@@ -53,6 +57,9 @@ function withAlt(code: string): boolean {
   if (code === 'KeyA') {
     const price = aimedPrice()
     overlay.value = { kind: 'alert', id: null, ...(price === null ? {} : { price }) }
+  } else if (code === 'KeyI') {
+    const { id, flip } = activeChart.peek()
+    updateChart(id, { flip: !flip })
   } else if (code === 'KeyG') overlay.value = { kind: 'goto' }
   else if (code === 'KeyP') replay.peek() ? endReplay() : pickReplay()
   else if (code === 'KeyC') void takePicture()
@@ -88,6 +95,10 @@ function plain(e: KeyboardEvent): boolean {
   else if (key === '-') ctl?.zoom(0.8)
   else if (key === 'End') ctl?.toLatest()
   else if (key === '?') overlay.value = { kind: 'shortcuts' }
+  else if (key === '[') {
+    if (isPhone.peek()) return false
+    toggleSide(device.peek().side)
+  }
   else if (key === '/') overlay.value = { kind: 'indicators' }
   else if (/^[a-z]$/i.test(key)) openSearch('chart', key.toUpperCase())
   else return false
@@ -98,11 +109,14 @@ const GROUPS: { name: string; keys: [what: string, ...keys: string[]][] }[] = [
   {
     name: 'Chart',
     keys: [
+      ['Open, alert, layout and more', 'Ctrl K'],
       ['Change symbol', 'A to Z'],
       ['Change timeframe', '15', '60', '4H', '1D'],
       ['Previous or next in the watchlist', '↑', '↓'],
+      ['Hide or show the side panel', '['],
       ['Scroll', '←', '→'],
       ['Zoom', '+', '−'],
+      ['Flip upside down', 'Alt I'],
       ['Newest bar', 'End'],
       ['Go to a date', 'Alt G'],
       ['Indicators', '/'],

@@ -1,5 +1,5 @@
 import { migrateIndicators, type IndicatorConfig } from '../indicators/config'
-import { MOST_RIVALS, RIVAL_COLORS, type Rival } from '../chart/rivals'
+import { MOST_RIVALS, RIVAL_COLORS, rivalColor, type Rival } from '../chart/rivals'
 import { CHART_TYPES, type ChartType } from '../chart/types'
 import { isTimeframe, type Timeframe } from './timeframe'
 
@@ -25,6 +25,8 @@ export interface ChartConfig {
   /** Symbols drawn as lines over this one, all as a change in percent. */
   compare: Rival[]
   log: boolean
+  /** Upside down: low prices at the top, to look at a market without leaning one way. */
+  flip: boolean
   indicators: IndicatorConfig[]
   /** Heights of the indicator panes as a share of the candle pane, by indicator id. */
   split: Record<string, number>
@@ -74,6 +76,10 @@ export interface Prefs {
   v: number
   colors: ColorSet
   zone: 'local' | 'utc'
+  /** Up and down change colours on a flipped chart, so that what looks like a rise has the colour of one. */
+  flipColors: boolean
+  /** Indicators kept at hand, by kind. */
+  favourites?: string[]
 }
 
 export const WORKSPACE_VERSION = 1
@@ -126,8 +132,9 @@ export function migrateWorkspace(raw: unknown, symbols: readonly string[]): Work
             .map(obj)
             .filter((r) => isSymbol(r['symbol']))
             .slice(0, MOST_RIVALS)
-            .map((r, k): Rival => ({ ...r, symbol: r['symbol'] as string, color: text(r['color'], RIVAL_COLORS[k]!) })),
+            .map((r, k): Rival => ({ ...r, symbol: r['symbol'] as string, color: rivalColor(text(r['color'], RIVAL_COLORS[k]!)) })),
           log: c['log'] === true,
+          flip: c['flip'] === true,
           indicators: migrateIndicators(c['indicators'], newId),
           split: Object.fromEntries(
             Object.entries(obj(c['split'])).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0),
@@ -182,6 +189,7 @@ export function fillCharts(layout: Layout, symbols: readonly string[]): Layout {
       type: charts[0]?.type ?? 'candles',
       compare: [],
       log: false,
+      flip: false,
       indicators,
       split: { ...charts[0]?.split },
       ext: charts[0]?.ext ?? false,
@@ -215,6 +223,8 @@ export function migratePrefs(raw: unknown): Prefs {
     v: version(src['v']),
     colors: COLOR_SETS.includes(src['colors'] as ColorSet) ? (src['colors'] as ColorSet) : 'garden',
     zone: src['zone'] === 'utc' ? 'utc' : 'local',
+    flipColors: src['flipColors'] !== false,
+    ...(Array.isArray(src['favourites']) && { favourites: src['favourites'].filter((x): x is string => typeof x === 'string') }),
   }
 }
 

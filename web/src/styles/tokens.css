@@ -9,8 +9,13 @@
   --rose: #e5657a;
 
   --lifted: #2e2935;
+  /* Behind names and numbers that lie over the chart. */
+  --plate: color-mix(in srgb, var(--smoke) 88%, transparent);
   --up: var(--leaf);
   --down: var(--rose);
+  /* Profit and loss. Set here, so they keep their colours where a flipped chart swaps the two above. */
+  --gain: var(--up);
+  --loss: var(--down);
 
   --face: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --small: 12px;

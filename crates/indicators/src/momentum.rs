@@ -257,7 +257,7 @@ pub const ALL: &[Meta] = &[
         name: "TRIX",
         short: "TRIX",
         params: &[Param::length("length", "Length", 18)],
-        outputs: &[line("trix", "TRIX", ROSE)],
+        outputs: &[line("trix", "TRIX", PINK)],
         levels: ZERO,
         build: |p| {
             let mut e = [(); 3].map(|()| Smooth::ema(p.len("length")));
@@ -278,7 +278,7 @@ pub const ALL: &[Meta] = &[
             Param::length("middle", "Middle length", 14),
             Param::length("slow", "Slow length", 28),
         ],
-        outputs: &[line("uo", "UO", ROSE)],
+        outputs: &[line("uo", "UO", TEAL)],
         levels: &[
             level(70.0, "Overbought"),
             level(50.0, "Middle"),
@@ -308,12 +308,13 @@ pub const ALL: &[Meta] = &[
         id: "atr",
         name: "Average true range",
         short: "ATR",
+        upright: true,
         format: Format::Price,
         params: &[
             Param::length("length", "Length", 14),
             Param::choice("ma", "Smoothing", "RMA", &["RMA", "SMA", "EMA", "WMA"]),
         ],
-        outputs: &[line("atr", "ATR", ROSE)],
+        outputs: &[line("atr", "ATR", HONEY)],
         build: |p| {
             let mut tr = TrueRange::new(true);
             let mut ma = Ma::new(p.choice("ma"), p.len("length"));
@@ -325,6 +326,7 @@ pub const ALL: &[Meta] = &[
         id: "chop",
         name: "Choppiness index",
         short: "CHOP",
+        upright: true,
         params: &[Param::int("length", "Length", 14, 2, crate::MAX_LENGTH)],
         outputs: &[line("chop", "CHOP", SKY)],
         levels: &[

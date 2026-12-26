@@ -1,6 +1,6 @@
 # Wickit
 
-Private, self-hosted charting. One small Rust server serves the web app and the live feeds. It is reachable only over your tailnet. The design is in [docs/architecture.md](docs/architecture.md).
+Private, self-hosted charting. One small Rust server serves the web app and the live feeds. It is reachable only over your tailnet. The design is in [docs/architecture.md](docs/architecture.md), the preview without a NAS in [docs/preview.md](docs/preview.md).
 
 ## Install or update
 
@@ -12,6 +12,19 @@ cd ~/wickit && git pull && bash scripts/deploy.sh
 ```
 
 It ends with the address to open: `https://<nas>.<tailnet>.ts.net:8446`. The first Tailscale login to open it becomes the owner.
+
+### Without the NAS password
+
+Run this once on the VM. It asks for the NAS password one last time (to log in and for `sudo`):
+
+```sh
+cd ~/wickit && git pull && bash scripts/deploy.sh --no-password
+```
+
+From then on `bash scripts/deploy.sh` asks nothing. The key it makes can only update Wickit: the NAS runs its own copy of the installer for it,
+accepts no other command, and refuses an image file that carries another app's name. Its `sudo` rule covers that one script and nothing else.
+The NAS asks for the password once more when an update changes `compose.yaml` or the NAS scripts, or when a DSM update has removed the rule.
+`--remove` takes the key and the rule away.
 
 | | |
 |---|---|
@@ -33,7 +46,7 @@ Your Tailscale login lets you in. Settings, then your name, has the rest:
 * **Passkeys.** Bitwarden, iCloud Keychain, Windows Hello and security keys all work. On an iPhone, Bitwarden needs iOS 17 and its switch in Settings, General, AutoFill & Passwords.
   With one saved, "Always ask for a passkey" stops Tailscale alone from letting anyone in.
 * **Another device.** "Sign in another device" shows a QR code and a short code to type. An app on the iPhone's Home Screen needs the typed one.
-* **People.** Invite someone by link. They have their own layouts, drawings, alerts and indicators, and see crypto only. Their device has to reach your address, so share the NAS with them in Tailscale.
+* **People.** Invite someone by link. They have their own layouts, drawings, alerts and indicators, and see only the sources that need no keys: crypto, and Hyperliquid's contracts. Their device has to reach your address, so share the NAS with them in Tailscale.
 * **Recovery code.** Lets you in once without a passkey. Keep it in your password manager.
 
 Locked out? Run this on the NAS, then choose "Use a code":
@@ -55,7 +68,7 @@ If the author changes a script, its settings have a button that gets the newest 
 
 ### More on a chart
 
-The candle button above a chart (below it on the phone) has the chart type, the scale, comparing with other symbols, replay, going to a date and a picture to share.
+The candle button above a chart (below it on a phone held upright) has the chart type, the scale, comparing with other symbols, replay, going to a date and a picture to share.
 Indicators, "Save these indicators as a set", keeps them for any other chart. On a PC, press `?` for all keys.
 
 ## Development

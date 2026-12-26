@@ -1,6 +1,8 @@
 import { computed, effect, signal } from '@preact/signals'
 import { DrawingStore, readDrawing, type Drawing, type DrawingLayer, type Kind } from '../draw/index'
+import { bumped } from '../lib/search'
 import { activeChart, openDoc } from './app'
+import { recentTools, setRecentTools } from './ui'
 
 /** Drawings of one symbol as they are saved. The list may hold some that only a newer version can read. */
 interface Saved {
@@ -38,6 +40,11 @@ export function drawingsOf(symbol: string): DrawingStore {
 
 export const tool = signal<Kind | null>(null)
 export const magnet = signal(false)
+
+// The tools picked up, newest first. It is noted here because a phone takes its row of tools away the moment one is picked.
+tool.subscribe((kind) => {
+  if (kind) setRecentTools(bumped(recentTools.peek(), kind))
+})
 
 const layers = signal<ReadonlyMap<string, DrawingLayer>>(new Map())
 export function addLayer(chart: string, layer: DrawingLayer): () => void {

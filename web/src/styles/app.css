@@ -158,7 +158,7 @@ a {
   height: 100%;
 }
 .desktop[data-rail='false'] {
-  --rail: 0px;
+  --rail: 16px;
 }
 .desktop[data-draw='true'] {
   --draw: 45px;
@@ -213,6 +213,45 @@ a {
 .draw-toggle[aria-pressed='true'] {
   color: var(--beeswax);
 }
+.commands-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shortcut-groups kbd,
+.commands-button kbd {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--seam);
+  font-family: inherit;
+  font-size: var(--small);
+}
+/* The command bar: one line for each thing to do. */
+.command {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--hit);
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.command[aria-selected='true'] {
+  background: var(--lifted);
+}
+.command span {
+  flex: 1;
+  min-width: 0;
+}
+.command small {
+  color: var(--ash);
+  white-space: nowrap;
+}
+.search.commands[open] {
+  height: auto;
+  max-height: min(480px, calc(100dvh - 96px));
+}
 .links {
   display: flex;
   align-items: center;
@@ -221,6 +260,10 @@ a {
 }
 .links .icon {
   margin-right: 4px;
+}
+/* On reads as a switch that is down, not only as a colour. */
+.links .chip[aria-pressed='true'] {
+  background: var(--lifted);
 }
 .status {
   display: flex;
@@ -233,18 +276,43 @@ a {
   color: var(--linen);
 }
 .rail,
+.rail-open,
 .desktop > .draw-bar {
   grid-row: 2 / -1;
 }
-.rail {
+.rail,
+.rail-open {
   grid-column: 1;
   min-height: 0;
   background: var(--wax-paper);
   border-right: 1px solid var(--seam);
 }
+.rail-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--ash);
+}
+.rail-open:hover {
+  background: var(--lifted);
+  color: var(--linen);
+}
+/* The chevron points the way the panel will go. */
+.rail-hide {
+  color: var(--ash);
+}
+.rail-hide .glyph {
+  transform: rotate(90deg);
+}
+.rail-open .glyph {
+  flex: none;
+  transform: rotate(-90deg);
+}
 @media (max-width: 1100px) {
   .links .icon,
-  .brand {
+  .brand,
+  .commands-button kbd {
     display: none;
   }
 }
@@ -297,6 +365,11 @@ a {
   pointer-events: none;
   z-index: 5;
 }
+/* Quiet charts: in a grid, the buttons belong to the chart in use, or the one under the mouse. */
+.desktop[data-solo='false'] .pane[data-active='false']:not(:hover) .pane-header :is(.chips, .tf-button, .pane-button, .countdown, .square),
+.desktop[data-solo='false'] .pane[data-active='false']:not(:hover) .tool.scale:not([data-tells][aria-pressed='true']) {
+  visibility: hidden;
+}
 .pane-header {
   display: flex;
   align-items: center;
@@ -304,6 +377,9 @@ a {
   height: 36px;
   padding: 0 4px;
   flex: none;
+  /* A double click fills the screen with this chart; it should not also paint its name blue. */
+  user-select: none;
+  -webkit-user-select: none;
 }
 .symbol {
   display: flex;
@@ -414,14 +490,19 @@ a {
 .legend {
   position: absolute;
   top: 6px;
-  left: 10px;
-  right: calc(var(--axis, 70px) + 8px);
+  left: 6px;
+  max-width: calc(100% - var(--axis, 70px) - 14px);
   z-index: 3;
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
+  box-sizing: border-box;
   height: 17px;
+  padding: 0 4px;
   overflow: hidden;
+  border-radius: 4px;
+  /* Candles and lines run under the numbers. This keeps both readable. */
+  background: var(--plate);
   font-size: var(--small);
   line-height: 17px;
   color: var(--ash);
@@ -445,6 +526,16 @@ a {
 }
 .legend.partial i {
   display: inline;
+}
+/* A chart that is upside down says so on the chart, or a falling market could be read as a rising one. */
+.legend em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--beeswax);
+}
+/* With the candle colours swapped, a coloured change in the header would say the opposite of the chart. */
+.pane[data-swapped='true'] .now .change {
+  color: var(--ash);
 }
 .legend[data-tone='up'] .legend-change b {
   color: var(--up);
@@ -485,11 +576,34 @@ a {
 }
 .tools {
   position: absolute;
+  left: 6px;
   right: calc(var(--axis, 70px) + 6px);
   bottom: calc(var(--below, 28px) + 6px);
   z-index: 4;
   display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
   gap: 2px;
+  pointer-events: none;
+}
+.tools > * {
+  pointer-events: auto;
+}
+/* It stays for as long as the chart shows the quiet market, so it stands clear of the numbers at the top. */
+.hint {
+  min-width: 0;
+  min-height: 26px;
+  margin-right: auto;
+  text-align: left;
+}
+.hint[data-logo='true'] {
+  margin-left: 46px;
+}
+/* A pane this narrow has no room for a sentence. The search says the same. */
+@container pane (max-width: 360px) {
+  .hint {
+    display: none;
+  }
 }
 .tool {
   display: flex;
@@ -571,7 +685,7 @@ a {
 .rows-main,
 .rows-pane {
   position: absolute;
-  left: 10px;
+  left: 6px;
   right: calc(var(--axis, 70px) + 8px);
   z-index: 3;
   pointer-events: none;
@@ -579,9 +693,10 @@ a {
 .fold {
   display: flex;
   height: 20px;
-  margin-left: -4px;
   pointer-events: auto;
   width: max-content;
+  border-radius: 4px;
+  background: var(--plate);
 }
 .fold button {
   position: relative;
@@ -608,23 +723,59 @@ a {
   padding-top: 4px;
 }
 .rows-pane[data-logo='true'] {
-  left: 52px;
+  left: 48px;
 }
 .indicator-row {
+  position: relative;
   display: flex;
   align-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
   height: 20px;
+  padding-right: 4px;
+  border-radius: 4px;
+  /* Keeps the numbers readable on top of candles and lines. */
+  background: var(--plate);
   font-size: var(--small);
   white-space: nowrap;
-  /* Keeps the numbers readable on top of candles and lines. */
-  text-shadow: 0 0 2px var(--smoke), 0 0 3px var(--smoke), 0 0 4px var(--smoke);
 }
 .indicator-row[data-off='true'] {
   opacity: 0.5;
 }
+.panel-fold {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--ash);
+  pointer-events: auto;
+}
+/* Small to look at, and no smaller to hit than a finger needs. */
+@media (pointer: coarse) {
+  .panel-fold {
+    width: 30px;
+  }
+  .panel-fold::after {
+    content: '';
+    position: absolute;
+    inset: -8px -2px;
+  }
+}
+.panel-fold[aria-expanded='false'] .glyph {
+  rotate: -90deg;
+}
+@media (hover: hover) {
+  .panel-fold:hover {
+    background: var(--lifted);
+    color: var(--linen);
+  }
+}
 .indicator-name {
   height: 20px;
-  margin-left: -4px;
   padding: 0 4px;
   border-radius: 4px;
   color: var(--ash);
@@ -675,18 +826,21 @@ a {
   font-weight: 600;
 }
 [data-up='true'] {
-  color: var(--up);
+  color: var(--gain);
 }
 [data-down='true'] {
-  color: var(--down);
+  color: var(--loss);
 }
+/* Beside the row, not in it, so that the plate behind a name is no wider than its words. They take no room
+   until they are wanted, or the ones of a long row would reach out of a small chart. */
 .indicator-buttons {
-  display: flex;
-  margin-left: 6px;
+  position: absolute;
+  top: 0;
+  left: 100%;
+  display: none;
   border-radius: 4px;
   background: var(--wax-paper);
-  opacity: 0;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .indicator-buttons button {
   display: grid;
@@ -704,7 +858,12 @@ a {
     color: var(--linen);
   }
   .indicator-row:hover .indicator-buttons {
-    opacity: 1;
+    display: flex;
+  }
+  /* Once the pointer is on a name, the numbers after it hold the row open on the way to its buttons. A row that
+     reaches the prices gives its three buttons their 72 px, so that they stand before the prices, not on them. */
+  .indicator-row:hover {
+    max-width: calc(100% - 72px);
     pointer-events: auto;
   }
   .indicator-buttons button:hover,
@@ -715,8 +874,10 @@ a {
   }
 }
 .indicator-row:focus-within .indicator-buttons {
-  opacity: 1;
-  pointer-events: auto;
+  display: flex;
+}
+.indicator-row:has(.indicator-buttons):focus-within {
+  max-width: calc(100% - 72px);
 }
 .dense .rows-main {
   display: flex;
@@ -729,6 +890,9 @@ a {
 .dense .rows-main .indicator-buttons {
   display: none;
 }
+.dense .rows-main .indicator-row {
+  max-width: 100%;
+}
 .picker h3 {
   margin: 0;
   padding: 14px 10px 4px;
@@ -738,6 +902,31 @@ a {
 }
 .picker section:first-child h3 {
   padding-top: 6px;
+}
+.kind {
+  display: flex;
+  align-items: center;
+}
+.kind .add-row {
+  flex: 1;
+  min-width: 0;
+}
+.cats {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--seam);
+}
+.cats .chip {
+  flex: none;
+  height: 32px;
+  font-size: var(--small);
+  font-weight: 600;
+}
+.cats .chip.on {
+  background: var(--lifted);
 }
 .add-row {
   display: flex;
@@ -1083,7 +1272,7 @@ a {
 .own-color {
   position: relative;
   overflow: hidden;
-  background: conic-gradient(#e5657a, #e8b84a, #7cc36a, #58c0b4, #6aa9e9, #b48be4, #e5657a);
+  background: conic-gradient(#e5657a, #e8b84a, #7cc36a, #49d6f6, #3790c9, #b095ff, #e5657a);
 }
 .own-color input {
   position: absolute;
@@ -1332,6 +1521,135 @@ a {
 .row[aria-current='true'] {
   background: var(--lifted);
 }
+/* The list's own names keep their room; the line and the price sit at the right. */
+button.row .row-name {
+  flex: 1;
+}
+.row-price {
+  min-width: 80px;
+}
+.row-price .change {
+  min-width: 64px;
+  margin-top: 1px;
+  padding: 0 6px;
+  border-radius: 4px;
+  text-align: right;
+}
+.row-price .change.up {
+  background: color-mix(in srgb, var(--up) 17%, transparent);
+}
+.row-price .change.down {
+  background: color-mix(in srgb, var(--down) 17%, transparent);
+}
+.trend {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  width: 56px;
+  color: var(--ash);
+}
+.trend.up {
+  color: var(--up);
+}
+.trend.down {
+  color: var(--down);
+}
+.trend svg {
+  width: 100%;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.range {
+  position: relative;
+  display: block;
+  height: 3px;
+  margin: 0 3px;
+  border-radius: 2px;
+  background: var(--seam);
+}
+.range i {
+  position: absolute;
+  top: -2px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--linen);
+}
+.sorts {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 6px 4px;
+  border-bottom: 1px solid var(--seam);
+}
+.sorts .chip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  font-size: var(--small);
+  font-weight: 600;
+}
+.sorts .chip[aria-pressed='true'] {
+  background: var(--lifted);
+}
+.sorts .turned {
+  transform: scaleY(-1);
+}
+.sorts .chip span {
+  display: flex;
+}
+.stats {
+  flex: none;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--seam);
+}
+.stats h3 {
+  margin: 0 0 8px;
+  font-size: var(--body);
+  font-weight: 600;
+}
+.stats-day {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.stats-day > span:not(.range) {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.stats-day > span:last-child {
+  align-items: flex-end;
+}
+.stats-day .range {
+  flex: 1;
+  margin-bottom: 8px;
+}
+.stats dl {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+.stats dt {
+  color: var(--ash);
+  font-size: var(--small);
+}
+.stats dd {
+  margin: 0;
+}
+@media (max-height: 700px) {
+  .stats {
+    display: none;
+  }
+}
 .row.edit {
   gap: 0;
   padding: 0 6px 0 0;
@@ -1342,8 +1660,9 @@ a {
 .grip {
   display: grid;
   place-items: center;
-  width: 38px;
+  width: 44px;
   align-self: stretch;
+  border-radius: 6px;
   cursor: grab;
   touch-action: none;
 }
@@ -1403,6 +1722,12 @@ dialog.anchored::backdrop {
   max-height: calc(100dvh - 32px);
   padding: 6px;
   overflow-y: auto;
+}
+.menu-title {
+  padding: 8px 10px 6px;
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--ash);
 }
 .menu-items {
   display: flex;
@@ -1544,9 +1869,19 @@ dialog.anchored::backdrop {
   background: var(--wax-paper);
   border-top: 1px solid var(--seam);
 }
-.phone-bar > .replay {
+:is(.phone-bar, .pane-header.acting) > .replay {
   flex: 1 0 100%;
   height: 44px;
+}
+/* In the top row the symbol and the timeframe stay, so the buttons take what is left of it. They are never cut:
+   a long name of a symbol gives way first. */
+.pane-header.acting > .replay {
+  flex: 1 0 auto;
+}
+/* The top row makes its own square buttons small. These are pressed with a finger. */
+.pane-header .replay .square {
+  width: var(--hit);
+  height: var(--hit);
 }
 .replay .tool {
   height: var(--hit);
@@ -1558,7 +1893,7 @@ dialog.anchored::backdrop {
   min-width: 44px;
   justify-content: center;
 }
-.phone-bar > .replay .moment {
+:is(.phone-bar, .pane-header.acting) > .replay .moment {
   padding: 0 4px;
 }
 .replay .moment {
@@ -1569,10 +1904,10 @@ dialog.anchored::backdrop {
 .replay .end {
   color: var(--beeswax);
 }
-.phone-bar > .replay .end {
+:is(.phone-bar, .pane-header.acting) > .replay .end {
   margin-left: auto;
 }
-.phone-bar > .replay:has(> .icon) {
+:is(.phone-bar, .pane-header.acting) > .replay:has(> .icon) {
   gap: 10px;
   padding-left: 10px;
 }
@@ -1691,11 +2026,6 @@ dialog.anchored::backdrop {
 }
 .shortcut-groups kbd {
   min-width: 26px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--seam);
-  font-family: inherit;
-  font-size: var(--small);
   text-align: center;
 }
 @media (max-width: 760px) {
@@ -1757,9 +2087,53 @@ input::placeholder {
   overscroll-behavior: contain;
 }
 .hit {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   border-radius: 6px;
+}
+/* Where a pair trades, or what was chosen before. */
+.venues {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+.venue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid #4a4256;
+  border-radius: 16px;
+  font-size: var(--small);
+}
+.venue[data-scant='true'] {
+  border-style: dashed;
+  color: var(--ash);
+}
+.venue[aria-pressed='true'] {
+  border-color: var(--beeswax);
+  color: var(--beeswax);
+}
+.recent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--seam);
+}
+.recent h3 {
+  margin: 0;
+  padding: 0 10px;
+  color: var(--ash);
+  font-size: var(--small);
+  font-weight: 600;
+}
+.recent .venues {
+  padding-bottom: 10px;
 }
 .hit.on {
   background: var(--seam);
@@ -1780,10 +2154,20 @@ input::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
 .badge {
   padding: 1px 7px;
   border: 1px solid #4a4256;
   border-radius: 4px;
+  font-size: var(--small);
+}
+.scant {
+  color: var(--ash);
   font-size: var(--small);
 }
 .star[aria-pressed='false'] .icon {
@@ -1841,22 +2225,31 @@ input::placeholder {
   border-radius: 1px;
 }
 .thumb[data-grid='2h'],
-.thumb[data-grid='4'] {
+.thumb[data-grid='4'],
+.preview[data-grid='2h'],
+.preview[data-grid='4'] {
   grid-template-columns: 1fr 1fr;
 }
-.thumb[data-grid='3'] {
+.thumb[data-grid='3'],
+.preview[data-grid='3'] {
   grid-template-columns: 2fr 1fr;
 }
-.thumb[data-grid='3'] i:first-child {
+.thumb[data-grid='3'] i:first-child,
+.preview[data-grid='3'] > span:first-child {
   grid-row: span 2;
 }
 .thumb[data-grid='6'],
-.thumb[data-grid='9'] {
+.thumb[data-grid='9'],
+.preview[data-grid='6'],
+.preview[data-grid='9'] {
   grid-template-columns: repeat(3, 1fr);
 }
 .thumb[data-grid='8'],
 .thumb[data-grid='12'],
-.thumb[data-grid='16'] {
+.thumb[data-grid='16'],
+.preview[data-grid='8'],
+.preview[data-grid='12'],
+.preview[data-grid='16'] {
   grid-template-columns: repeat(4, 1fr);
 }
 .grid-picker {
@@ -1904,6 +2297,28 @@ input::placeholder {
 }
 .group {
   padding: 14px 0;
+}
+/* The settings menu: one line for each part, each with how things stand there. */
+.menu-list .account-row {
+  min-height: 60px;
+  border-bottom: 1px solid var(--seam);
+}
+.menu-list .account-row:last-child {
+  border-bottom: 0;
+}
+.settings-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--hit);
+  margin-left: -4px;
+  padding-right: 10px;
+  border-radius: 6px;
+  color: var(--beeswax);
+  font-weight: 600;
+}
+.settings-back .glyph {
+  rotate: 90deg;
 }
 .group + .group {
   border-top: 1px solid var(--seam);
@@ -1965,7 +2380,7 @@ input::placeholder {
 }
 .sources {
   display: grid;
-  gap: 10px;
+  gap: 18px;
 }
 .source-name {
   display: flex;
@@ -1974,6 +2389,26 @@ input::placeholder {
 .sources small {
   display: block;
   max-width: 64ch;
+}
+/* What a source gives and what its licence allows, folded so that the list can be read at a glance. */
+.source-notes summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  min-height: var(--hit);
+  /* The room a finger needs overlaps the lines around it, so that a source still reads as one block. */
+  margin-block: -6px;
+  color: var(--ash);
+  font-size: var(--small);
+  list-style: none;
+  cursor: pointer;
+}
+.source-notes summary::-webkit-details-marker {
+  display: none;
+}
+.source-notes[open] summary .glyph {
+  transform: rotate(180deg);
 }
 .feed::before {
   content: '';
@@ -2149,27 +2584,117 @@ a.button {
   padding: 0 4px 0 6px;
   touch-action: pan-y;
 }
-.phone .symbol {
+.phone .symbol,
+.tf-pick {
+  display: flex;
   flex-direction: column;
   gap: 0;
   min-height: 48px;
   justify-content: center;
   line-height: 1.25;
 }
+/* The timeframe, and under it how long its newest bar still runs. */
+.tf-pick {
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.tf-pick b {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--strong);
+}
+.tf-pick .countdown {
+  min-width: 0;
+  min-height: 1.25em;
+  text-align: left;
+}
+/* The price is never cut short. A very long name gives way instead. */
 .phone .now {
+  flex: 1 0 auto;
   flex-direction: column;
   align-items: flex-end;
   gap: 0;
+  padding-right: 6px;
   line-height: 1.25;
+}
+.phone .symbol b {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+.phone .symbol b span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone .symbol b .glyph {
+  flex: none;
 }
 .phone .price {
   font-size: var(--strong);
 }
-.phone .countdown {
-  min-width: 62px;
+/* The tools stand in the top row where it has room. Their names join them where it has more. */
+.phone .pane-header .tool {
+  flex: none;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--linen);
+  font-size: 15px;
 }
-.phone .countdown:last-child {
-  padding-right: 10px;
+.phone .pane-header .tool::before,
+.pane-header .spacer {
+  display: none;
+}
+/* Its arrows say what it does, and the symbol needs the room. */
+.phone .pane-header .tool.full-screen > span {
+  display: none;
+}
+@container pane (max-width: 760px) {
+  .pane-header .tool span {
+    display: none;
+  }
+  .phone .pane-header .tool {
+    padding: 0;
+  }
+  .phone .pane-header .tool.more {
+    padding: 0 6px;
+  }
+}
+/* The button that steps through the charts takes room too. */
+@container pane (max-width: 810px) {
+  .pane-header:has(.pager) .tool span {
+    display: none;
+  }
+  .phone .pane-header:has(.pager) .tool {
+    padding: 0;
+  }
+  .phone .pane-header:has(.pager) .tool.more {
+    padding: 0 6px;
+  }
+}
+/* While something is drawn or replayed, its buttons stand where the tools stood. The price gives way where
+   the row is short, because the chart shows it too. */
+.phone .pane-header.acting .now {
+  flex: none;
+}
+@container pane (max-width: 680px) {
+  .pane-header.acting .now {
+    display: none;
+  }
+}
+@container pane (max-width: 730px) {
+  .pane-header.acting:has(.pager) .now {
+    display: none;
+  }
+}
+/* Beside the button that steps through the charts, a replay fits the shortest such row when its buttons close up. */
+@container pane (max-width: 620px) {
+  .pane-header.acting:has(.pager) > .replay[role='group'] {
+    gap: 0;
+  }
 }
 .pager {
   display: grid;
@@ -2206,7 +2731,13 @@ a.button {
   justify-content: center;
   background: none;
 }
-.phone .tool::before {
+.phone .hint {
+  position: relative;
+  padding-block: 11px;
+  background: none;
+}
+.phone .tool::before,
+.phone .hint::before {
   content: '';
   position: absolute;
   inset: 8px 0;
@@ -2217,13 +2748,35 @@ a.button {
 .phone .tools {
   bottom: calc(var(--below, 26px) + 2px);
 }
-.phone-bar {
+/* Offered for a moment, so they read as something to press. */
+.phone .tool.aim {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  flex: none;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--linen);
+}
+/* The tools float over the chart, so that the chart has the whole height. */
+.phone-bar {
+  position: absolute;
+  right: calc(var(--axis, 70px) + 6px);
+  bottom: calc(var(--below, 26px) + 6px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  border: 1px solid var(--seam);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--lifted) 94%, transparent);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+}
+/* What the finger is doing needs the whole width. */
+.phone-bar.acting {
+  left: 6px;
+  right: 6px;
   padding: 0 4px;
-  border-top: 1px solid var(--seam);
+  border-radius: 12px;
+  background: var(--wax-paper);
 }
 .phone-bar .spacer {
   flex: 1;
@@ -2237,30 +2790,131 @@ a.button {
 .phone .phone-bar .tool::before {
   display: none;
 }
+/* Narrow enough to leave the chart library's mark, at the bottom left, in sight. */
+.phone .phone-bar:not(.acting) .tool {
+  gap: 0;
+  min-width: 40px;
+  padding: 0 8px;
+}
+.phone-bar:not(.acting) .more .glyph {
+  display: none;
+}
+/* The floating tools are icons only; their names stay for a screen reader. */
+.phone-bar:not(.acting) .tool > span:not(.spacer) {
+  display: none;
+}
+.phone-bar:not(.acting) .spacer {
+  display: none;
+}
 .phone .phone-bar .tool[aria-pressed] {
   color: var(--ash);
 }
-.phone .phone-bar .tool[aria-pressed='true'] {
+.phone .phone-bar .tool[aria-pressed='true'],
+.phone .pane-header .tool[aria-pressed='true'] {
   color: var(--beeswax);
 }
-.phone-chips {
-  position: relative;
+/* Off, it is a button like its neighbours, not a faded one. */
+.phone .phone-bar .flip[aria-pressed='false'] {
+  color: var(--linen);
+}
+/* What is offered above the floating tools stays clear of them. */
+.phone .plot:has(> .phone-bar, > .leave-full) .tools {
+  bottom: calc(var(--below, 26px) + 56px);
+}
+/* In the way of the finger's own buttons, the floating tools give way. */
+.phone .plot:has(.tool.aim) > .phone-bar:not(.acting) {
+  display: none;
+}
+.phone .plot:has(.tool.aim):not(:has(> .leave-full)) .tools {
+  bottom: calc(var(--below, 26px) + 6px);
+}
+.leave-full {
+  position: absolute;
+  right: calc(var(--axis, 70px) + 6px);
+  bottom: calc(var(--below, 26px) + 6px);
+  z-index: 5;
   display: flex;
-  flex: 1 0 calc(100% + 8px);
-  margin: 0 -4px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  border-top: 1px solid var(--seam);
-}
-.phone-chips .chip {
-  flex: 1 0 43px;
-  height: 46px;
-  padding: 0;
-  text-align: center;
-}
-.phone-chips .chip.on {
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--seam);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--lifted) 94%, transparent);
   font-weight: 600;
+}
+/* Full screen: the chart and the way back, nothing else. */
+.phone.full :is(.pane-header, .tf-row, .wick, .bottom-nav, .phone-status) {
+  display: none;
+}
+.phone.full > .phone-chart {
+  padding-bottom: var(--bottom);
+}
+/* The timeframes, in a row of their own on an upright phone. */
+.tf-row {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px 6px 4px;
+}
+.tf-row [role='radiogroup'] {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+.tf-row button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 6px;
+  color: var(--ash);
+  font-weight: 600;
+}
+.tf-row .tf-more {
+  flex: 0 0 48px;
+}
+.tf-row [aria-checked='true'],
+.tf-row .tf-more[data-on='true'] {
+  background: var(--lifted);
+  color: var(--beeswax);
+}
+.day-range {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ash);
+  font-size: var(--small);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.phone .symbol .countdown {
+  margin-left: 6px;
+}
+/* A clean chart: the bar's prices show while a finger reads them, the indicators' names on asking. */
+.phone[data-legend='closed'] .legend:not([data-hover]) {
+  background: none;
+}
+.phone[data-legend='closed'] .legend:not([data-hover]) > span {
+  visibility: hidden;
+}
+.phone .legend[data-hover] ~ .indicator-rows .tucked {
+  visibility: hidden;
+}
+.phone .rows-main.tucked .fold,
+.phone .rows-main.tucked .fold button {
+  height: 28px;
+}
+.phone .rows-main.tucked .fold button {
+  gap: 6px;
+  padding: 0 8px;
+}
+.phone .rows-main.tucked .rival {
+  margin-top: 2px;
 }
 .bottom-nav {
   display: flex;
@@ -2318,29 +2972,43 @@ a.button {
   margin-bottom: 14px;
 }
 .layout-list li {
-  display: flex;
-  align-items: center;
+  position: relative;
+  margin-bottom: 10px;
+  border: 1px solid var(--seam);
+  border-radius: 10px;
+}
+.layout-list li.on {
+  border-color: var(--beeswax);
 }
 .layout-open {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 1;
-  min-width: 0;
-  min-height: 60px;
-}
-.layout-open .thumb {
-  width: 38px;
-  height: 26px;
-  gap: 2px;
-}
-.layout-open span:last-child {
-  display: grid;
-  min-width: 0;
-  line-height: 1.3;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
 }
 .layout-open b {
   overflow: hidden;
+  max-width: calc(100% - 40px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layout-list li > .square {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+.preview {
+  display: grid;
+  gap: 4px;
+}
+.preview > span {
+  overflow: hidden;
+  padding: 7px 4px;
+  border-radius: 6px;
+  background: var(--lifted);
+  font-size: var(--small);
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2401,6 +3069,27 @@ a.button {
   .menu-item {
     min-height: 48px;
   }
+  .menu-items.in-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .in-grid .menu-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    min-height: 56px;
+    background: var(--lifted);
+    line-height: 1.25;
+    text-align: center;
+  }
+  .in-grid .menu-item span {
+    font-size: var(--strong);
+    font-weight: 600;
+  }
+  .in-grid .menu-item.on {
+    box-shadow: inset 0 0 0 1px var(--beeswax);
+  }
   .search {
     width: 100vw;
     max-width: none;
@@ -2419,6 +3108,29 @@ a.button {
     min-height: 58px;
     line-height: 1.3;
   }
+  .venue {
+    min-height: 36px;
+  }
+  /* The name stands beside the pair, to leave the second line to its markets. */
+  .hit.many .hit-main {
+    display: flex;
+    gap: 8px;
+    min-height: 40px;
+    padding-top: 4px;
+  }
+  .hit.many .hit-main :is(b, .hit-name) {
+    align-self: center;
+  }
+  .cats {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-right: 30px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .cats .chip {
+    height: 38px;
+  }
   .hit-main b {
     align-self: end;
   }
@@ -2427,7 +3139,7 @@ a.button {
     align-self: start;
     font-size: var(--small);
   }
-  .badge {
+  .badges {
     grid-area: 1 / 2 / 3 / 3;
   }
   .color-sets {
@@ -2448,10 +3160,10 @@ a.button {
   .toast-area {
     bottom: calc(76px + var(--bottom));
   }
-  /* Above the chart's own rows, which hold what is needed next. */
+  /* Above the chart's own row, which holds what is needed next. */
   .phone:has(.phone-bar) ~ .toast-area,
   .phone:has(.phone-bar) .toast-area {
-    bottom: calc(168px + var(--bottom));
+    bottom: calc(146px + var(--bottom));
   }
   dialog .toast-area {
     bottom: calc(76px + var(--bottom));
@@ -2494,38 +3206,100 @@ a.button {
   .bottom-nav button {
     flex: 0 1 64px;
   }
+  /* No row stands under the chart here, so the chart itself keeps clear of the bar that iOS draws at the bottom edge. */
+  .phone > .phone-chart {
+    padding-bottom: max(0px, calc(var(--bottom) - 8px));
+  }
   .phone .pane-header {
     height: 48px;
   }
-  .phone-bar {
-    flex-wrap: nowrap;
+  .phone .symbol,
+  .tf-pick {
+    min-height: 44px;
   }
   .phone:has(.phone-bar) .toast-area,
   .phone:has(.phone-bar) ~ .toast-area {
     bottom: calc(60px + var(--bottom));
   }
-  .phone-bar .tool span,
-  .phone-bar .spacer {
-    display: none;
-  }
-  .phone-chips {
-    order: 1;
-    flex: 1;
-    margin: 0;
-    border-top: 0;
-  }
-  .phone-chips .chip {
-    height: 40px;
-  }
   .phone .phone-bar .tool {
     min-height: 40px;
-  }
-  .phone .phone-bar .tool[aria-pressed] {
-    order: 2;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
   }
+}
+
+/* Popular indicators, in the Add from TradingView sheet */
+.popular {
+  margin: 10px 6px 0;
+  padding: 4px 10px 12px;
+  border-top: 1px solid var(--seam);
+}
+.popular h3 {
+  margin: 0;
+  padding: 10px 4px 2px;
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--ash);
+}
+.popular-intro {
+  margin: 0 4px 10px;
+  font-size: var(--small);
+  color: var(--ash);
+}
+.popular-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+.popular-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: max(48px, var(--hit));
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--seam);
+  color: var(--linen);
+  text-align: left;
+}
+.popular-list small {
+  font-size: var(--small);
+  color: var(--ash);
+}
+.popular-list:disabled {
+  opacity: 0.5;
+}
+.popular-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 4px 0;
+  font-size: var(--small);
+  color: var(--ash);
+}
+.popular-failed {
+  margin: 10px 4px 0;
+  font-size: var(--small);
+}
+.popular-failed p {
+  margin: 0 0 6px;
+}
+.popular-failed ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.popular-failed li {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-top: 1px solid var(--seam);
+}
+.popular-failed li small {
+  color: var(--ash);
 }

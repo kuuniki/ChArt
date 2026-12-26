@@ -1,18 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../data/api'
-import { providerName, providers, rememberSymbols } from '../data/market'
+import { infoOf, providerName, providerOf, providers, rememberSymbols } from '../data/market'
+import { indicators } from '../indicators/engine'
+import { DIRECT } from '../lib/direct'
 import { symbolParts } from '../lib/format'
+import { bumped, merged, pairsOf, type Pair } from '../lib/search'
 import type { Hours, SymbolInfo } from '../lib/types'
 import { activeChart, addRival, toggleInList, updateChart, watchlist } from '../state/app'
-import { isPhone, openSettings, overlay, screen, type SearchMode } from '../state/ui'
+import { isPhone, openSettings, overlay, recentSymbols, screen, setRecent, showToast, type SearchMode } from '../state/ui'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
+const keysNote = (word: string): string => (DIRECT ? `They need Wickit on your NAS and your own free ${word}.` : `It is free, but needs your own ${word}.`)
 const MARKETS: { id: Hours | null; name: string; needs: string }[] = [
   { id: null, name: 'All', needs: '' },
   { id: 'always', name: 'Crypto', needs: '' },
-  { id: 'us_stocks', name: 'Stocks', needs: 'US stocks and ETFs come from Alpaca. It is free, but needs your own keys.' },
-  { id: 'forex', name: 'Forex, gold, oil', needs: 'Forex, gold and oil come from OANDA. It is free, but needs your own key.' },
+  { id: 'us_stocks', name: 'Stocks', needs: `US stocks and ETFs come from Alpaca. ${keysNote('keys')}` },
+  { id: 'forex', name: 'Forex, gold, oil', needs: `Forex, gold and oil come from OANDA. ${keysNote('key')}` },
 ]
 
 type Result = { state: 'busy' | 'done'; items: SymbolInfo[] } | { state: 'failed'; message: string; items: SymbolInfo[] }
@@ -25,7 +29,7 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
   const [attempt, setAttempt] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const listed = watchlist.value.symbols
-  const items = result.items
+  const pairs = pairsOf(result.items)
   const close = () => {
     overlay.value = null
   }
@@ -69,28 +73,32 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
 
   useEffect(() => {
     document.getElementById(`hit-${at}`)?.scrollIntoView({ block: 'nearest' })
-  }, [at, items])
+  }, [at, result.items])
 
-  const choose = (info: SymbolInfo) => {
+  /** The market a pair stands for: one already listed, else the first that trades enough. */
+  const primary = (p: Pair): string => (p.markets.find((m) => listed.includes(m.id)) ?? p.markets.find((m) => !m.busier) ?? p.markets[0]!).id
+
+  const choose = (id: string) => {
+    setRecent(bumped(recentSymbols.peek(), id))
     if (mode === 'list') {
-      toggleInList(info.id)
+      toggleInList(id)
       return
     }
     const chart = activeChart.peek().id
-    if (mode === 'compare') addRival(chart, info.id)
-    else updateChart(chart, { symbol: info.id })
+    if (mode === 'compare') addRival(chart, id, (kind) => indicators.peek()?.find(kind))
+    else updateChart(chart, { symbol: id })
     if (isPhone.peek()) screen.value = 'chart'
     close()
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key]
-    if (step && items.length) {
+    if (step && pairs.length) {
       e.preventDefault()
-      setAt(Math.max(0, Math.min(items.length - 1, at + step)))
-    } else if (e.key === 'Enter' && items[at]) {
+      setAt(Math.max(0, Math.min(pairs.length - 1, at + step)))
+    } else if (e.key === 'Enter' && pairs[at]) {
       e.preventDefault()
-      choose(items[at])
+      choose(primary(pairs[at]))
     }
   }
 
@@ -112,7 +120,7 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
           role="combobox"
           aria-expanded="true"
           aria-controls="hits"
-          aria-activedescendant={items[at] ? `hit-${at}` : undefined}
+          aria-activedescendant={pairs[at] ? `hit-${at}` : undefined}
           value={query}
           onInput={(e) => setQuery(e.currentTarget.value)}
           onKeyDown={onKeyDown}
@@ -139,39 +147,70 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
         ))}
       </div>
       <div class="hits" id="hits" role="listbox" aria-label="Symbols">
-        {items.map((s, i) => {
-          const inList = listed.includes(s.id)
-          const parts = symbolParts(s.id, s)
+        {!query && market === null && recentSymbols.value.length > 0 && <Recent choose={choose} listed={mode === 'list' ? listed : null} />}
+        {pairs.map((p, i) => {
+          const held = p.markets.filter((m) => listed.includes(m.id))
+          const inList = held.length > 0
+          const many = p.markets.length > 1
+          const only = p.markets[0]!
+          const label = p.quote ? `${p.base}/${p.quote}` : p.base
           return (
-            <div class={i === at ? 'hit on' : 'hit'} key={s.id} onPointerMove={() => i !== at && setAt(i)}>
-              <button type="button" id={`hit-${i}`} role="option" aria-selected={i === at} tabIndex={-1} class="hit-main" onClick={() => choose(s)}>
+            <div class={`hit${many ? ' many' : ''}${i === at ? ' on' : ''}`} key={p.key} onPointerMove={() => i !== at && setAt(i)}>
+              <button type="button" id={`hit-${i}`} role="option" aria-selected={i === at} tabIndex={-1} class="hit-main" onClick={() => choose(primary(p))}>
                 <b>
-                  {parts.base}
-                  {parts.quote && <i>/{parts.quote}</i>}
+                  {p.base}
+                  {p.quote && <i>/{p.quote}</i>}
                 </b>
-                <span class="hit-name">{s.name}</span>
-                <span class="badge" data-provider={s.provider}>
-                  {providerName(s.provider)}
-                </span>
+                <span class="hit-name">{p.name}</span>
+                {!many && (
+                  <span class="badges">
+                    {only.busier && (
+                      <span class="scant" title={`Another ${p.base} market trades at least 20 times as much`}>
+                        Few trades
+                      </span>
+                    )}
+                    <span class="badge" data-provider={only.provider}>
+                      {providerName(only.provider)}
+                    </span>
+                  </span>
+                )}
               </button>
               <button
                 type="button"
                 class="square star"
                 aria-pressed={inList}
                 title={inList ? 'Remove from watchlist' : 'Add to watchlist'}
-                aria-label={`${inList ? 'Remove' : 'Add'} ${parts.quote ? `${parts.base}/${parts.quote}` : parts.base} on ${providerName(s.provider)}`}
-                onClick={() => toggleInList(s.id)}
+                aria-label={`${inList ? 'Remove' : 'Add'} ${label}${many ? '' : ` on ${providerName(only.provider)}`}`}
+                onClick={() => (inList ? held.forEach((m) => toggleInList(m.id)) : toggleInList(primary(p)))}
               >
                 <Icon name="star" size={18} />
               </button>
+              {many && (
+                <div class="venues" role="group" aria-label={`Markets for ${label}`}>
+                  {p.markets.map((m) => (
+                    <button
+                      type="button"
+                      class="venue"
+                      key={m.id}
+                      data-scant={!!m.busier}
+                      title={m.busier ? 'Few trades on this market' : undefined}
+                      aria-label={`${label} on ${providerName(m.provider)}`}
+                      aria-pressed={mode === 'list' ? listed.includes(m.id) : undefined}
+                      onClick={() => choose(m.id)}
+                    >
+                      {providerName(m.provider)}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )
         })}
-        {items.length === 0 && result.state === 'done' && (
+        {pairs.length === 0 && result.state === 'done' && (
           <div class="empty">
             <p>{needs ?? (query.trim() ? `Nothing matches “${query.trim()}”.` : 'Type a ticker or a name.')}</p>
-            {!needs && query.trim() && someMissing && <p>Stocks and forex can be found once their free keys are added.</p>}
-            {(needs || (query.trim() && someMissing)) && (
+            {!needs && query.trim() && someMissing && <p>Stocks and forex can be found once {DIRECT ? 'Wickit runs on your NAS' : 'their free keys are added'}.</p>}
+            {!DIRECT && (needs || (query.trim() && someMissing)) && (
               <button type="button" class="button" onClick={() => openSettings('sources')}>
                 Add keys in Settings
               </button>
@@ -188,5 +227,36 @@ export function Search({ mode, text }: { mode: SearchMode; text: string }) {
         )}
       </div>
     </Modal>
+  )
+}
+
+/** What was chosen before, one tap away. */
+function Recent({ choose, listed }: { choose: (id: string) => void; listed: readonly string[] | null }) {
+  return (
+    <div class="recent" role="group" aria-label="Recent">
+      <h3>Recent</h3>
+      <button
+        type="button"
+        class="text-button"
+        onClick={() => {
+          const kept = recentSymbols.peek()
+          setRecent([])
+          showToast('Cleared the recent searches', { label: 'Undo', run: () => setRecent(merged(recentSymbols.peek(), kept)) })
+        }}
+      >
+        Clear
+      </button>
+      <div class="venues">
+        {recentSymbols.value.map((id) => {
+          const { base, quote } = symbolParts(id, infoOf(id).value ?? undefined)
+          return (
+            <button type="button" class="venue" key={id} aria-pressed={listed ? listed.includes(id) : undefined} onClick={() => choose(id)}>
+              <b>{quote ? `${base}/${quote}` : base}</b>
+              <small>{providerName(providerOf(id))}</small>
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }

@@ -268,6 +268,7 @@ pub const ALL: &[Meta] = &[
         id: "adx",
         name: "Directional movement (ADX, DMI)",
         short: "ADX",
+        upright: true,
         params: &[
             Param::length("smoothing", "ADX smoothing", 14),
             Param::length("length", "DI length", 14),
@@ -309,6 +310,7 @@ pub const ALL: &[Meta] = &[
         id: "aroon",
         name: "Aroon",
         short: "Aroon",
+        upright: true,
         params: &[Param::length("length", "Length", 14)],
         outputs: &[
             Output::new("up", "Aroon up", Plot::Line, LEAF),

@@ -1,6 +1,7 @@
 import type { Account, Me, OneTimeCode, PasskeyInfo } from '../account/types'
 import type { Alert, AlertView, Firing, PushDevice } from '../alerts/types'
 import type { Code, FoundScript, ScriptInfo, Wanted } from '../indicators/types'
+import { request } from '../direct/transport'
 import type { Timeframe } from '../lib/timeframe'
 import type { NewPasskeyAnswer, NewPasskeyQuestion, SignInAnswer, SignInQuestion } from './passkey'
 import type { Backup, CandlesResponse, Hours, KeyForm, KeyReport, MarketHours, ProviderInfo, Stored, SymbolInfo } from '../lib/types'
@@ -28,7 +29,7 @@ async function call<T>(path: string, init: RequestInit = {}, patience = 20000): 
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
   let res: Response
   try {
-    res = await fetch(path, { ...init, signal, headers: { Accept: 'application/json', ...init.headers } })
+    res = await request(path, { ...init, signal, headers: { Accept: 'application/json', ...init.headers } })
   } catch (error) {
     if (init.signal?.aborted) throw error
     throw new ApiError(0, UNREACHABLE)
@@ -112,6 +113,8 @@ export const api = {
   findScripts: (q: string, signal: AbortSignal) => call<FoundScript[]>(`/api/scripts/find?${new URLSearchParams({ q })}`, { signal }),
   setFetching: (on: boolean) => call<void>('/api/scripts/fetching', json('PUT', { on })),
   backups: () => call<{ backups: Backup[] }>('/api/backups'),
+  /** Everything of this person as a file. */
+  copy: async () => new Blob([JSON.stringify(await call('/api/backups/now'))], { type: 'application/json' }),
   /** Answers with what could not be put back. */
   restoreBackup: (made: number) => call<{ problems: string[] }>(`/api/backups/${made}/restore`, { method: 'POST' }, 90000),
   restoreFile: (file: Blob) =>

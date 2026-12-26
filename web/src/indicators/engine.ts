@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import { DIRECT } from '../lib/direct'
 import type { Code, Learned, Meta, Registry } from './types'
 import { IndicatorEngine } from './wasm'
 import address from './indicators.wasm?url'
@@ -28,7 +29,7 @@ const scripts = new Map<string, Script>()
 
 export function loadIndicators(): Promise<void> {
   loading ??= load().catch(() => {
-    indicatorsError.value = 'The indicators did not load. Check that Tailscale is connected on this device.'
+    indicatorsError.value = `The indicators did not load. Check ${DIRECT ? 'your connection' : 'that Tailscale is connected on this device'}.`
     loading = null
   })
   return loading
@@ -73,11 +74,25 @@ export function wrap(
 
 let runtime: Promise<WebAssembly.Module> | null = null
 
-/** Reads a script in an engine of its own, so that one that breaks takes nothing else with it. */
-export async function readScript(code: Code): Promise<{ engine: IndicatorEngine; learned: Learned }> {
+async function scriptEngine(): Promise<IndicatorEngine> {
   runtime ??= compile(scriptsAddress)
   runtime.catch(() => (runtime = null))
-  const engine = new IndicatorEngine(await WebAssembly.instantiate(await runtime, {}))
+  return new IndicatorEngine(await WebAssembly.instantiate(await runtime, {}))
+}
+
+/** What the code of a script builds on. */
+export async function librariesOf(source: string): Promise<ReturnType<IndicatorEngine['needs']>> {
+  const engine = await scriptEngine()
+  try {
+    return engine.needs(source)
+  } catch {
+    return { line: 0, problem: 'This script is too large or too deeply nested to read' }
+  }
+}
+
+/** Reads a script in an engine of its own, so that one that breaks takes nothing else with it. */
+export async function readScript(code: Code): Promise<{ engine: IndicatorEngine; learned: Learned }> {
+  const engine = await scriptEngine()
   try {
     return { engine, learned: engine.learn(code) }
   } catch {

@@ -55,6 +55,7 @@ export interface Look {
   type: ChartType
   zone: Zone
   log: boolean
+  flip: boolean
   logo: boolean
   fontSize: number
   linkCrosshair: boolean
@@ -75,6 +76,8 @@ export interface Reading {
   partial: boolean
   /** Index of `bar` in the series; -1 without bars. */
   index: number
+  /** The price under a crosshair that a finger left on the candles. Null for a mouse, which has its own menu. */
+  aim: number | null
 }
 
 /** Another symbol, drawn as a line. */
@@ -126,6 +129,9 @@ export class ChartController {
   private dirtyFrom = Infinity
   private drawnLast = -Infinity
   private hoverTime: number | null = null
+  private finger = false
+  /** Height of the finger's crosshair in the candle pane. */
+  private aimY: number | null = null
   private pendingPeer: CrosshairPoint | null | undefined
   private sharing = false
   private keepRange: LogicalRange | null = null
@@ -157,7 +163,8 @@ export class ChartController {
         vertLine: { color: '#a89fb1', width: 1, style: LineStyle.Dotted, labelBackgroundColor: '#4a4256' },
         horzLine: { color: '#a89fb1', width: 1, style: LineStyle.Dotted, labelBackgroundColor: '#4a4256' },
       },
-      rightPriceScale: { borderColor: '#383241', scaleMargins: { top: 0.12, bottom: 0.2 }, minimumWidth: 56 },
+      // A price at the very top or bottom is left out when it would be cut in half.
+      rightPriceScale: { borderColor: '#383241', scaleMargins: { top: 0.12, bottom: 0.2 }, minimumWidth: 56, entireTextOnly: true },
       timeScale: { borderColor: '#383241', rightOffset: 6, minBarSpacing: 0.8 },
       localization: { locale: 'en-US' },
     })
@@ -226,11 +233,17 @@ export class ChartController {
       this.undo.push(() => host.removeEventListener(type, readScale))
     }
     const track = (e: PointerEvent) => {
+      this.finger = e.pointerType !== 'mouse'
       this.pointer = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null
     }
     const forget = () => {
       this.pointer = null
     }
+    const touched = (e: PointerEvent) => {
+      this.finger = e.pointerType !== 'mouse'
+    }
+    host.addEventListener('pointerdown', touched, { passive: true })
+    this.undo.push(() => host.removeEventListener('pointerdown', touched))
     host.addEventListener('pointermove', track, { passive: true })
     host.addEventListener('pointerleave', forget)
     this.undo.push(
@@ -247,6 +260,7 @@ export class ChartController {
     this.stopSeries()
     this.series = series
     this.hoverTime = null
+    this.aimY = null
     this.scale.daily = isDaily(series.tf)
     this.chart.timeScale().applyOptions({ timeVisible: !this.scale.daily, secondsVisible: false })
     this.stopSeries = series.listen({
@@ -303,7 +317,9 @@ export class ChartController {
     if (before.type !== look.type) this.changeFace()
     if (look.type === 'bars') this.face?.applyOptions({ upColor: up, downColor: down })
     this.applyMode()
+    // Margins keep their place on the screen, so the volume still has its room underneath.
     this.candles.priceScale().applyOptions({
+      invertScale: look.flip,
       scaleMargins: { top: 0.12, bottom: look.volume ? 0.2 : 0.08 },
     })
     this.volume.applyOptions({ visible: look.volume })
@@ -323,7 +339,7 @@ export class ChartController {
       onFrame(this.draw)
     }
     const same = JSON.stringify(before.symbol) === JSON.stringify(look.symbol)
-    if (before.colors !== look.colors || before.market !== look.market || !same) this.syncLayer()
+    if (before.colors !== look.colors || before.market !== look.market || before.flip !== look.flip || !same) this.syncLayer()
     if (before.linkCrosshair && !look.linkCrosshair) this.showCrosshair(null)
   }
 
@@ -488,7 +504,12 @@ export class ChartController {
     const row = this.candles.getPane().getHTMLElement()
     const box = (row?.children[1] ?? this.host).getBoundingClientRect()
     if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null
-    const price = this.candles.coordinateToPrice(y - box.top)
+    return this.priceFrom(y - box.top)
+  }
+
+  /** The price at a height of the candle pane, rounded to a tick. */
+  private priceFrom(y: number): number | null {
+    const price = this.candles.coordinateToPrice(y)
     const tick = this.usedTick || 0.01
     return price === null ? null : Number((Math.round(price / tick) * tick).toPrecision(12))
   }
@@ -615,9 +636,11 @@ export class ChartController {
     const made = this.plain(b)
     const { type, colors } = this.look
     if (type === 'hollow') {
-      // Filled when it closed under its open, colored by the close before.
+      // Filled when it closed under its open, colored by the close before. With swapped colours a fall
+      // is what looks like a rise, so that one is left hollow.
       const edge = color ?? (b[4] >= (this.series?.bars[i - 1]?.[4] ?? b[1]) ? colors.up : colors.down)
-      return { ...made, color: b[4] >= b[1] ? CLEAR : edge, borderColor: edge, wickColor: edge }
+      const hollow = colors.swapped ? b[4] <= b[1] : b[4] >= b[1]
+      return { ...made, color: hollow ? CLEAR : edge, borderColor: edge, wickColor: edge }
     }
     const a = type === 'heikin' ? this.averages[i] : undefined
     if (a) [made.open, made.high, made.low, made.close] = a
@@ -693,7 +716,8 @@ export class ChartController {
     }
     const bar = bars[i] ?? null
     const partial = bar !== null && bar[0] >= this.series!.partialFrom
-    this.onReading({ bar, previous: bars[i - 1] ?? null, last, hovering, tick: this.usedTick || 0.01, partial, index: i })
+    const aim = this.aimY === null || !bar ? null : this.priceFrom(this.aimY)
+    this.onReading({ bar, previous: bars[i - 1] ?? null, last, hovering, tick: this.usedTick || 0.01, partial, index: i, aim })
   }
 
   private readonly readFrame = (): void => this.read()
@@ -714,6 +738,12 @@ export class ChartController {
     const time = event.time === undefined ? null : Number(event.time)
     if (time !== this.hoverTime) {
       this.hoverTime = time
+      onFrame(this.readFrame)
+    }
+    // Only the candle pane, the first, has prices.
+    const aimY = this.finger && event.point && !event.paneIndex ? event.point.y : null
+    if (aimY !== this.aimY) {
+      this.aimY = aimY
       onFrame(this.readFrame)
     }
     // Moves caused by a linked chart carry no source event; passing them on would echo forever.
@@ -759,7 +789,7 @@ export class ChartController {
     const tick = this.usedTick || 0.01
     const priceFormat = { type: 'custom', minMove: tick, formatter: (p: number) => formatPrice(p, tick) } as const
     const symbol = { ...this.look.symbol, tick }
-    this.layer.configure(lib, configs, tf, this.look.market, { ...this.look.colors, priceFormat, symbol }, split)
+    this.layer.configure(lib, configs, tf, this.look.market, { ...this.look.colors, priceFormat, symbol, flip: this.look.flip }, split)
     const need = Math.max(0, ...configs.map((c) => (lib.find(c.kind) ? barsNeeded(lib.find(c.kind)!, c, tf) : 0)))
     this.series.ensure(need)
   }

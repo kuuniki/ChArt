@@ -16,6 +16,7 @@ Build for baseline x86-64 (no AVX/AVX2 flags). `scripts/deploy.sh` builds on the
 | `crates/alerts` | `wickit-alerts`: when an alert goes off, and the notification |
 | `crates/server` | `wickit-server`: axum API, SQLite store, providers, live engine, auth |
 | `web/` | Vite + TypeScript + Preact + @preact/signals + lightweight-charts |
+| `cloudflare/`, `web/src/direct` | the preview without a server, see [preview.md](preview.md). A change to the API or `/ws` has to be made there too |
 | `Dockerfile`, `compose.yaml`, `scripts/`, `.github/workflows/` | build, deploy, checks |
 
 ## Core types
@@ -53,16 +54,51 @@ trait Provider: Send + Sync {            // async via async-trait or boxed futur
 enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{native,last,open24h}, Status{state} }
 ```
 
-* **Kraken**: REST `/0/public/AssetPairs`, `/0/public/OHLC?pair=&interval=` (max 720 newest bars; `since` does
+* **Kraken**: REST `/0/public/AssetPairs`, `/0/public/Ticker` (24-hour volume of every pair, for the search),
+  `/0/public/OHLC?pair=&interval=` (max 720 newest bars; `since` does
   NOT reach further back, so older bars exist only if our store already has them). WS v2 `wss://ws.kraken.com/v2`,
   channels `ohlc` (interval minutes) and `ticker`. `ohlc` gives authoritative bars: emit `Bar`.
   One `ohlc` interval per symbol: Kraken refuses a second one without naming the symbol. The first timeframe gets it, the others are built from `trade`.
-* **Coinbase Exchange**: REST `https://api.exchange.coinbase.com/products`, `/products/{id}/candles?granularity=&start=&end=`
+* **Coinbase Exchange**: REST `https://api.exchange.coinbase.com/products`, `/products/stats` (24-hour volume of every
+  product, for the search), `/products/{id}/candles?granularity=&start=&end=`
   (max 300 bars, response is NEWEST FIRST as `[time, low, high, open, close, volume]`; native 60,300,900,3600,21600,86400;
-  empty intervals are omitted). WS `wss://ws-feed.exchange.coinbase.com`, channels `matches`, `ticker_batch`, `heartbeat`.
+  empty intervals are omitted). WS `wss://ws-feed.exchange.coinbase.com`, channels `matches`, `ticker`, `heartbeat`.
+  `ticker` tells of every trade; `ticker_batch` would only report every 5 seconds.
   Deep paged history. Emit `Trade`; the engine builds the forming bar, and re-fetches it from REST on
   subscribe, on reconnect and shortly after each close, so missed trades cannot leave a wrong bar.
-* A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`) exists for tests.
+* **Binance** (server, and preview in `web/src/direct/binance.ts`): REST `/api/v3/exchangeInfo?symbolStatus=TRADING`, `/api/v3/ticker/24hr?type=MINI`
+  (24-hour volume of every market, for the search), `/api/v3/klines?symbol=&interval=&startTime=&endTime=&limit=` (max 1000 bars, oldest first,
+  times in milliseconds; an interval without trades comes as a flat candle with a trade count of 0, which is dropped to match the others).
+  WS raw streams, asked for with `{"method":"SUBSCRIBE","params":[…],"id":n}`: `<symbol>@aggTrade` for every trade, `<symbol>@miniTicker`
+  once a second for the lists. `@kline` only speaks every two seconds, so it is not used. At most five messages a second to Binance.
+  Two sets of addresses: `data-api.binance.vision` and `data-stream.binance.vision` hand out prices and nothing else and come first;
+  `api.binance.com` and `stream.binance.com:9443` refuse some countries with HTTP 451 and without the CORS header, so a page only sees a
+  failed request. The same goes for every refusal: an unknown symbol is HTTP 400 with code -1121, again without the CORS header, and the
+  stream takes any name without a word. So the page asks `/api/v3/ticker/price`, the smallest list of every name, to tell an unknown
+  symbol from a lost connection. The server reads these refusals, which a page cannot: code -1121 is an unknown symbol, and after a 429 or a
+  418 (banned) it stays away for as long as `Retry-After` says.
+* **Hyperliquid** (server, and preview in `web/src/direct/hyperliquid.ts`): contracts that follow stocks, indices, metals, oil and currencies,
+  in its group of markets `xyz`; every name is written `xyz:TSLA`. REST is one address, `POST https://api.hyperliquid.xyz/info` with a JSON
+  question: `{"type":"metaAndAssetCtxs","dex":"xyz"}` (every market with its price and 24-hour volume), `{"type":"perpConciseAnnotations"}`
+  (what each market follows: stocks, indices, commodities, fx, preipo, with a few search words) and
+  `{"type":"candleSnapshot","req":{"coin","interval","startTime","endTime"}}`. It keeps about the newest 5000 candles with trades per
+  timeframe and answers with at most 5000, the newest of what was asked. Between its first and its last trade it has a candle for every
+  interval, flat with a trade count of 0 where nothing traded: those are dropped to match the others. So an answer that begins later than
+  asked, or is empty before a known bar, is the end of what it has; an empty answer up to now only means no trade since. Bars that are over
+  are kept on the device, as for Kraken. Limit: a weight of 1200 a minute per IP address; a request weighs 20, plus 1 per 60 candles.
+  WS `wss://api.hyperliquid.xyz/ws`, one `{"method":"subscribe","subscription":{…}}` per stream: `candle` (the whole bar with every trade,
+  but nothing until the next trade, so the bars up to now are fetched when it confirms), `trades` (first the trades made before: the last
+  one is the price for the lists) and `activeAssetCtx` (once a second; `prevDayPx` is the price of a day ago). Trade ids are not in order,
+  so lost trades could not be noticed: bars come from `candle`, not from trades. An unknown name closes the connection on `candle` and
+  `trades`, and is HTTP 500 with `null` on REST, so names are checked against the list of markets first. It closes a connection it has
+  sent nothing to for a minute: `{"method":"ping"}` every five seconds in the preview, every fifteen on the server. Its prices are the contract's own, so each market is named
+  a contract in the search and every chart of it carries a `notice` that says so.
+  The server has it as `deep`, because otherwise the engine would ask for a whole page on every refresh; the engine then takes a short
+  page for the start of the series, so `history` gives one only when there is truly nothing older, and an error when it cannot finish.
+  The engine counts what is missing in intervals, and a quiet market has far fewer bars than intervals, so every refresh would walk back
+  through thousands of flat candles. The server therefore keeps the newest bars of a chart in memory (1500 bars, 64 charts) and reads only
+  the last two candles again; the preview keeps its chunks for the same reason.
+* A base URL override per provider (env `WICKIT_KRAKEN_REST`, `_WS`, `WICKIT_COINBASE_REST`, `_WS`, `WICKIT_BINANCE_REST`, `_WS`, `WICKIT_HYPERLIQUID_REST`, `_WS`) exists for tests.
 * **Alpaca** (keys): history from the full market feed older than 15 minutes, live trades from IEX, 30 symbols, one connection for the whole account.
   `Coverage` says for each bar whether its volume is the whole market's; the chart draws and labels the rest as partial. Prices are split-adjusted;
   a daily check drops the saved bars of a symbol that split.
@@ -76,7 +112,9 @@ enum LiveEvent { Bar{native,tf,bar}, Trade{native,time,price,size,id}, Quote{nat
 
 Clients share upstream subscriptions (ref-counted, 30 s linger). Per (symbol, base tf) it keeps the forming bar;
 for aggregated timeframes it folds the closed base bars of the current bucket with the forming one.
-Client updates are coalesced to at most 5 per second per series; a bar close is always sent at once.
+Client updates are coalesced to at most 25 per second per series, and prices for lists to 5 per second per symbol;
+a bar close is always sent at once. A lone trade goes out at the next tick, 20 ms at most.
+The preview sends a bar once per frame of the screen at most, and prices for lists 5 times a second.
 Slow clients are dropped to latest-value semantics and never grow an unbounded queue.
 Out-of-order trades that belong to a closed bar never alter the forming bar.
 
@@ -101,7 +139,13 @@ are skipped; 14 daily and 12 monthly files stay. Putting one back saves what is 
   volume `exchange|delayed|ticks`, keys `null` (none needed) or whether they are saved
 * `GET /api/hours` → `{us_stocks,us_extended,forex}`, each `[[date,open,close],…]` from a week ago until two weeks ahead, for countdowns
 * `GET /api/keys` → the forms and whether they are filled in; `PUT /api/keys/{provider}` `{fields}` tests and then saves; `POST …/test`; `DELETE`
-* `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind}]`, best match first (exact base, then major quotes USD/USDT/EUR)
+* `GET /api/symbols?q=btc&limit=50&market=always` → `[{id,provider,base,quote,name,tick,kind,volume?,busier?}]`, best match first (exact base, then major quotes USD/USDT/EUR).
+  `market` is a tab of the search and goes by `kind`: `always` crypto; `us_stocks` stock, etf, index; `forex` forex, commodity.
+  `volume` is what traded in the last 24 hours, in units of the base, where the source says. The markets of one base whose volume is known
+  swap places among themselves so that the most traded comes first; a market without a volume stays where its quote puts it. `busier` is the id of the market of the same base,
+  priced in the same money (USD, USDT and USDC count as one), that traded at least 20 times as much. The app marks such a market
+  "Few trades" and offers the busy one. A search whose best hit has a `busier` market gets that market too, right after it.
+  The volumes are an extra: a list that comes without them keeps the ones known before and is asked for again after 10 minutes.
 * `GET /api/candles?symbol=&tf=&before=&limit=` → `{symbol,tf,bars:[[t,o,h,l,c,v],…] ascending, more:boolean, partial_from?}`; limit ≤ 1500, default 500.
   `more=false` only when older data truly cannot be had. 424 when the source needs keys first.
 * `GET /api/state/{key}` → `{rev, value}` (value null, rev 0 when unset). Keys: `workspace`, `watchlist`, `prefs`, `sets` (indicators saved under a name), and `draw:<symbol id>` for each symbol's drawings; `PUT` body `{rev, value}` → `{rev}` or 409 with the current `{rev,value}`. Max 256 KB each.
@@ -245,6 +289,13 @@ database, so the tests feed it bars and read the answers. `crates/server/src/ale
 Name: Wickit. Dark only. Tokens in `web/src/styles/tokens.css`:
 smoke `#1b1820` (ground), wax-paper `#242029` (panels), seam `#383241` (lines), linen `#ece6ee` (text), ash `#a89fb1` (muted),
 beeswax `#e8b84a` (accent: active and focus only), leaf `#7cc36a` (up), rose `#e5657a` (down).
+Lines: honey `#e8b84a`, sky `#3790c9`, clay `#c47901`, teal `#49d6f6`, plum `#b095ff`, pink `#ffa3c1`, then linen and ash
+(`SWATCHES` in `web/src/indicators/config.ts`, the same for drawings; `crates/indicators/src/palette.rs` names the ones that
+indicators start in). No two of the six, and none of them and leaf, rose or linen, are closer than 14.0 in OKLab
+distance × 100 (honey and leaf, the closest pair); ash is 12.6 from plum. A new line over the candles takes the first colour that
+no other line there has, a symbol the chart is compared with included; leaf and rose stay with up and down. A Fibonacci tool has a
+colour for each level until one colour is chosen for it: rose, clay, honey, leaf, teal, sky, plum, pink, in the order of the rainbow. A script's colour that cannot be seen on the ground (under 3:1) is lightened in its own hue, and a plot with no colour starts in sky. Lines, drawings and compared symbols saved in the palette before this
+one are moved to it when they are read.
 Type: Atkinson Hyperlegible Next (self-hosted; unmistakable digits), tabular numerals. Sentence case, no all-caps labels.
 Icons: Fluent Emoji Flat SVGs, bundled, one shared `<Icon>` at 20 px (24 px in the phone nav).
 Signature: a 2 px beeswax "wick" under every chart header that burns down over the life of the bar; countdown text beside it.
@@ -255,8 +306,13 @@ It is the only decorative element.
   A column of drawing tools stands left of the charts and can be hidden; the buttons of the selected drawing float over its chart.
   Chart header: symbol button, last price and change, timeframe chips (collapse to one button when narrow), chart menu (type, scale, compare,
   replay, go to a date, picture), countdown, maximise. Keys do the same; `?` lists them.
-* **Phone**: one chart at a time full width, swipe on the header (never on the chart) or dots to change chart;
-  a tool row (indicators, draw, alert, chart menu; while drawing it holds the drawing tools instead) and timeframe chips in a scrollable row in thumb reach; bottom nav Chart / Watchlist / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
+* **Phone**: one chart at a time full width, swipe on the header (never on the chart) or dots to change chart.
+  Header: symbol button, a timeframe button with the countdown under it (it opens all timeframes as a sheet), last price and change.
+  One tool row in thumb reach (indicators, draw, alert, chart menu; while drawing or replaying it holds those buttons instead);
+  bottom nav Chart / Watchlist / Alerts / Layouts / Settings; safe-area insets; targets ≥ 44 px; inputs ≥ 16 px so iOS does not zoom.
+  A narrow window on a computer, a tablet and a phone on its side get the same screens. From 600 px of width the tools stand in the
+  header and there is no tool row; while drawing or replaying, those buttons stand where the tools stood, so the chart keeps its
+  size and the symbol and the timeframe stay in reach. The price gives way to them where the header is short.
 * **Grids**: 1, 2 side by side, 2 stacked, 3, 4, 6, 8, 9, 12, 16. Shrinking a grid keeps the hidden charts' settings.
 * **States**: loading, empty, error with retry, feed offline, end of history. Text says what to do.
 * Lightweight Charts' TradingView attribution logo stays on (licence); in grids of 4+ show it on one chart and link in Settings.

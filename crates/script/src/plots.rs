@@ -17,7 +17,7 @@ use crate::{
 };
 
 const DISPLAY_PANE: i64 = 1;
-const PLAIN_BLUE: &str = "#2962ff";
+const PLAIN_BLUE: &str = "#3790c9";
 
 /// TradingView lets a script draw up to this many of each.
 const MOST_DRAWN: i64 = 500;

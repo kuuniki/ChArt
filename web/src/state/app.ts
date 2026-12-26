@@ -22,7 +22,8 @@ import {
   type Prefs,
   type WatchList,
 } from '../lib/workspace'
-import { freshIndicator, MAX_INDICATORS, type IndicatorConfig } from '../indicators/config'
+import type { Sort } from '../lib/watch'
+import { freshIndicator, lineColors, MAX_INDICATORS, type IndicatorConfig } from '../indicators/config'
 import type { Meta } from '../indicators/types'
 import { showToast } from './ui'
 
@@ -99,10 +100,12 @@ interface Device {
   sound: boolean
   /** The drawing tools are open. */
   draw: boolean
+  /** The order the watchlist is shown in. The stored order stays as it was. */
+  sort: Sort
 }
 
 function readDevice(): Device {
-  const fallback: Device = { layout: '', list: '', chart: {}, rail: true, side: 'watchlist', sound: true, draw: !matchMedia('(max-width: 760px)').matches }
+  const fallback: Device = { layout: '', list: '', chart: {}, rail: true, side: 'watchlist', sound: true, draw: !matchMedia('(max-width: 760px)').matches, sort: { by: 'own', back: false } }
   try {
     const saved = JSON.parse(localStorage.getItem('wickit.device') ?? '{}') as Partial<Device>
     return { ...fallback, ...saved, chart: { ...saved.chart } }
@@ -124,6 +127,7 @@ effect(() => {
 const setDevice = (patch: Partial<Device>) => {
   device.value = { ...device.value, ...patch }
 }
+export const setSort = (sort: Sort) => setDevice({ sort })
 
 export const layouts = computed(() => workDoc.value.value.layouts)
 export const layout = computed<Layout>(
@@ -183,12 +187,14 @@ export function updateChart(chartId: string, patch: Partial<Omit<ChartConfig, 'i
   editLayout(layout.peek().id, (l) => patchChart(l, chartId, patch))
 }
 
-/** Draws another symbol over a chart. */
-export function addRival(chartId: string, symbol: string): void {
+/** Draws another symbol over a chart. `find` names the chart's indicators, whose lines it should not look like. */
+export function addRival(chartId: string, symbol: string, find?: (kind: string) => Meta | undefined): void {
   const chart = layout.peek().charts.find((c) => c.id === chartId)
   if (!chart || chart.symbol === symbol || chart.compare.some((r) => r.symbol === symbol)) return
   if (chart.compare.length >= MOST_RIVALS) return showToast(`One chart compares up to ${MOST_RIVALS + 1} symbols. Remove one first.`)
-  const color = RIVAL_COLORS.find((c) => chart.compare.every((r) => r.color !== c))!
+  const free = RIVAL_COLORS.filter((c) => chart.compare.every((r) => r.color !== c))
+  const lines = find ? lineColors(chart.indicators, find) : new Set<string>()
+  const color = free.find((c) => !lines.has(c)) ?? free[0]!
   updateChart(chartId, { compare: [...chart.compare, { symbol, color }] })
 }
 
@@ -204,14 +210,16 @@ function editIndicators(chartId: string, change: (list: IndicatorConfig[]) => In
   }))
 }
 
-export function addIndicator(chartId: string, meta: Meta): void {
+/** `find` names the indicators that are on the chart already, so that the new one gets a colour none of them has. */
+export function addIndicator(chartId: string, meta: Meta, find?: (kind: string) => Meta | undefined): void {
   const chart = layout.peek().charts.find((c) => c.id === chartId)
   if (!chart) return
   if (chart.indicators.length >= MAX_INDICATORS) {
     showToast(`One chart holds ${MAX_INDICATORS} indicators. Remove one first.`)
     return
   }
-  editIndicators(chartId, (list) => [...list, freshIndicator(meta, list, newId())])
+  const taken = chart.compare.map((r) => r.color)
+  editIndicators(chartId, (list) => [...list, freshIndicator(meta, list, newId(), find, taken)])
 }
 
 export function changeIndicator(chartId: string, id: string, patch: Partial<Omit<IndicatorConfig, 'id' | 'kind'>>): void {
@@ -541,6 +549,17 @@ export async function signOut(how: () => Promise<void> = api.signOut): Promise<v
 }
 let started = false
 
+/** Symbols whose prices something on screen is showing, apart from the charts and the watchlist. */
+const extraQuotes = signal<readonly (readonly string[])[]>([])
+
+/** Asks for the prices of these symbols until the answer is called. */
+export function wantQuotes(symbols: readonly string[]): () => void {
+  extraQuotes.value = [...extraQuotes.peek(), symbols]
+  return () => {
+    extraQuotes.value = extraQuotes.peek().filter((s) => s !== symbols)
+  }
+}
+
 /** Which symbols need quotes right now; `listVisible` is false while no watchlist is on screen. */
 export function trackQuotes(listVisible: Signal<boolean>): () => void {
   let sent = ''
@@ -548,6 +567,7 @@ export function trackQuotes(listVisible: Signal<boolean>): () => void {
     if (boot.value.phase !== 'ready') return
     const wanted = new Set(shownCharts.value.map((c) => c.symbol))
     if (listVisible.value) for (const s of watchlist.value.symbols) wanted.add(s)
+    for (const some of extraQuotes.value) for (const s of some) wanted.add(s)
     const symbols = [...wanted].sort()
     const key = symbols.join('\n')
     if (key === sent) return

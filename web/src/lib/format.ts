@@ -130,12 +130,14 @@ export function formatAxisMark(t: number, kind: number, zone: Zone, daily: boole
   return hm(d)
 }
 
-/** Stocks go by their ticker alone, everything else is a pair. */
+const ALONE = ['stock', 'etf', 'index']
+
+/** Stocks and indices go by their ticker alone, everything else is a pair. */
 export function symbolParts(
   id: string,
   info?: { base: string; quote: string; kind?: string },
 ): { base: string; quote: string } {
-  if (info) return { base: info.base, quote: info.kind === 'stock' || info.kind === 'etf' ? '' : info.quote }
+  if (info) return { base: info.base, quote: ALONE.includes(info.kind ?? '') ? '' : info.quote }
   const native = id.slice(id.indexOf(':') + 1)
   const [base, quote] = native.split(/[-/_]/)
   return { base: base || native, quote: quote ?? '' }

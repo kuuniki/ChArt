@@ -9,7 +9,7 @@
     "icons": "node scripts/app-icons.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit -p tsconfig.build.json && vite build",
     "wasm": "node scripts/wasm.mjs",
     "pretest": "node scripts/wasm.mjs",
     "prebuild": "node scripts/wasm.mjs",

@@ -5,6 +5,8 @@ services:
   wickit:
     image: wickit:current
     container_name: wickit
+    # Fixed here, so that no image can ask to run as anyone else.
+    user: "1000:1000"
     # Loopback only: Tailscale Serve is the sole way in, and the login header is trusted because of that.
     ports:
       - "127.0.0.1:8095:8095"

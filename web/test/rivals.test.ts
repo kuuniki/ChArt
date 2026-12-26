@@ -21,4 +21,12 @@ describe('comparing two symbols', () => {
     expect(w.layouts[0]!.charts[0]!.compare.map((r) => r.symbol)).toEqual(['a:A', 'b:B', 'c:C'])
     expect(new Set(w.layouts[0]!.charts[0]!.compare.map((r) => r.color)).size).toBe(3)
   })
+  it('moves a colour saved before the palette changed to the one that took its place', () => {
+    const compare = [
+      { symbol: 'a:A', color: '#5AA9F5' },
+      { symbol: 'b:B', color: '#123456' },
+    ]
+    const w = migrateWorkspace({ layouts: [{ id: 'x', charts: [{ id: 'c', symbol: 'a:X', tf: '1h', compare }] }] }, [])
+    expect(w.layouts[0]!.charts[0]!.compare.map((r) => r.color)).toEqual(['#3790c9', '#123456'])
+  })
 })

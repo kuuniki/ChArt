@@ -7,6 +7,9 @@ import { GoTo } from './chart/GoTo'
 import { PictureSheet } from './chart/PictureSheet'
 import { ReplayBar } from './chart/ReplayBar'
 import { socket } from './data/socket'
+import { NoAlerts } from './direct/Preview'
+import { DIRECT } from './lib/direct'
+import { gridCount } from './lib/workspace'
 import {
   activeChart,
   boot,
@@ -18,6 +21,7 @@ import {
   saveState,
   selectLayout,
   shownCharts,
+  showSide,
   start,
   toggleDraw,
   toggleLink,
@@ -32,7 +36,7 @@ import { IndicatorSettings } from './indicators/SettingsSheet'
 import { startAlerts } from './state/alerts'
 import { activeLayer } from './state/drawings'
 import { startScripts } from './state/scripts'
-import { gridAnchor, isPhone, openSettings, modals, overlay, screen, type Screen } from './state/ui'
+import { fullScreen, gridAnchor, isPhone, legendOpen, openSettings, modals, overlay, screen, type Screen } from './state/ui'
 import { DrawBar } from './draw/ui/DrawBar'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
@@ -50,6 +54,10 @@ import { AccountSheet } from './account/AccountSheet'
 import { SignIn } from './account/SignIn'
 import { AlertList } from './alerts/AlertList'
 import { AlertSheet } from './alerts/AlertSheet'
+import { Commands } from './ui/Commands'
+
+/** How the key held for a shortcut is written on this computer. */
+const MODIFIER = /Mac|iP/.test(navigator.platform) ? '\u2318' : 'Ctrl'
 
 const listVisible = computed(() =>
   isPhone.value ? screen.value === 'watchlist' : device.value.rail && device.value.side === 'watchlist',
@@ -121,7 +129,8 @@ function Overlays() {
       {o?.kind === 'results' && <ResultsSheet key={o.id} chart={o.chart} id={o.id} />}
       {o?.kind === 'import' && <ImportSheet text={o.text} />}
       {o?.kind === 'code' && <CodeSheet key={o.id ?? 'new'} id={o.id} />}
-      {o?.kind === 'alert' && (
+      {o?.kind === 'alert' && DIRECT && <NoAlerts />}
+      {o?.kind === 'alert' && !DIRECT && (
         <AlertSheet key={o.id ?? 'new'} id={o.id} {...(o.id === null ? { price: o.price, line: o.line, indicator: o.indicator } : {})} />
       )}
       {o?.kind === 'settings' && (
@@ -136,6 +145,7 @@ function Overlays() {
         </Modal>
       )}
       {o?.kind === 'goto' && <GoTo />}
+      {o?.kind === 'commands' && <Commands />}
       {o?.kind === 'picture' && <PictureSheet blob={o.blob} name={o.name} />}
       {o?.kind === 'shortcuts' && <ShortcutSheet />}
       {o?.kind === 'account' && <AccountSheet back={o.back} />}
@@ -227,6 +237,10 @@ function Desktop() {
           </button>
         </nav>
         <Status />
+        <button type="button" class="tool commands-button" title="Open a symbol, set an alert, change the layout and more" aria-label="Commands" onClick={() => (overlay.value = { kind: 'commands' })}>
+          <Icon name="magnifying-glass-tilted-left" />
+          <kbd>{MODIFIER} K</kbd>
+        </button>
         <button
           type="button"
           class="draw-toggle"
@@ -246,16 +260,20 @@ function Desktop() {
           }}
         >
           <GridThumb grid={l.grid} />
+          {gridCount(l.grid) === 1 ? '1 chart' : `${gridCount(l.grid)} charts`}
           <Glyph shape="chevron" />
         </button>
-        <div class="links" role="group" aria-label="Link charts">
-          <Icon name="link" />
-          {LINKS.map((k) => (
-            <button type="button" key={k.key} class="chip" aria-pressed={l.link[k.key]} title={k.hint} onClick={() => toggleLink(k.key)}>
-              {k.name}
-            </button>
-          ))}
-        </div>
+        {/* One chart has nothing to link with. */}
+        {gridCount(l.grid) > 1 && (
+          <div class="links" role="group" aria-label="Link charts">
+            <Icon name="link" />
+            {LINKS.map((k) => (
+              <button type="button" key={k.key} class="chip" aria-pressed={l.link[k.key]} title={k.hint} onClick={() => toggleLink(k.key)}>
+                {k.name}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           class="square"
@@ -266,10 +284,21 @@ function Desktop() {
           <Icon name="gear" />
         </button>
       </header>
-      {device.value.rail && (
+      {device.value.rail ? (
         <aside class="rail" aria-label={device.value.side === 'alerts' ? 'Alerts' : 'Watchlist'}>
           {device.value.side === 'alerts' ? <AlertList /> : <Watchlist />}
         </aside>
+      ) : (
+        // A strip stays at the edge, so it is plain how the panel comes back.
+        <button
+          type="button"
+          class="rail-open"
+          title={`Show the ${device.value.side}, or press [`}
+          aria-label={`Show the ${device.value.side}`}
+          onClick={() => showSide(device.peek().side)}
+        >
+          <Glyph shape="chevron" />
+        </button>
       )}
       {device.value.draw && activeLayer.value && <DrawBar layer={activeLayer.value} />}
       <Grid />
@@ -289,8 +318,16 @@ const NAV: { id: Screen; name: string; icon: IconName }[] = [
 function Phone() {
   const at = screen.value
   const chart = activeChart.value
+  // Full screen is for the chart alone; anywhere else brings the rest back.
+  const full = fullScreen.value && at === 'chart'
+  useEffect(() => {
+    if (!full) return
+    const leave = (e: KeyboardEvent) => e.key === 'Escape' && (fullScreen.value = false)
+    addEventListener('keydown', leave)
+    return () => removeEventListener('keydown', leave)
+  }, [full])
   return (
-    <div class="phone">
+    <div class={full ? 'phone full' : 'phone'} data-legend={legendOpen.value ? 'open' : 'closed'}>
       <div class="phone-status">
         <Status />
       </div>

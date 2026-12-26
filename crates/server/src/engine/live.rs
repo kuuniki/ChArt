@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, VecDeque};
 
 use wickit_core::{Bar, Calendar, Timeframe};
 
-const MIN_GAP_MS: i64 = 200;
+/// Shortest time between two forming updates of a series: at most 25 a second.
+const MIN_GAP_MS: i64 = 40;
 /// How long after its end a bar stays open for stragglers.
 const GRACE_MS: i64 = 1_500;
 /// Closed bars built from trades are compared with REST twice: quickly, and once REST has settled.
@@ -646,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn updates_are_limited_to_five_per_second() {
+    fn updates_are_limited_to_25_per_second() {
         let mut live = synced(M1, &[M1], &[flat(T0, 10.0)], T0);
         let mut out = Vec::new();
         for i in 0..200 {
@@ -660,9 +661,32 @@ mod tests {
             live.trade(t, now, &mut out);
             live.tick(now, &mut out);
         }
-        assert!((4..=5).contains(&out.len()), "{}", out.len());
+        // Trades every 5 ms for a second: one update every 40 ms.
+        assert_eq!(out.len(), 25);
         live.tick(T0 * 1000 + 2300, &mut out);
+        assert_eq!(out.len(), 26);
         assert_eq!(out.last().unwrap().bar.c, 209.0, "the latest value arrives");
+    }
+
+    #[test]
+    fn a_second_trade_waits_for_the_gap() {
+        let mut live = synced(M1, &[M1], &[flat(T0, 10.0)], T0);
+        let mut out = Vec::new();
+        let first = T0 * 1000 + 1000;
+        // A trade ticks at once, so this is the first tick after it.
+        live.trade(trade(1, T0 + 1, 11.0), first, &mut out);
+        let sent = |bar| Update {
+            tf: M1,
+            bar,
+            closed: false,
+        };
+        assert_eq!(out, [sent(Bar::new(T0, 10.0, 11.0, 10.0, 11.0, 11.0))]);
+        out.clear();
+        live.trade(trade(2, T0 + 1, 12.0), first + 10, &mut out);
+        live.tick(first + 39, &mut out);
+        assert!(out.is_empty(), "too soon: {out:?}");
+        live.tick(first + 40, &mut out);
+        assert_eq!(out, [sent(Bar::new(T0, 10.0, 12.0, 10.0, 12.0, 12.0))]);
     }
 
     #[test]

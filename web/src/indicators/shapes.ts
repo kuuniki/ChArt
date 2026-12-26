@@ -1,6 +1,6 @@
 /** Drawings that a script makes itself: lines, boxes, labels, paths, tables. */
 import { css, font, onto, weaker } from './ink'
-import { sign } from './marks'
+import { sign, turned } from './marks'
 import { dash, type Drawn, type View } from './paint'
 import type { Cell, Extend, Ink, Shape, Sign, Stroke, Words } from './types'
 
@@ -115,7 +115,9 @@ function box(ctx: CanvasRenderingContext2D, view: View, s: Of<'box'>, color: (i:
   let [left, right] = [view.x(Math.min(s.at[0], s.at[2])), view.x(Math.max(s.at[0], s.at[2]))]
   if (s.extend === 'left' || s.extend === 'both') left = Math.min(left, -4)
   if (s.extend === 'right' || s.extend === 'both') right = Math.max(right, view.width + 4)
-  const [top, bottom] = [view.y(Math.max(s.at[1], s.at[3])), view.y(Math.min(s.at[1], s.at[3]))]
+  // On a flipped scale the higher price is the lower edge.
+  const [y1, y2] = [view.y(s.at[1]), view.y(s.at[3])]
+  const [top, bottom] = [Math.min(y1, y2), Math.max(y1, y2)]
   if (outside(view, [left, top], [right, bottom])) return
   const [x, y] = [Math.round(left), Math.round(top)]
   const [w, h] = [Math.max(1, Math.round(right) - x), Math.max(1, Math.round(bottom) - y)]
@@ -200,8 +202,9 @@ function label(ctx: CanvasRenderingContext2D, d: Drawn, view: View, s: Of<'label
   if (x < -300 * view.ratio || x > view.width + 300 * view.ratio) return
   let y = view.y(s.y)
   const bar = d.bars[Math.round(s.x)]
-  if (s.place === 'above' && bar) y = view.y(bar[2]) - 4 * view.ratio
-  if (s.place === 'below' && bar) y = view.y(bar[3]) + 4 * view.ratio
+  const turn = view.flip ? -1 : 1
+  if (s.place === 'above' && bar) y = view.y(bar[2]) - 4 * view.ratio * turn
+  if (s.place === 'below' && bar) y = view.y(bar[3]) + 4 * view.ratio * turn
   const size = (s.words.size || 11) * view.ratio
   const lines = s.words.text ? s.words.text.split('\n') : []
   const high = size * 1.25
@@ -223,14 +226,16 @@ function label(ctx: CanvasRenderingContext2D, d: Drawn, view: View, s: Of<'label
     const mark = Math.max(6, size / view.ratio) * view.ratio
     if (s.ink !== null) {
       ctx.fillStyle = ctx.strokeStyle = color(s.ink)
-      sign(ctx, known, x, y, mark)
+      sign(ctx, turned(known, view.flip), x, y, mark)
     }
-    write(x - wide / 2, s.place === 'below' ? y + mark * 0.7 : y - mark * 0.7 - total, ink)
+    const under = (s.place === 'below') !== view.flip
+    write(x - wide / 2, under ? y + mark * 0.7 : y - mark * 0.7 - total, ink)
     return
   }
   const pad = size * 0.45
   const [w, h] = [wide + 2 * pad, Math.max(total, high * 0.6) + pad]
-  const [dx, dy] = SIDES[s.style] ?? [0, 0]
+  const [dx, down] = SIDES[s.style] ?? [0, 0]
+  const dy = down * turn
   const corner = dx !== 0 && dy !== 0
   const tip = dx || dy ? size * 0.45 : 0
   const left = dx > 0 ? x + (corner ? 0 : tip) : dx < 0 ? x - w - (corner ? 0 : tip) : x - w / 2

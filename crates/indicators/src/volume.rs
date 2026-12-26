@@ -23,6 +23,7 @@ pub const ALL: &[Meta] = &[
         id: "volume",
         name: "Volume",
         short: "Vol",
+        upright: true,
         format: Format::Volume,
         params: &[
             Param::length("length", "Average length", 20),
@@ -56,11 +57,12 @@ pub const ALL: &[Meta] = &[
             OPEN_HOUR,
         ],
         outputs: &[
-            Output::new("vwap", "VWAP", Plot::Line, HONEY),
-            Output::new("upper", "Upper", Plot::Line, TEAL),
-            Output::new("lower", "Lower", Plot::Line, TEAL),
+            // Neutral, so that it is never taken for one of the averages around it.
+            Output::new("vwap", "VWAP", Plot::Line, LINEN),
+            Output::new("upper", "Upper", Plot::Line, ASH),
+            Output::new("lower", "Lower", Plot::Line, ASH),
         ],
-        fills: &[Fill::new("upper", "lower", TEAL, TEAL)],
+        fills: &[Fill::new("upper", "lower", ASH, ASH)],
         build: |p| {
             let period = match p.choice("anchor") {
                 "Week" => Period::Week,
@@ -172,7 +174,7 @@ pub const ALL: &[Meta] = &[
         name: "Chaikin money flow",
         short: "CMF",
         params: &[Param::length("length", "Length", 20)],
-        outputs: &[Output::new("cmf", "CMF", Plot::Line, LEAF)],
+        outputs: &[Output::new("cmf", "CMF", Plot::Line, TEAL)],
         levels: ZERO,
         build: |p| {
             let n = p.len("length");

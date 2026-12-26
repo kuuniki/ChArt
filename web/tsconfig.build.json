@@ -1,0 +1,6 @@
+{
+  // What the app is built from. The container build has only web/, and some tests reach outside it,
+  // so they are checked by `npm run typecheck` alone and can never stop an install.
+  "extends": "./tsconfig.json",
+  "include": ["src", "vite.config.ts"]
+}

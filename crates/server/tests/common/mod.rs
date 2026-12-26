@@ -16,7 +16,7 @@ use axum::{
     },
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -61,11 +61,19 @@ pub struct FakeState {
     pub listed: i64,
     /// No trades in this span.
     pub silence: (i64, i64),
+    /// Hyperliquid: no trade from this time on.
+    pub until: Option<i64>,
     /// Added to the volume of every bar, to tell answers apart.
     pub extra: f64,
     pub fail_rest: bool,
+    /// The route with the 24-hour volumes answers 500.
+    pub fail_stats: bool,
+    /// That route never answers.
+    pub hang_stats: bool,
     /// Kraken: the one interval that each symbol has.
     pub ohlc: Vec<(String, i64)>,
+    /// Binance: candle requests are answered with this status and `Retry-After: 120`.
+    pub limit: Option<u16>,
 }
 
 #[derive(Clone)]
@@ -88,9 +96,13 @@ impl Fake {
             requests: Vec::new(),
             listed: 0,
             silence: (0, 0),
+            until: None,
             extra: 0.0,
             fail_rest: false,
+            fail_stats: false,
+            hang_stats: false,
             ohlc: Vec::new(),
+            limit: None,
         }));
         let ctx = Ctx {
             push: push.clone(),
@@ -107,6 +119,7 @@ impl Fake {
     pub async fn coinbase() -> Self {
         let router = Router::new()
             .route("/products", get(coinbase_products))
+            .route("/products/stats", get(coinbase_stats))
             .route("/products/{id}/candles", get(coinbase_candles))
             .route(
                 "/",
@@ -120,6 +133,7 @@ impl Fake {
     pub async fn kraken() -> Self {
         let router = Router::new()
             .route("/0/public/AssetPairs", get(kraken_pairs))
+            .route("/0/public/Ticker", get(kraken_ticker))
             .route("/0/public/OHLC", get(kraken_ohlc))
             .route(
                 "/v2",
@@ -127,6 +141,39 @@ impl Fake {
                     up.on_upgrade(|ws| socket(ctx, ws, kraken_answer))
                 }),
             );
+        Self::start(router).await
+    }
+
+    pub async fn binance() -> Self {
+        let router = Router::new()
+            .route("/api/v3/exchangeInfo", get(binance_info))
+            .route("/api/v3/ticker/24hr", get(binance_tickers))
+            .route("/api/v3/klines", get(binance_klines))
+            .route(
+                "/ws",
+                get(|State(ctx): State<Ctx>, up: WebSocketUpgrade| async move {
+                    up.on_upgrade(|ws| socket(ctx, ws, binance_answer))
+                }),
+            );
+        Self::start(router).await
+    }
+
+    pub async fn hyperliquid() -> Self {
+        let router = Router::new().route("/info", post(hyperliquid_info)).route(
+            "/ws",
+            get(|State(ctx): State<Ctx>, up: WebSocketUpgrade| async move {
+                up.on_upgrade(|ws| socket(ctx, ws, hyperliquid_answer))
+            }),
+        );
+        Self::start(router).await
+    }
+
+    /// An address of Binance that refuses the country it is asked from.
+    pub async fn refusing() -> Self {
+        let router = Router::new().fallback(|State(ctx): State<Ctx>| async move {
+            ctx.state.lock().unwrap().requests.push("refused".into());
+            StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS
+        });
         Self::start(router).await
     }
 
@@ -202,6 +249,27 @@ async fn coinbase_products() -> Json<Value> {
     )
 }
 
+async fn hang(ctx: &Ctx) {
+    let hangs = ctx.state.lock().unwrap().hang_stats;
+    if hangs {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// QUIET-USD has no entry, so its volume stays unknown.
+async fn coinbase_stats(State(ctx): State<Ctx>) -> Response {
+    hang(&ctx).await;
+    if ctx.state.lock().unwrap().fail_stats {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let day = |volume: &str| {
+        json!({"stats_30day": {"volume": "5370662.99", "rfq_volume": "43901.0"},
+            "stats_24hour": {"open": "1524.45", "high": "1602.44", "low": "1519.53",
+                "last": "1556.5", "volume": volume, "rfq_volume": "589.29"}})
+    };
+    Json(json!({"BTC-USD": day("9120.5"), "ETH-USD": day("184876.95873021")})).into_response()
+}
+
 #[derive(serde::Deserialize)]
 struct CandleQuery {
     granularity: i64,
@@ -270,6 +338,22 @@ async fn kraken_pairs() -> Json<Value> {
     }}))
 }
 
+async fn kraken_ticker(State(ctx): State<Ctx>) -> Response {
+    hang(&ctx).await;
+    if ctx.state.lock().unwrap().fail_stats {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let day = |volume: &str| {
+        json!({"c": ["1556.91000", "0.03050132"], "v": ["63877.32126021", volume],
+            "t": [53182, 54012], "o": "1524.55000"})
+    };
+    Json(json!({"error": [], "result": {
+        "XXBTZUSD": day("2500.25"),
+        "XETHZUSD": day("64762.62788914"),
+    }}))
+    .into_response()
+}
+
 #[derive(serde::Deserialize)]
 struct OhlcQuery {
     pair: String,
@@ -330,6 +414,223 @@ fn kraken_answer(state: &mut FakeState, request: &Value) -> Vec<Value> {
     out
 }
 
+/// GONEUSDT is listed, but has no candles any more.
+const BINANCE: [&str; 4] = ["BTCUSDT", "ETHUSDT", "QUIETUSDT", "GONEUSDT"];
+
+async fn binance_info() -> Json<Value> {
+    let symbols: Vec<Value> = BINANCE
+        .iter()
+        .map(|symbol| {
+            let base = symbol.strip_suffix("USDT").unwrap();
+            json!({"symbol": symbol, "status": "TRADING", "baseAsset": base, "quoteAsset": "USDT",
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01000000"}]})
+        })
+        .collect();
+    Json(json!({"symbols": symbols}))
+}
+
+/// QUIETUSDT has no entry, so its volume stays unknown.
+async fn binance_tickers(State(ctx): State<Ctx>) -> Response {
+    hang(&ctx).await;
+    if ctx.state.lock().unwrap().fail_stats {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    Json(json!([
+        {"symbol": "BTCUSDT", "volume": "9120.50000000", "count": 9},
+        {"symbol": "ETHUSDT", "volume": "429135.98450000", "count": 9},
+    ]))
+    .into_response()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KlineQuery {
+    symbol: String,
+    interval: String,
+    end_time: i64,
+    limit: usize,
+}
+
+async fn binance_klines(State(ctx): State<Ctx>, Query(q): Query<KlineQuery>) -> Response {
+    let mut state = ctx.state.lock().unwrap();
+    state.requests.push(format!(
+        "{} {} {} {}",
+        q.symbol, q.interval, q.end_time, q.limit
+    ));
+    if state.fail_rest {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    if let Some(status) = state.limit {
+        let status = StatusCode::from_u16(status).unwrap();
+        return (status, [("retry-after", "120")]).into_response();
+    }
+    if q.symbol == "GONEUSDT" || !BINANCE.contains(&q.symbol.as_str()) {
+        let refusal = json!({"code": -1121, "msg": "Invalid symbol."});
+        return (StatusCode::BAD_REQUEST, Json(refusal)).into_response();
+    }
+    assert!(q.limit <= 1000);
+    let step = match q.interval.as_str() {
+        "1m" => 60,
+        "5m" => 300,
+        "15m" => 900,
+        "30m" => 1800,
+        "1h" => 3600,
+        "2h" => 7200,
+        "4h" => 14_400,
+        "1d" => 86_400,
+        other => panic!("no interval {other}"),
+    };
+    let newest = (q.end_time / 1000).min(clock::now()) / step;
+    let oldest = state.listed / step;
+    let mut rows: Vec<Value> = (oldest..=newest)
+        .rev()
+        .take(q.limit)
+        .map(|i| {
+            let t = i * step;
+            let p = price(t);
+            let row = |o: f64, h: f64, l: f64, c: f64, v: f64, trades: u64| {
+                json!([
+                    t * 1000,
+                    o.to_string(),
+                    h.to_string(),
+                    l.to_string(),
+                    c.to_string(),
+                    v.to_string(),
+                    (t + step) * 1000 - 1,
+                    "0",
+                    trades,
+                    "0",
+                    "0",
+                    "0"
+                ])
+            };
+            // A flat candle stands for an interval without trades.
+            if t >= state.silence.0 && t + step <= state.silence.1 {
+                row(p, p, p, p, 0.0, 0)
+            } else {
+                row(p, p + 1.0, p - 1.0, p + 0.5, 10.0 + state.extra, 3)
+            }
+        })
+        .collect();
+    rows.reverse();
+    Json(rows).into_response()
+}
+
+/// Like the real one, it takes any stream name without a word.
+fn binance_answer(_: &mut FakeState, request: &Value) -> Vec<Value> {
+    vec![json!({"result": null, "id": request["id"]})]
+}
+
+/// OLD no longer trades, so it is a known name and not a symbol.
+const HYPERLIQUID: [&str; 3] = ["xyz:TSLA", "xyz:GOLD", "xyz:OLD"];
+
+async fn hyperliquid_info(State(ctx): State<Ctx>, Json(q): Json<Value>) -> Response {
+    let mut state = ctx.state.lock().unwrap();
+    match q["type"].as_str().unwrap() {
+        "metaAndAssetCtxs" => {
+            assert_eq!(q["dex"], "xyz");
+            let universe = json!([
+                {"name": "xyz:TSLA", "szDecimals": 3},
+                {"name": "xyz:GOLD", "szDecimals": 4},
+                {"name": "xyz:OLD", "szDecimals": 2, "isDelisted": true},
+            ]);
+            let day = |price: &str, volume: &str| {
+                json!({"markPx": price, "dayBaseVlm": volume, "dayNtlVlm": volume,
+                    "prevDayPx": price})
+            };
+            let days = [day("392.59", "100"), day("3641.1", "50"), day("20", "0")];
+            Json(json!([{"universe": universe}, days])).into_response()
+        }
+        "perpConciseAnnotations" => Json(json!([
+            ["xyz:TSLA", {"category": "stocks", "keywords": ["tesla", "ev"]}],
+            ["xyz:GOLD", {"category": "commodities", "keywords": ["xau"]}],
+        ]))
+        .into_response(),
+        "candleSnapshot" => hyperliquid_candles(&mut state, &q["req"]),
+        other => panic!("no question {other}"),
+    }
+}
+
+/// A candle for every interval from the first trade to the last, flat where nothing traded, and of
+/// what was asked for the newest 5000. A name it does not know gets the answer of a broken server.
+fn hyperliquid_candles(state: &mut FakeState, req: &Value) -> Response {
+    let coin = req["coin"].as_str().unwrap();
+    let interval = req["interval"].as_str().unwrap();
+    let start = req["startTime"].as_i64().unwrap() / 1000;
+    let end = req["endTime"].as_i64().unwrap() / 1000;
+    state
+        .requests
+        .push(format!("{coin} {interval} {start} {end}"));
+    if state.fail_rest || !HYPERLIQUID.contains(&coin) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(Value::Null)).into_response();
+    }
+    let step = match interval {
+        "1m" => 60,
+        "5m" => 300,
+        "15m" => 900,
+        "30m" => 1800,
+        "1h" => 3600,
+        "2h" => 7200,
+        "4h" => 14_400,
+        "1d" => 86_400,
+        other => panic!("no interval {other}"),
+    };
+    let flat = |t: i64| t >= state.silence.0 && t + step <= state.silence.1;
+    let mut first = (state.listed + step - 1) / step * step;
+    let mut last = state
+        .until
+        .map_or(clock::now(), |u| clock::now().min(u - 1))
+        / step
+        * step;
+    while first <= last && flat(first) {
+        first += step;
+    }
+    while last >= first && flat(last) {
+        last -= step;
+    }
+    let newest = last.min(end / step * step);
+    let oldest = first.max((start + step - 1) / step * step);
+    let mut rows: Vec<Value> = (0..5000)
+        .map(|n| newest - n * step)
+        .take_while(|t| *t >= oldest)
+        .map(|t| {
+            let p = price(t);
+            let (o, h, l, c, v, n) = if flat(t) {
+                (p, p, p, p, 0.0, 0)
+            } else {
+                (p, p + 1.0, p - 1.0, p + 0.5, 10.0 + state.extra, 3)
+            };
+            json!({"t": t * 1000, "T": (t + step) * 1000 - 1, "s": coin, "i": interval,
+                "o": o.to_string(), "h": h.to_string(), "l": l.to_string(), "c": c.to_string(),
+                "v": v.to_string(), "n": n})
+        })
+        .collect();
+    rows.reverse();
+    Json(rows).into_response()
+}
+
+/// No candle until the next trade, and the trades made before for whoever asks for trades. A name it
+/// does not know costs the connection.
+fn hyperliquid_answer(_: &mut FakeState, request: &Value) -> Vec<Value> {
+    if request["method"] == "ping" {
+        return vec![json!({"channel": "pong"})];
+    }
+    let asked = &request["subscription"];
+    let coin = asked["coin"].as_str().unwrap();
+    assert!(HYPERLIQUID.contains(&coin), "the connection closes: {coin}");
+    let mut out = vec![json!({"channel": "subscriptionResponse", "data": request})];
+    if request["method"] == "subscribe" && asked["type"] == "trades" {
+        let trade = |px: &str, time: i64| json!({"coin": coin, "px": px, "sz": "1", "time": time});
+        let data = [trade("390.5", 1000), trade("392.5", 2000)];
+        out.push(json!({"channel": "trades", "data": data}));
+    }
+    if request["method"] == "subscribe" && asked["type"] == "activeAssetCtx" {
+        let data = json!({"coin": coin, "ctx": {"prevDayPx": "380"}});
+        out.push(json!({"channel": "activeAssetCtx", "data": data}));
+    }
+    out
+}
+
 /// A running Wickit.
 /// Takes the place of Apple's and Google's notification services.
 #[derive(Default)]
@@ -379,6 +680,10 @@ pub fn config(auth: Mode) -> Config {
         coinbase_ws: "ws://127.0.0.1:1".into(),
         kraken_rest: "http://127.0.0.1:1".into(),
         kraken_ws: "ws://127.0.0.1:1".into(),
+        binance_rest: "http://127.0.0.1:1".into(),
+        binance_ws: "ws://127.0.0.1:1".into(),
+        hyperliquid_rest: "http://127.0.0.1:1".into(),
+        hyperliquid_ws: "ws://127.0.0.1:1".into(),
         alpaca: [
             "http://127.0.0.1:1",
             "http://127.0.0.1:1",
@@ -444,6 +749,20 @@ impl Server {
         Self::start(c).await
     }
 
+    pub async fn with_binance(fake: &Fake) -> Self {
+        let mut c = config(Mode::Open);
+        c.binance_rest = format!("http://{}", fake.addr);
+        c.binance_ws = format!("ws://{}/ws", fake.addr);
+        Self::start(c).await
+    }
+
+    pub async fn with_hyperliquid(fake: &Fake) -> Self {
+        let mut c = config(Mode::Open);
+        c.hyperliquid_rest = format!("http://{}/info", fake.addr);
+        c.hyperliquid_ws = format!("ws://{}/ws", fake.addr);
+        Self::start(c).await
+    }
+
     pub fn url(&self, path: &str) -> String {
         format!("http://{}{path}", self.addr)
     }
@@ -452,6 +771,18 @@ impl Server {
         let response = reqwest::get(self.url(path)).await.unwrap();
         let status = response.status().as_u16();
         (status, response.json().await.unwrap())
+    }
+
+    /// Search hits, once the source's list has arrived.
+    pub async fn symbols(&self, query: &str) -> Vec<Value> {
+        for _ in 0..200 {
+            let (_, list) = self.get(&format!("/api/symbols?q={query}")).await;
+            if let Some(list) = list.as_array().filter(|l| !l.is_empty()) {
+                return list.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no symbols");
     }
 
     /// A request from our own page.

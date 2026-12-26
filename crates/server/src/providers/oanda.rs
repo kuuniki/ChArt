@@ -188,6 +188,8 @@ fn symbol(instrument: &Instrument) -> Option<SymbolInfo> {
         name,
         tick: 10f64.powi(-instrument.display_precision),
         kind: kind.into(),
+        volume: None,
+        busier: None,
     })
 }
 
@@ -508,6 +510,7 @@ impl Oanda {
                         let answer = Answer {
                             location: None,
                             status: response.status(),
+                            retry_after: None,
                             body: response.bytes().await.unwrap_or_default().into(),
                         };
                         return Err(judge(answer).err().map_or(End::Idle, failed));

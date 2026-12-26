@@ -5,6 +5,7 @@
 .draw-pop {
   --side: 36px;
 }
+.phone .draw-hint,
 .phone .draw-strip,
 .phone .draw-row-bar,
 .phone .draw-pop {
@@ -112,26 +113,101 @@
   padding-left: 12px;
   white-space: nowrap;
 }
-/* The phone's first row: as tall in every state, so the chart never moves. */
-.phone-bar > .draw-hint,
-.phone-bar > .draw-strip,
-.phone-bar > .draw-row-bar {
+/* The phone's row of tools, or its top row where that holds them: as tall in every state, so the chart never moves. */
+:is(.phone-bar, .pane-header.acting) > .draw-hint,
+:is(.phone-bar, .pane-header.acting) > .draw-strip,
+:is(.phone-bar, .pane-header.acting) > .draw-row-bar {
   flex: 1 0 100%;
   height: 44px;
 }
-.phone-bar > .draw-hint {
+/* In the top row the symbol and the timeframe stay, so the buttons take what is left of it. They are never cut:
+   the words of a hint give way, and before any button the long name of a symbol does. */
+.pane-header.acting > :is(.draw-strip, .draw-row-bar) {
+  flex: 1 0 auto;
+}
+.pane-header.acting > .draw-hint {
+  flex: 1 1 0;
+  min-width: 0;
+}
+:is(.phone-bar, .pane-header.acting) > .draw-hint {
   gap: 10px;
   padding-left: 10px;
 }
-.phone-bar > * > .draw-link {
+/* A long name of a tool gives way before the button that ends it does. */
+:is(.phone-bar, .pane-header.acting) > .draw-hint > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.phone-bar, .pane-header.acting) > * > .draw-link {
   margin-left: auto;
   color: var(--beeswax);
 }
 .draw-pick {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   width: auto;
-  padding: 0 10px;
+  padding: 0 8px;
+}
+/* The phone's row holds tools, helpers and its way out. On a narrow screen they all give a little. */
+:is(.phone-bar, .pane-header.acting) > .draw-row-bar {
+  min-width: 0;
+}
+.draw-row-bar > .draw-button.pick,
+.draw-row-bar .draw-group {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.draw-row-bar > .draw-button.pick,
+.draw-row-bar .draw-group > .draw-button {
+  flex: 0 1 var(--side);
+  min-width: 30px;
+}
+
+/* A family of tools: its button, and at the corner the way to the rest of it. */
+.draw-family {
+  position: relative;
+  display: flex;
+}
+.draw-button.draw-more {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ash);
+}
+.draw-more .glyph {
+  width: 11px;
+  height: 11px;
+  rotate: -90deg;
+}
+@media (hover: hover) {
+  .draw-button.draw-more:hover:not(:disabled) {
+    color: var(--linen);
+  }
+}
+.draw-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 232px;
+}
+.draw-menu h3 {
+  margin: 0;
+  padding: 4px 8px 6px;
+  color: var(--ash);
+  font-size: var(--small);
+  font-weight: 600;
+}
+.draw-menu .draw-item span {
+  flex: 1;
+  text-align: left;
+}
+.draw-menu .draw-item small {
+  white-space: nowrap;
 }
 
 .draw-pop {
@@ -159,6 +235,30 @@
 .draw-colors {
   display: grid;
   grid-template-columns: repeat(5, var(--side));
+}
+.draw-each {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--side);
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.draw-each[aria-pressed='true'] {
+  border-color: var(--beeswax);
+}
+@media (hover: hover) {
+  .draw-each:hover {
+    background: var(--seam);
+  }
 }
 .draw-custom {
   grid-column: 1 / -1;

@@ -1,6 +1,6 @@
 //! Market data sources. Everything above this module only knows the [`Provider`] trait.
 
-use std::{collections::BTreeSet, fmt};
+use std::{collections::BTreeSet, fmt, time::Duration};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -13,11 +13,13 @@ use crate::{
 };
 
 pub mod alpaca;
+pub mod binance;
 pub mod coinbase;
 pub mod demo;
 mod drive;
 mod forex;
 pub(crate) mod http;
+pub mod hyperliquid;
 pub mod kraken;
 pub(crate) mod limiter;
 mod names;
@@ -50,6 +52,12 @@ pub struct SymbolInfo {
     pub name: String,
     pub tick: f64,
     pub kind: String,
+    /// What traded in the last 24 hours, in units of the base, when the source says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    /// The market of the same base that traded far more. Set by the search only, never stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busier: Option<String>,
 }
 
 impl SymbolInfo {
@@ -227,6 +235,11 @@ pub trait Provider: Send + Sync + 'static {
 
     async fn symbols(&self) -> Result<Vec<SymbolInfo>>;
 
+    /// Whether [`Self::symbols`] says how much each market traded when all goes well.
+    fn tells_volume(&self) -> bool {
+        false
+    }
+
     /// The newest `limit` bars with open time < `before` (or up to now when `None`), ascending.
     ///
     /// The result has no holes: an interval missing between the first returned bar and `before`
@@ -332,6 +345,18 @@ fn kind_of(base: &str, quote: &str) -> &'static str {
 /// Exchanges send numbers as strings.
 fn positive(s: &str) -> Option<f64> {
     s.parse().ok().filter(|n: &f64| n.is_finite() && *n > 0.0)
+}
+
+/// Volumes are an extra, so the symbol list does not wait long for them.
+async fn soon<T>(answer: impl Future<Output = Result<T>>) -> Result<T> {
+    tokio::time::timeout(Duration::from_secs(4), answer)
+        .await
+        .unwrap_or_else(|_| Err(ProviderError::Unreachable("timed out".into())))
+}
+
+/// Like [`positive`], but nothing traded is an answer too.
+fn amount(s: &str) -> Option<f64> {
+    s.parse().ok().filter(|n: &f64| n.is_finite() && *n >= 0.0)
 }
 
 #[cfg(test)]

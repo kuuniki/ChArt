@@ -232,6 +232,7 @@ async fn quotes_and_lingering_subscriptions() {
     );
     let subscribe = fake.with(|s| s.received[0].clone());
     assert_eq!(subscribe["channels"].as_array().unwrap().len(), 1);
+    assert_eq!(subscribe["channels"][0]["name"], "ticker");
 
     // A second browser gets the last quote without waiting for the exchange.
     let mut late = server.browser().await;
@@ -255,6 +256,37 @@ async fn quotes_and_lingering_subscriptions() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the feed never went idle");
+}
+
+#[tokio::test]
+async fn symbols_carry_the_days_volume() {
+    let fake = Fake::coinbase().await;
+    let server = Server::with_coinbase(&fake).await;
+    let eth = server.symbols("eth").await;
+    assert_eq!(eth[0]["volume"], 184876.95873021);
+    assert_eq!(server.symbols("btc").await[0]["volume"], 9120.5);
+    let quiet = server.symbols("quiet").await;
+    assert_eq!(quiet[0].get("volume"), None, "the source did not say");
+}
+
+#[tokio::test]
+async fn symbols_load_without_volumes_when_the_stats_fail() {
+    let fake = Fake::coinbase().await;
+    fake.with(|s| s.fail_stats = true);
+    let server = Server::with_coinbase(&fake).await;
+    let all = server.symbols("").await;
+    assert_eq!(all.len(), 3);
+    assert!(all.iter().all(|s| s.get("volume").is_none()));
+}
+
+#[tokio::test]
+async fn symbols_do_not_wait_for_a_silent_stats_route() {
+    let fake = Fake::coinbase().await;
+    fake.with(|s| s.hang_stats = true);
+    let server = Server::with_coinbase(&fake).await;
+    let all = server.symbols("").await;
+    assert_eq!(all.len(), 3);
+    assert!(all.iter().all(|s| s.get("volume").is_none()));
 }
 
 #[tokio::test]

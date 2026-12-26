@@ -214,3 +214,27 @@ export function sentence(alert: Pick<Alert, 'condition'>, tick?: number): string
   const text = priced ? `${verb} ${ending}` : `${words(left, tick)} ${verb} ${ending}`
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/** What one press of minus or plus moves a price by: a round figure near a thousandth of it. */
+export function stepOf(price: number, tick: number): number {
+  const raw = Math.abs(price) / 1000
+  if (!(raw > 0)) return tick
+  const unit = 10 ** Math.floor(Math.log10(raw))
+  const size = raw / unit
+  return Math.max(tick, (size < 1.5 ? 1 : size < 3.5 ? 2 : size < 7.5 ? 5 : 10) * unit)
+}
+
+/** How far a level stands from the price, in words. */
+export function awayFrom(level: number, price: number): string {
+  const share = level / price - 1
+  if (!Number.isFinite(share)) return ''
+  if (Math.abs(share) < 0.0005) return 'at the price now'
+  const size = Math.abs(share * 100)
+  return `${size.toFixed(size < 100 ? 1 : 0)}% ${share > 0 ? 'above' : 'below'} the price now`
+}
+
+/** How close the price has come to a level, from 0 (a tenth away or more) to 1. */
+export function closeness(level: number, price: number): number {
+  const share = Math.abs(level / price - 1)
+  return Number.isFinite(share) ? Math.max(0, 1 - share / 0.1) : 0
+}

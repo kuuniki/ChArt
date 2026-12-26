@@ -41,6 +41,8 @@ export interface LayerLook {
   down: string
   priceFormat: PriceFormat
   symbol: About
+  /** The candles are upside down, and what follows their direction goes with them. */
+  flip: boolean
 }
 
 // The library's own green and rose stand for up and down, so they follow the chosen candle colours.
@@ -99,6 +101,10 @@ type Stack = (item: Item, main: boolean, place: string, height: number) => numbe
 const GAP = 8
 /** What the chart itself has in its corners: names, buttons, the logo. */
 const CORNER = 40
+/** The height of a shut panel: its line of names. The chart library goes no lower. */
+const FOLDED = 30
+/** A shut panel's scale says nothing. */
+const UNLABELLED: PriceFormat = { type: 'custom', formatter: () => '', minMove: 0.01 }
 
 /** What an indicator draws in one pane. */
 class Face implements ISeriesPrimitive<Time> {
@@ -146,7 +152,7 @@ class Face implements ISeriesPrimitive<Time> {
 
   private draw(target: DrawTarget, paint: typeof paintLines): void {
     const { item, home } = this
-    if (!item.n) return
+    if (!item.n || (!this.main && item.config.folded)) return
     target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio: hr, verticalPixelRatio: vr, bitmapSize, mediaSize }) => {
       const scale = item.chart.timeScale()
       const range = scale.getVisibleLogicalRange()
@@ -168,6 +174,7 @@ class Face implements ISeriesPrimitive<Time> {
         width: bitmapSize.width,
         height: bitmapSize.height,
         ratio: vr,
+        flip: home.priceScale().options().invertScale,
         here: (main) => everything || main === this.main,
         table: (place, height) => this.stack(item, this.main, place, height / vr) * vr,
       }
@@ -268,6 +275,8 @@ export class IndicatorLayer {
   private painters: { item: Item; k: number }[] = []
   private look: LayerLook | null = null
   private split: Record<string, number> = {}
+  /** The height the panels had when their weights were set. A shut one is set again when that changes. */
+  private stretched = 0
   private readonly watched = new WeakSet<Element>()
   private readonly watchPanes = new ResizeObserver(() => onFrame(this.readPanes))
 
@@ -396,6 +405,7 @@ export class IndicatorLayer {
     let changed = false
     const split = { ...this.split }
     this.separate().forEach((item, i) => {
+      if (item.config.folded) return
       const share = (panes[i + 1]?.getStretchFactor() ?? 0) / main
       if (!share || Math.abs(share - this.share(item)) < 0.01) return
       split[item.config.id] = Number(share.toFixed(3))
@@ -462,9 +472,14 @@ export class IndicatorLayer {
       return
     }
     const priceFormat = this.formatOf(item.meta)
+    // Volume, ATR and their like say how much, not which way: upside down they would only read wrong.
+    const upright = item.meta.upright || (item.isScript && item.meta.format === 'volume')
+    const invertScale = this.look!.flip && !upright
     if (item.anchor) {
-      item.anchor.applyOptions({ priceFormat })
+      item.anchor.priceScale().applyOptions({ invertScale })
+      item.anchor.applyOptions({ priceFormat: item.config.folded ? UNLABELLED : priceFormat })
       this.tag(item)
+      this.redraw(item)
       return
     }
     // A pane needs a series for its price axis. This one holds single points and draws nothing itself.
@@ -475,11 +490,11 @@ export class IndicatorLayer {
         crosshairMarkerVisible: false,
         lastValueVisible: false,
         priceLineVisible: false,
-        priceFormat,
+        priceFormat: item.config.folded ? UNLABELLED : priceFormat,
       },
       this.separate().indexOf(item) + 1,
     )
-    anchor.priceScale().applyOptions({ autoScale: true, mode: 0, scaleMargins: { top: 0.2, bottom: 0.08 } })
+    anchor.priceScale().applyOptions({ autoScale: true, mode: 0, invertScale, scaleMargins: { top: 0.2, bottom: 0.08 }, entireTextOnly: true })
     item.anchor = anchor
     put(anchor, false)
     // Drawings only say where they belong once they are there.
@@ -502,8 +517,16 @@ export class IndicatorLayer {
 
   private stretch(): void {
     const panes = this.chart.panes()
+    const separate = this.separate()
+    const open = separate.filter((i) => !i.config.folded)
+    const shut = separate.length - open.length
+    // Weights that give each shut panel its one line, and share the rest out as before.
+    const total = open.reduce((sum, i) => sum + this.share(i), 1)
+    const height = panes.reduce((sum, p) => sum + p.getHeight(), 0)
+    this.stretched = height
+    const line = height > shut * FOLDED * 2 ? (FOLDED * total) / (height - shut * FOLDED) : 0.05
     panes[0]?.setStretchFactor(1)
-    this.separate().forEach((item, i) => panes[i + 1]?.setStretchFactor(this.share(item)))
+    separate.forEach((item, i) => panes[i + 1]?.setStretchFactor(item.config.folded ? line : this.share(item)))
   }
 
   /** Runs over all bars. A long one goes on in the next frames, with the old numbers still on screen. */
@@ -662,7 +685,7 @@ export class IndicatorLayer {
 
   private tag(item: Item): void {
     const main = item.main()
-    const value = item.n && !item.styles[main]!.off ? item.cols[main]![item.n - 1]! : NaN
+    const value = item.n && !item.styles[main]!.off && !item.config.folded ? item.cols[main]![item.n - 1]! : NaN
     if (!item.anchor || Number.isNaN(value) || !NUMBERS.has(item.meta.outputs[main]!.plot)) {
       if (item.label) item.anchor?.removePriceLine(item.label)
       item.label = null
@@ -692,5 +715,8 @@ export class IndicatorLayer {
     const below = boxes.length > 1 ? `${this.host.clientHeight - boxes[0]!.height}px` : ''
     this.host.parentElement?.style.setProperty('--below', below)
     if (JSON.stringify(boxes) !== JSON.stringify(this.panes.peek())) this.panes.value = boxes
+    // A shut panel keeps its one line when the chart changes size.
+    const height = panes.reduce((sum, p) => sum + p.getHeight(), 0)
+    if (Math.abs(height - this.stretched) > 2 && this.separate().some((i) => i.config.folded)) this.stretch()
   }
 }

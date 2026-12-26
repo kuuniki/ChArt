@@ -1,13 +1,14 @@
-import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals'
+import { useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { countsTicks, feedId, hoursOf, infoOf, noticeOf, plainId, pool, providerName, providerOf, providers, quoteOf, refreshHours, sessionsOf } from '../data/market'
+import { countsTicks, feedId, hoursOf, infoOf, noticeOf, plainId, pool, providerName, providerOf, providers, quoteOf, refreshHours, renewInfo, sessionsOf } from '../data/market'
+import { daySignal } from '../data/recent'
 import { Cut } from '../data/replay'
 import type { BarSource } from '../data/series'
-import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, symbolParts } from '../lib/format'
+import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, guessTick, symbolParts } from '../lib/format'
 import { everySecond } from '../lib/frame'
 import { barClock } from '../lib/sessions'
-import { tfName, TIMEFRAMES } from '../lib/timeframe'
+import { tfName, TIMEFRAMES, type Timeframe } from '../lib/timeframe'
 import { gridCount, type ChartConfig } from '../lib/workspace'
 import {
   activeChart,
@@ -22,9 +23,10 @@ import {
 import { indicators, loadIndicators } from '../indicators/engine'
 import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
 import { activeLayer, addAim, addLayer, drawingsOf, magnet, tool } from '../state/drawings'
-import { chartAnchor, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, showToast } from '../state/ui'
+import { chartAnchor, fullScreen, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, roomy, showToast, screen } from '../state/ui'
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
 import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
+import { Line } from '../draw/ui/Glyph'
 import { alerts, moveAlert } from '../state/alerts'
 import { addController } from '../state/charts'
 import { picking, replayedUntil, replaying, startReplay } from '../state/replay'
@@ -34,7 +36,7 @@ import { Glyph, Icon } from '../ui/Icon'
 import { canAlert } from '../alerts/draft'
 import type { Drawing, DrawingLayer } from '../draw/index'
 import { TypeGlyph } from './ChartMenu'
-import { CANDLES } from './colors'
+import { chartColors } from './colors'
 import { ChartController, type Look, type Reading } from './controller'
 import { ReplayBar } from './ReplayBar'
 import { TYPE_NAMES } from './types'
@@ -44,17 +46,20 @@ const put = (el: HTMLElement | null, text: string): void => {
 }
 
 export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidden: boolean; slot: number }) {
-  const { id, symbol, tf, type, log, volume } = config
+  const { id, symbol, tf, type, log, flip, volume } = config
   const feed = feedId(symbol, config.ext)
   const market = hoursOf(symbol)
   const sessions = sessionsOf(symbol, config.ext)
   const phone = isPhone.value
+  // A phone layout wide enough to hold the tools in its top row: nothing is left for a row below the chart.
+  const wide = phone && roomy.value
   const active = activeChart.value.id === id
   const full = maximised.value === id
   const grid = layout.value.grid
   const linkCrosshair = layout.value.link.crosshair && !phone
   const logo = phone || full || gridCount(grid) < 4 || slot === gridCount(grid) - 1
-  const colors = CANDLES[prefs.value.colors]
+  const colors = chartColors(prefs.value, config)
+  const inverted = colors.swapped === true
   const zone = prefs.value.zone
   const fontSize = phone ? 12 : 13
 
@@ -67,13 +72,23 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const lib = indicators.value
   // Quotes follow regular hours; a chart with extended hours compares its own newest price.
   const newest = useSignal<number | null>(null)
+  const aim = useSignal<number | null>(null)
   const [ctl, setCtl] = useState<ChartController | null>(null)
   const [series, setSeries] = useState<BarSource | null>(null)
   const past = replaying.value
+  /** The phone's list of drawing tools is open. */
+  const drawing = useSignal(false)
+  // The phone shows the buttons for what the finger is doing in the place of its usual ones, so the chart never moves.
+  const acting = phone && ctl !== null && (picking.value || past || ctl.drawings.tool.value !== null || ctl.drawings.selected.value !== null || drawing.value)
 
   const info = infoOf(symbol).value
   const { base, quote } = symbolParts(symbol, info ?? undefined)
   const label = quote ? `${base}/${quote}` : base
+  /** Upright phone: the timeframes get a row of their own and the tools float over the chart. */
+  const upright = phone && !wide
+  const bare = phone && fullScreen.value
+  // In full screen there is no header to hold those buttons, so they float over the chart as when upright.
+  const swapped = wide && acting && !bare
   const about = {
     ticker: base + quote,
     exchange: providerName(providerOf(symbol)),
@@ -82,7 +97,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     currency: info?.quote ?? quote,
     base: info?.base ?? base,
   }
-  const look: Look = { colors, type, zone, log, logo, fontSize, linkCrosshair, volume, market, symbol: about }
+  const look: Look = { colors, type, zone, log, flip, logo, fontSize, linkCrosshair, volume, market, symbol: about }
 
   useLayoutEffect(() => {
     const c = new ChartController(host.current!, look, {
@@ -97,6 +112,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     c.onReading = (r) => {
       showReading(r, legend.current, price.current)
       newest.value = r.last?.[4] ?? null
+      aim.value = r.aim
       showIndicatorValues(rows.current, c, r)
     }
     c.onSplit = (split) => updateChart(id, { split })
@@ -122,9 +138,10 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
     }
   }, [ctl, feed, tf, past])
 
+  useEffect(() => renewInfo(symbol), [symbol])
   useEffect(() => ctl?.drawings.setStore(drawingsOf(symbol)), [ctl, symbol])
   useEffect(() => ctl?.setTick(info?.tick ?? null), [ctl, feed, tf, info?.tick])
-  useEffect(() => ctl?.applyLook(look), [ctl, colors, type, zone, log, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
+  useEffect(() => ctl?.applyLook(look), [ctl, colors, type, zone, log, flip, logo, fontSize, linkCrosshair, volume, market, about.ticker, about.name])
 
   const waiting = useComputed(() =>
     alerts.value.flatMap(({ id, symbol: of, status, condition: { left, right } }) =>
@@ -178,22 +195,57 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
       }),
     [tf, sessions, zone],
   )
+  const pickTimeframe = (anchor: Element) =>
+    openMenu(
+      anchor,
+      'Timeframe',
+      TIMEFRAMES.map((t) => ({ label: t, hint: tfName(t), selected: t === tf, run: () => updateChart(id, { tf: t }) })),
+      phone,
+    )
 
   return (
     <section
       class="pane"
       data-active={active}
       data-chart={id}
+      data-swapped={inverted}
       hidden={hidden}
       aria-label={`${label}, ${tfName(tf)}`}
       onPointerDownCapture={() => selectChart(id)}
       onFocusCapture={() => selectChart(id)}
     >
-      <PaneHeader>
+      <PaneHeader
+        acting={swapped}
+        fill={
+          !phone && gridCount(grid) > 1
+            ? () => {
+                maximised.value = full ? null : id
+              }
+            : undefined
+        }
+      >
         <button type="button" class="symbol" onClick={() => openSearch('chart')} title="Change symbol">
-          <b>{label}</b>
-          <small>{providerName(providerOf(symbol))}</small>
+          <b>
+            <span>{label}</span>
+            {phone && <Glyph shape="chevron" />}
+          </b>
+          <small>
+            {providerName(providerOf(symbol))}
+            {upright && !past && <span ref={count} class="countdown" />}
+          </small>
         </button>
+        {upright && !past && <DayRange symbol={symbol} />}
+        {wide && (
+          <button type="button" class="tf-pick" title="Change timeframe" aria-label={`${tfName(tf)}. Change timeframe`} onClick={(e) => pickTimeframe(e.currentTarget)}>
+            <b>
+              {tf}
+              <Glyph shape="chevron" />
+            </b>
+            {!past && <small ref={count} class="countdown" />}
+          </button>
+        )}
+        {/* The buttons for what the finger is doing stand where the tools stood: the symbol and the timeframe stay in reach. */}
+        {wide && (swapped ? <PhoneActing ctl={ctl!} drawing={drawing} /> : <PhoneTools config={config} draw={() => (drawing.value = true)} />)}
         <div class="now">
           <span ref={price} class="price" />
           {!past && <Change key={feed} symbol={symbol} {...(feed === symbol ? {} : { last: newest })} />}
@@ -203,73 +255,51 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <div class="chips" role="radiogroup" aria-label="Timeframe">
               <TimeframeChips tf={tf} pick={(t) => updateChart(id, { tf: t })} />
             </div>
-            <button
-              type="button"
-              class="tf-button"
-              title="Change timeframe"
-              onClick={(e) =>
-                openMenu(
-                  e.currentTarget,
-                  'Timeframe',
-                  TIMEFRAMES.map((t) => ({
-                    label: t,
-                    hint: tfName(t),
-                    selected: t === tf,
-                    run: () => updateChart(id, { tf: t }),
-                  })),
-                )
-              }
-            >
+            <button type="button" class="tf-button" title="Change timeframe" onClick={(e) => pickTimeframe(e.currentTarget)}>
               {tf}
               <Glyph shape="chevron" />
             </button>
+            <button
+              type="button"
+              class="pane-button"
+              title={`Chart type and more (${TYPE_NAMES[type]})`}
+              aria-label="Chart type and more"
+              onClick={(e) => {
+                selectChart(id)
+                chartAnchor.value = { chart: id, anchor: e.currentTarget }
+              }}
+            >
+              <TypeGlyph type={type} />
+            </button>
+            <button
+              type="button"
+              class="pane-button"
+              title="Indicators ( / )"
+              aria-label="Indicators"
+              onClick={() => {
+                selectChart(id)
+                overlay.value = { kind: 'indicators' }
+              }}
+            >
+              <Icon name="bar-chart" size={18} />
+              <span>Indicators</span>
+            </button>
+            <button
+              type="button"
+              class="pane-button"
+              title="New alert (Alt+A)"
+              aria-label="New alert"
+              onClick={() => {
+                selectChart(id)
+                overlay.value = { kind: 'alert', id: null }
+              }}
+            >
+              <Icon name="bell" size={18} />
+              <span>Alert</span>
+            </button>
+            {!past && <span ref={count} class="countdown" />}
           </>
         )}
-        {!phone && (
-          <button
-            type="button"
-            class="pane-button"
-            title={`Chart type and more (${TYPE_NAMES[type]})`}
-            aria-label="Chart type and more"
-            onClick={(e) => {
-              selectChart(id)
-              chartAnchor.value = { chart: id, anchor: e.currentTarget }
-            }}
-          >
-            <TypeGlyph type={type} />
-          </button>
-        )}
-        {!phone && (
-          <button
-            type="button"
-            class="pane-button"
-            title="Indicators ( / )"
-            aria-label="Indicators"
-            onClick={() => {
-              selectChart(id)
-              overlay.value = { kind: 'indicators' }
-            }}
-          >
-            <Icon name="bar-chart" size={18} />
-            <span>Indicators</span>
-          </button>
-        )}
-        {!phone && (
-          <button
-            type="button"
-            class="pane-button"
-            title="New alert (Alt+A)"
-            aria-label="New alert"
-            onClick={() => {
-              selectChart(id)
-              overlay.value = { kind: 'alert', id: null }
-            }}
-          >
-            <Icon name="bell" size={18} />
-            <span>Alert</span>
-          </button>
-        )}
-        {!past && <span ref={count} class="countdown" />}
         {phone ? (
           <Pager />
         ) : (
@@ -277,7 +307,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <button
               type="button"
               class="square"
-              title={full ? 'Back to the grid (Esc)' : 'Maximise'}
+              title={full ? 'Back to the grid (Esc)' : 'Maximise (or double-click the top bar)'}
               aria-label={full ? 'Back to the grid' : 'Maximise'}
               onClick={() => {
                 maximised.value = full ? null : id
@@ -288,10 +318,11 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
           )
         )}
       </PaneHeader>
+      {upright && <TimeframeRow tf={tf} pick={(t) => updateChart(id, { tf: t })} more={pickTimeframe} />}
       <div class="wick" aria-hidden="true" data-past={past}>
         {!past && <i ref={wick} />}
       </div>
-      <div class="plot">
+      <div class="plot" style={inverted ? { '--up': colors.up, '--down': colors.down } : {}}>
         <div
           ref={host}
           class="canvas"
@@ -303,6 +334,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
           }}
         />
         <div ref={legend} class="legend">
+          {flip && <em>Flipped</em>}
           <span>
             O <b />
           </span>
@@ -325,16 +357,24 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         </div>
         {ctl && ((lib && some) || rivals.length > 0) && <IndicatorRows config={config} rivals={rivals} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
         {!phone && ctl && <Editing layer={ctl.drawings} />}
-        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} />}
-      </div>
-      {phone && ctl && (
-        <div class="phone-bar">
-          <PhoneRow ctl={ctl} config={config} />
-          <div class="phone-chips" role="radiogroup" aria-label="Timeframe">
-            <TimeframeChips tf={tf} pick={(t) => updateChart(id, { tf: t })} />
+        {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} logo={logo} aim={aim} />}
+        {(upright || bare) && ctl && acting && (
+          <div class="phone-bar acting">
+            <PhoneActing ctl={ctl} drawing={drawing} />
           </div>
-        </div>
-      )}
+        )}
+        {upright && ctl && !acting && !bare && (
+          <div class="phone-bar">
+            <PhoneTools config={config} draw={() => (drawing.value = true)} />
+          </div>
+        )}
+        {bare && !acting && (
+          <button type="button" class="leave-full" title="Show everything again" aria-label="Leave full screen" onClick={() => (fullScreen.value = false)}>
+            {label} · {tf}
+            <Glyph shape="shrink" />
+          </button>
+        )}
+      </div>
     </section>
   )
 }
@@ -368,21 +408,25 @@ function chartMenu(e: MouseEvent, ctl: ChartController, price: number): void {
   ])
 }
 
-/** The phone's first row changes with what the finger is doing, so nothing covers the chart. */
-function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }) {
+/** The buttons for what the finger is doing: a replay, a tool being placed, a selected drawing, or the list of tools. */
+function PhoneActing({ ctl, drawing }: { ctl: ChartController; drawing: Signal<boolean> }) {
   const layer = ctl.drawings
-  const drawing = useSignal(false)
   const kind = layer.tool.value
   const d = layer.selected.value
   if (picking.value || replaying.value) return <ReplayBar />
   if (kind) return <ToolHint layer={layer} kind={kind} />
   if (d) return <DrawStrip layer={layer} d={d} bell={bellFor(d)} />
-  if (drawing.value) return <DrawRow layer={layer} close={() => (drawing.value = false)} />
+  return <DrawRow layer={layer} close={() => (drawing.value = false)} />
+}
+
+/** What a chart can be given on a phone: in the top row where that has room, below the chart where it has none. */
+function PhoneTools({ config, draw }: { config: ChartConfig; draw: () => void }) {
   return (
     <>
       <button
         type="button"
         class="tool"
+        title="Indicators"
         aria-label="Indicators"
         onClick={() => {
           overlay.value = { kind: 'indicators' }
@@ -391,13 +435,14 @@ function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }
         <Icon name="bar-chart" />
         <span>Indicators</span>
       </button>
-      <button type="button" class="tool" aria-label="Draw" onClick={() => (drawing.value = true)}>
+      <button type="button" class="tool" title="Drawing tools" aria-label="Draw" onClick={draw}>
         <Icon name="pencil" />
         <span>Draw</span>
       </button>
       <button
         type="button"
         class="tool"
+        title="New alert"
         aria-label="New alert"
         onClick={() => {
           overlay.value = { kind: 'alert', id: null }
@@ -406,10 +451,26 @@ function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }
         <Icon name="bell" />
         <span>Alert</span>
       </button>
+      <button
+        type="button"
+        class="tool flip"
+        title="Turn the chart upside down"
+        aria-label="Flip chart"
+        aria-pressed={config.flip}
+        onClick={() => updateChart(config.id, { flip: !config.flip })}
+      >
+        <Icon name="up-down-arrow" />
+        <span>Flip</span>
+      </button>
       <span class="spacer" />
+      <button type="button" class="tool full-screen" title="Full screen" aria-label="Full screen" onClick={() => (fullScreen.value = true)}>
+        <Glyph shape="expand" />
+        <span>Full screen</span>
+      </button>
       <button
         type="button"
         class="tool more"
+        title={`Chart type and more (${TYPE_NAMES[config.type]})`}
         aria-label="Chart type and more"
         onClick={(e) => {
           chartAnchor.value = { chart: config.id, anchor: e.currentTarget }
@@ -417,6 +478,26 @@ function PhoneRow({ ctl, config }: { ctl: ChartController; config: ChartConfig }
       >
         <TypeGlyph type={config.type} />
         <Glyph shape="chevron" />
+      </button>
+    </>
+  )
+}
+
+/** A finger has left the crosshair on a price: what a right click offers a mouse. */
+function AimButtons({ ctl, aim }: { ctl: ChartController; aim: ReadonlySignal<number | null> }) {
+  const at = (run: (price: number) => void) => () => {
+    const price = aim.peek()
+    if (price !== null) run(price)
+  }
+  return (
+    <>
+      <button type="button" class="tool aim" onClick={at((price) => (overlay.value = { kind: 'alert', id: null, price }))}>
+        <Icon name="bell" size={16} />
+        Alert here
+      </button>
+      <button type="button" class="tool aim" onClick={at((price) => ctl.drawings.addLevel(price))}>
+        <Line name="hline" />
+        Line here
       </button>
     </>
   )
@@ -431,15 +512,20 @@ function AutoButton({ ctl }: { ctl: ChartController }) {
   )
 }
 
-function PaneHeader({ children }: { children: ComponentChildren }) {
+function PaneHeader({ children, acting, fill }: { children: ComponentChildren; acting: boolean; fill: (() => void) | undefined }) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const swiped = useRef(false)
   return (
     <header
-      class="pane-header"
+      class={acting ? 'pane-header acting' : 'pane-header'}
+      // Twice on the bar itself, not on one of its buttons.
+      onDblClick={(e) => {
+        if (fill && !(e.target as Element).closest('button')) fill()
+      }}
       onPointerDown={(e) => {
         swiped.current = false
-        start.current = isPhone.peek() ? { x: e.clientX, y: e.clientY } : null
+        // A swipe changes the chart, but not from under the buttons of a drawing.
+        start.current = isPhone.peek() && !acting ? { x: e.clientX, y: e.clientY } : null
       }}
       onPointerUp={(e) => {
         const from = start.current
@@ -462,14 +548,7 @@ function PaneHeader({ children }: { children: ComponentChildren }) {
   )
 }
 
-export function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIMEFRAMES)[number]) => void }) {
-  const chosen = useRef<HTMLButtonElement>(null)
-  // Only the phone row scrolls sideways; a narrow one can hide the current choice.
-  useEffect(() => {
-    const row = chosen.current?.parentElement
-    if (!row || row.scrollWidth <= row.clientWidth) return
-    row.scrollLeft = chosen.current!.offsetLeft - row.clientWidth / 2
-  }, [tf])
+function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIMEFRAMES)[number]) => void }) {
   return (
     <>
       {TIMEFRAMES.map((t) => (
@@ -477,7 +556,6 @@ export function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIM
           type="button"
           role="radio"
           key={t}
-          ref={t === tf ? chosen : null}
           aria-checked={t === tf}
           aria-label={tfName(t)}
           class={t === tf ? 'chip on' : 'chip'}
@@ -487,6 +565,52 @@ export function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIM
         </button>
       ))}
     </>
+  )
+}
+
+/** The timeframes a thumb reaches in one press. The others are behind the last button. */
+const QUICK: readonly Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1D']
+
+function TimeframeRow({ tf, pick, more }: { tf: Timeframe; pick: (t: Timeframe) => void; more: (anchor: HTMLElement) => void }) {
+  const other = !QUICK.includes(tf)
+  return (
+    <div class="tf-row">
+      <div role="radiogroup" aria-label="Timeframe">
+        {QUICK.map((t) => (
+          <button type="button" role="radio" key={t} aria-checked={t === tf} aria-label={tfName(t)} onClick={() => pick(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        class="tf-more"
+        data-on={other}
+        title="All timeframes"
+        aria-label={other ? `${tfName(tf)}. All timeframes` : 'All timeframes'}
+        onClick={(e) => more(e.currentTarget)}
+      >
+        {other ? tf : <Glyph shape="chevron" />}
+      </button>
+    </div>
+  )
+}
+
+/** The highest and lowest price of the last day, or of the last session for a market that closes. */
+function DayRange({ symbol }: { symbol: string }) {
+  // The phone keeps the chart mounted behind its other screens, where there is nothing to ask for.
+  if (screen.value !== 'chart') return null
+  const day = daySignal(symbol).value
+  const last = quoteOf(symbol).value?.last
+  if (!day) return null
+  const high = Math.max(day.high, last ?? day.high)
+  const low = Math.min(day.low, last ?? day.low)
+  const tick = infoOf(symbol).value?.tick ?? guessTick(high)
+  return (
+    <div class="day-range" title="Highest and lowest of the last 24 hours">
+      <span>H {formatPrice(high, tick)}</span>
+      <span>L {formatPrice(low, tick)}</span>
+    </div>
   )
 }
 
@@ -533,13 +657,21 @@ export function Change({ symbol, last }: { symbol: string; last?: ReadonlySignal
   const text = useComputed(() => (Number.isNaN(ratio.value) ? '' : formatPercent(ratio.value)))
   const tone = useComputed(() => {
     const r = ratio.value
-    return `change ${Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
+    // Not known yet is neither up nor down, or an empty badge turns green.
+    return `change ${Number.isNaN(r) || Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
   })
   return (
     <span class={tone} title={hoursOf(symbol) === 'always' ? 'Change over 24 hours' : 'Change since the previous close'}>
       {text}
     </span>
   )
+}
+
+/** "ETH/USD", and where it trades when that is another exchange than `from`. */
+function marketName(symbol: string, from: string): string {
+  const { base, quote } = symbolParts(symbol, infoOf(symbol).value ?? undefined)
+  const pair = quote ? `${base}/${quote}` : base
+  return providerOf(symbol) === providerOf(from) ? pair : `${pair} on ${providerName(providerOf(symbol))}`
 }
 
 function showReading(r: Reading, legend: HTMLElement | null, price: HTMLElement | null): void {
@@ -550,6 +682,7 @@ function showReading(r: Reading, legend: HTMLElement | null, price: HTMLElement 
   put(price, formatPrice(r.last[4], r.tick))
   if (!legend) return
   legend.classList.add('filled')
+  legend.toggleAttribute('data-hover', r.hovering)
   const [, o, h, l, c, v] = r.bar
   const change = r.previous ? c / r.previous[4] - 1 : c / o - 1
   const cells = legend.querySelectorAll('b')
@@ -567,7 +700,8 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       {hoursOf(config.symbol) === 'us_stocks' && (
         <button
           type="button"
-          class="tool"
+          class="tool scale"
+          data-tells
           aria-pressed={config.ext}
           title="Trading before and after regular hours"
           onClick={() => updateChart(config.id, { ext: !config.ext })}
@@ -578,7 +712,8 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       {config.compare.length === 0 && (
         <button
           type="button"
-          class="tool"
+          class="tool scale"
+          data-tells
           aria-pressed={config.log}
           title="Logarithmic price scale"
           onClick={() => updateChart(config.id, { log: !config.log })}
@@ -588,7 +723,16 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       )}
       <button
         type="button"
-        class="tool"
+        class="tool scale"
+        aria-pressed={config.flip}
+        title="Turn the chart upside down (Alt+I)"
+        onClick={() => updateChart(config.id, { flip: !config.flip })}
+      >
+        Flip
+      </button>
+      <button
+        type="button"
+        class="tool scale"
         aria-pressed={ctl.autoScale.value}
         title="Fit prices to the screen automatically"
         onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}
@@ -605,19 +749,28 @@ function Overlays({
   config,
   label,
   phone,
+  logo,
+  aim,
 }: {
   series: BarSource
   ctl: ChartController
   config: ChartConfig
   label: string
   phone: boolean
+  logo: boolean
+  aim: ReadonlySignal<number | null>
 }) {
   const [slow, setSlow] = useState(false)
+  // Whether there is a price at all, so that a moving finger does not redraw this.
+  const armed = useComputed(() => aim.value !== null)
   const state = series.state.value
   const older = series.older.value
   const away = ctl.away.value
   const source = providers.value.find((p) => p.id === providerOf(config.symbol))
   const notice = noticeOf(series.symbol).value
+  const busier = replaying.value ? undefined : infoOf(config.symbol).value?.busier
+  // The library's logo stands at the bottom left of the last pane. Without indicators below, that is this one.
+  const besideLogo = logo && ctl.layer.panes.value.length < 2
 
   useEffect(() => {
     setSlow(false)
@@ -686,6 +839,11 @@ function Overlays({
         {ctl.atStart.value && <span class="note">Start of the available history</span>}
       </div>
       <div class="tools">
+        {busier && (
+          <button type="button" class="note press hint" data-logo={besideLogo} onClick={() => updateChart(config.id, { symbol: busier })}>
+            Few trades here. Switch to {marketName(busier, config.symbol)}
+          </button>
+        )}
         {away && (
           <button type="button" class="tool" title="Jump to the latest bar" onClick={() => ctl.toLatest()}>
             <Icon name="fast-forward-button" size={16} />
@@ -693,6 +851,9 @@ function Overlays({
           </button>
         )}
         {phone ? !ctl.autoScale.value && <AutoButton ctl={ctl} /> : <ScaleButtons ctl={ctl} config={config} />}
+        {phone && armed.value && !replaying.value && !picking.value && !ctl.drawings.tool.value && !ctl.drawings.selected.value && (
+          <AimButtons ctl={ctl} aim={aim} />
+        )}
       </div>
     </>
   )

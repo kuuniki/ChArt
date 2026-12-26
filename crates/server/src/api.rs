@@ -245,7 +245,7 @@ struct SymbolQuery {
     #[serde(default)]
     q: String,
     limit: Option<usize>,
-    /// Only symbols that trade at these hours, which tells the three kinds of markets apart.
+    /// A tab of the search, named after the hours of its kind of market.
     market: Option<Hours>,
 }
 
@@ -260,11 +260,10 @@ async fn find_symbols(
         .sources_of(mine.user)
         // Without keys, none of these could be opened.
         .filter(|s| usable(&app, s))
-        .filter(|s| query.market.is_none_or(|m| s.hub.info().hours == m))
         .map(|s| s.catalog.list())
         .collect();
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
-    Ok(Json(symbols::search(&lists, &query.q, limit)))
+    Ok(Json(symbols::search(&lists, &query.q, query.market, limit)))
 }
 
 #[derive(Deserialize)]

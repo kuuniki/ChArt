@@ -6,6 +6,7 @@ import { bringIn, codeDrafts, fetching, forgetJobs, jobs, showScript, type Job }
 import { isPhone, openSettings, overlay, showToast } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
+import { PopularBlock } from './Popular'
 import type { FoundScript } from './types'
 
 type Hits = { state: 'idle' | 'busy' | 'done'; list: FoundScript[] } | { state: 'failed'; message: string; list: FoundScript[] }
@@ -146,6 +147,7 @@ export function ImportSheet({ text }: { text: string }) {
             )}
           </div>
         )}
+        {on && words.length < 2 && <PopularBlock />}
         {hits.list.length > 0 && (
           <ul class="found" data-old={hits.state === 'busy'}>
             {hits.list.map((s) => (
