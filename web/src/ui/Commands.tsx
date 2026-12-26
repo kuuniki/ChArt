@@ -10,7 +10,7 @@ import { bumped, pairsOf, type Pair } from '../lib/search'
 import { TIMEFRAMES, tfName } from '../lib/timeframe'
 import type { SymbolInfo } from '../lib/types'
 import { GRIDS, gridName } from '../lib/workspace'
-import { activeChart, addIndicator, addRival, layout, layouts, selectLayout, setGrid, toggleInList, updateChart, watchlist } from '../state/app'
+import { activeChart, addIndicator, addRival, layout, layouts, removeFromList, selectLayout, setGrid, toggleInList, updateChart, watchlist } from '../state/app'
 import { pickReplay } from '../state/replay'
 import { openSettings, overlay, recentSymbols, setRecent, showToast } from '../state/ui'
 import { Icon } from './Icon'
@@ -100,8 +100,10 @@ function marketActions(pair: Pair): Action[] {
     icon: 'star',
     label: held ? `Remove ${name} from ${listed.name}` : `Add ${name} to ${listed.name}`,
     run: () => {
+      // Removing says so itself, and offers to undo it.
+      if (held) return removeFromList(id)
       toggleInList(id)
-      showToast(held ? `Removed ${name} from ${listed.name}` : `Added ${name} to ${listed.name}`)
+      showToast(`Added ${name} to ${listed.name}`)
     },
   })
   return list
