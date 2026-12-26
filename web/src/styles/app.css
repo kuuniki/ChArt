@@ -2327,7 +2327,7 @@ a.button {
 .phone .pane-header .tool.full-screen > span {
   display: none;
 }
-@container pane (max-width: 680px) {
+@container pane (max-width: 760px) {
   .pane-header .tool span {
     display: none;
   }
@@ -2339,7 +2339,7 @@ a.button {
   }
 }
 /* The button that steps through the charts takes room too. */
-@container pane (max-width: 730px) {
+@container pane (max-width: 810px) {
   .pane-header:has(.pager) .tool span {
     display: none;
   }
