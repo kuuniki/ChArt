@@ -3,7 +3,7 @@ import XCTest
 /// Walks through the app against a Wickit with made-up prices on this machine (.github/workflows/ios.yml),
 /// and leaves a picture of each screen for a person to look at.
 final class WalkTests: XCTestCase {
-    private let wickit = ProcessInfo.processInfo.environment["WICKIT_URL"] ?? "http://127.0.0.1:8095"
+    private let wickit = ProcessInfo.processInfo.environment["WICKIT_URL"] ?? "https://127.0.0.1:8446"
     private let folder = ProcessInfo.processInfo.environment["WICKIT_SHOTS"]
     /// Nothing listens here. Not a low port: WebKit refuses some of those before it tries them.
     private let nowhere = "http://127.0.0.1:8099"
@@ -57,16 +57,20 @@ final class WalkTests: XCTestCase {
         let starting = { (label: String) in
             page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
         }
+        // The first one through Tailscale becomes the owner, as on the NAS.
+        there(starting("Continue as"), "No sign-in through Tailscale")
+        picture("4-welcome")
+        starting("Continue as").tap()
         let settings = page.buttons["Settings"].firstMatch
         there(settings, "The charts did not appear")
-        picture("4-charts")
+        picture("5-charts")
 
         settings.tap()
         there(starting("Server address"), "Settings do not offer the server address")
-        picture("5-settings")
+        picture("6-settings")
 
         page.buttons.matching(NSPredicate(format: "label CONTAINS 'No notifications in the app'")).firstMatch.tap()
-        picture("6-alerts")
+        picture("7-alerts")
 
         // A download has to reach the share sheet.
         app.terminate()
@@ -78,7 +82,7 @@ final class WalkTests: XCTestCase {
         there(download, "No backup to download")
         download.tap()
         there(app.otherElements["ActivityListView"], "The download did not open the share sheet")
-        picture("7-download")
+        picture("8-download")
 
         app.terminate()
         app.launch()
@@ -86,7 +90,7 @@ final class WalkTests: XCTestCase {
         settings.tap()
         starting("Server address").tap()
         there(app.buttons["Cancel"], "The page could not ask for the address screen")
-        picture("8-change")
+        picture("9-change")
         app.buttons["Cancel"].tap()
         there(settings, "Cancel did not go back to the charts")
     }

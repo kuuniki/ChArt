@@ -1,5 +1,6 @@
 # Builds the iPhone app (ios/) on a Mac, walks through it in the simulator against made-up prices,
-# and prints a small picture of each screen into the log.
+# with https and a stand-in for Tailscale in front as on the NAS, and prints a small picture of
+# each screen into the log.
 name: ios
 
 on:
@@ -35,10 +36,13 @@ jobs:
           cargo build --locked -p wickit-server
       - name: Start a Wickit with made-up prices
         run: |
-          WICKIT_AUTH=open WICKIT_DEMO=1 WICKIT_BIND=127.0.0.1:8095 WICKIT_DATA="$(mktemp -d)" \
+          WICKIT_AUTH=tailscale WICKIT_DEMO=1 WICKIT_BIND=127.0.0.1:8095 WICKIT_DATA="$(mktemp -d)" \
             nohup target/debug/wickit-server > server.log 2>&1 &
-          for _ in $(seq 60); do curl -fsS -m 2 http://127.0.0.1:8095/healthz && exit 0; sleep 1; done
-          cat server.log
+          mkdir certificates
+          sh ios/UITests/certificates.sh certificates
+          nohup node ios/UITests/tailnet.mjs certificates/key.pem certificates/chain.pem > tailnet.log 2>&1 &
+          for _ in $(seq 60); do curl -fsS -m 2 --cacert certificates/ca.pem https://127.0.0.1:8446/healthz && exit 0; sleep 1; done
+          cat server.log tailnet.log
           exit 1
       - name: Walk through the app in the simulator
         run: |
@@ -55,13 +59,14 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl ui "$udid" appearance dark
+          xcrun simctl keychain "$udid" add-root-cert certificates/ca.pem
           mkdir -p shots
           TEST_RUNNER_WICKIT_SHOTS="$PWD/shots" xcodebuild test -project ios/Wickit.xcodeproj -scheme Wickit \
             -destination "id=$udid" -derivedDataPath build 2>&1 | tee test.log \
             | { grep -E "error:|\.swift:[0-9]+:[0-9]+: warning:|Test Case|Test Suite|\*\* " || true; }
       - name: Show why it failed
         if: failure()
-        run: tail -n 120 test.log || true
+        run: tail -n 120 test.log; cat server.log tailnet.log || true
       - name: Pictures of the screens
         if: always()
         run: |
