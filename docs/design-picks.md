@@ -22,9 +22,9 @@ in a small group, merged on its own.
 | Recent searches | Search | Built |
 | Indicator categories | Indicators | Built |
 | Favourite indicators | Indicators | Built |
-| Recent drawing tools | Drawing | To do |
-| Grouped drawing tools | Drawing | To do |
-| Fold indicator panels | Indicator panels | To do |
+| Recent drawing tools | Drawing | Built |
+| Grouped drawing tools | Drawing | Built |
+| Fold indicator panels | Indicator panels | Built |
 | Quick alert | Alerts | To do |
 | Distance to alert | Alerts | To do |
 | Layout previews | Layouts | To do |
@@ -53,3 +53,6 @@ in a small group, merged on its own.
 - In the search, a pair's markets are chips under it. A dashed chip is a market with few trades.
   Tapping the pair takes the market already in the watchlist, else the best one.
 - Recent choices stay on the device. Favourite indicators are saved with the other preferences.
+- The phone's drawing row holds "Tools", the last three tools, the helpers and "Done". The desktop
+  strip has one button for each family of tools, showing the one used last, with the rest at its corner.
+- A lower panel shuts to its line of names with the arrow beside them.

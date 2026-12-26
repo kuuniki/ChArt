@@ -15,6 +15,8 @@ export interface IndicatorConfig {
   settings: Record<string, Setting>
   styles?: Record<string, PlotStyle>
   off?: boolean
+  /** Its own panel is shut to one line. */
+  folded?: boolean
 }
 
 export const MAX_INDICATORS = 30

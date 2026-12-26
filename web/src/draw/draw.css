@@ -146,9 +146,68 @@
 }
 .draw-pick {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   width: auto;
-  padding: 0 10px;
+  padding: 0 8px;
+}
+/* The phone's row holds tools, helpers and its way out. On a narrow screen they all give a little. */
+:is(.phone-bar, .pane-header.acting) > .draw-row-bar {
+  min-width: 0;
+}
+.draw-row-bar > .draw-button.pick,
+.draw-row-bar .draw-group {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.draw-row-bar > .draw-button.pick,
+.draw-row-bar .draw-group > .draw-button {
+  flex: 0 1 var(--side);
+  min-width: 30px;
+}
+
+/* A family of tools: its button, and at the corner the way to the rest of it. */
+.draw-family {
+  position: relative;
+  display: flex;
+}
+.draw-button.draw-more {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ash);
+}
+.draw-more .glyph {
+  width: 11px;
+  height: 11px;
+  rotate: -90deg;
+}
+@media (hover: hover) {
+  .draw-button.draw-more:hover:not(:disabled) {
+    color: var(--linen);
+  }
+}
+.draw-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 232px;
+}
+.draw-menu h3 {
+  margin: 0;
+  padding: 4px 8px 6px;
+  color: var(--ash);
+  font-size: var(--small);
+  font-weight: 600;
+}
+.draw-menu .draw-item span {
+  flex: 1;
+  text-align: left;
+}
+.draw-menu .draw-item small {
+  white-space: nowrap;
 }
 
 .draw-pop {

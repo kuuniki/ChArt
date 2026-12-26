@@ -130,8 +130,8 @@ export function IndicatorRows({
           k.meta &&
           k.box.height > 24 && (
             // The chart library's logo stands at the bottom left of the last pane; a low one has no room for both.
-            <div key={k.c.id} class="rows-pane" data-logo={k.box === last && k.box.height < 60} style={{ top: `${k.box.top}px` }}>
-              <Row chart={config.id} c={k.c} meta={k.meta} volume={volume} />
+            <div key={k.c.id} class="rows-pane" data-logo={k.box === last && k.box.height < 60} data-folded={k.c.folded === true} style={{ top: `${k.box.top}px` }}>
+              <Row chart={config.id} c={k.c} meta={k.meta} volume={volume} panel />
             </div>
           ),
       )}
@@ -204,7 +204,7 @@ export const VOLUME = {
   partial: 'The newest bars count only part of the volume. The rest follows after about 15 minutes.',
 }
 
-function Row({ chart, c, meta, volume }: { chart: string; c: IndicatorConfig; meta: Meta; volume: '' | keyof typeof VOLUME }) {
+function Row({ chart, c, meta, volume, panel }: { chart: string; c: IndicatorConfig; meta: Meta; volume: '' | keyof typeof VOLUME; panel?: boolean }) {
   const label = labelOf(meta, c)
   const score = statuses.value[c.id]?.score
   const settings = () => {
@@ -213,6 +213,18 @@ function Row({ chart, c, meta, volume }: { chart: string; c: IndicatorConfig; me
   }
   return (
     <div class="indicator-row" data-indicator={c.id} data-off={c.off}>
+      {panel && (
+        <button
+          type="button"
+          class="panel-fold"
+          aria-expanded={!c.folded}
+          title={c.folded ? 'Open this panel' : 'Shut this panel to one line'}
+          aria-label={`${c.folded ? 'Open' : 'Shut'} the ${label} panel`}
+          onClick={() => changeIndicator(chart, c.id, { folded: !c.folded })}
+        >
+          <Glyph shape="chevron" />
+        </button>
+      )}
       <button type="button" class="indicator-name" data-long={label.length > 16} title={`${meta.name}: settings`} onClick={settings}>
         {label}
       </button>
