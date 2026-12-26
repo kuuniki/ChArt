@@ -22,6 +22,7 @@ import {
   type Prefs,
   type WatchList,
 } from '../lib/workspace'
+import type { Sort } from '../lib/watch'
 import { freshIndicator, lineColors, MAX_INDICATORS, type IndicatorConfig } from '../indicators/config'
 import type { Meta } from '../indicators/types'
 import { showToast } from './ui'
@@ -99,10 +100,12 @@ interface Device {
   sound: boolean
   /** The drawing tools are open. */
   draw: boolean
+  /** The order the watchlist is shown in. The stored order stays as it was. */
+  sort: Sort
 }
 
 function readDevice(): Device {
-  const fallback: Device = { layout: '', list: '', chart: {}, rail: true, side: 'watchlist', sound: true, draw: !matchMedia('(max-width: 760px)').matches }
+  const fallback: Device = { layout: '', list: '', chart: {}, rail: true, side: 'watchlist', sound: true, draw: !matchMedia('(max-width: 760px)').matches, sort: { by: 'own', back: false } }
   try {
     const saved = JSON.parse(localStorage.getItem('wickit.device') ?? '{}') as Partial<Device>
     return { ...fallback, ...saved, chart: { ...saved.chart } }
@@ -124,6 +127,7 @@ effect(() => {
 const setDevice = (patch: Partial<Device>) => {
   device.value = { ...device.value, ...patch }
 }
+export const setSort = (sort: Sort) => setDevice({ sort })
 
 export const layouts = computed(() => workDoc.value.value.layouts)
 export const layout = computed<Layout>(

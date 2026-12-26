@@ -1,18 +1,23 @@
 import { useComputed, useSignal } from '@preact/signals'
 import { useRef } from 'preact/hooks'
 import { Change } from '../chart/ChartPane'
-import { infoOf, providerName, providerOf, quoteOf } from '../data/market'
-import { formatPrice, guessTick, symbolParts } from '../lib/format'
+import { countsTicks, infoOf, providerName, providerOf, quoteOf } from '../data/market'
+import { daySignal, longSignal } from '../data/recent'
+import { VOLUME } from '../indicators/Rows'
+import { formatPercent, formatPrice, formatVolume, guessTick, symbolParts } from '../lib/format'
+import { pickSort, rangeAt, sorted, sparkPath, type SortBy } from '../lib/watch'
 import { move } from '../lib/workspace'
 import {
   activeChart,
   addList,
   deleteList,
+  device,
   lists,
   removeFromList,
   renameList,
   selectList,
   setListSymbols,
+  setSort,
   updateChart,
   watchlist,
 } from '../state/app'
@@ -48,6 +53,13 @@ export function Watchlist() {
   const drag = useSignal<{ from: number; to: number; dy: number } | null>(null)
   const rows = useRef<HTMLUListElement>(null)
   const edit = editing.value && list.symbols.length > 0
+  // The rows are drawn again only when their order changes, not with every price.
+  const order = useComputed(() =>
+    sorted(watchlist.value.symbols, device.value.sort, label, (s) => changeOf(s)).join('\n'),
+  )
+  // Editing is of the list's own order.
+  const shown = edit || !list.symbols.length ? list.symbols : order.value.split('\n')
+  const sort = device.value.sort
 
   const startDrag = (e: PointerEvent, from: number): void => {
     const handle = e.currentTarget as HTMLElement
@@ -95,6 +107,16 @@ export function Watchlist() {
           <Icon name="plus" />
         </button>
       </header>
+      {list.symbols.length > 1 && !edit && (
+        <div class="sorts" role="group" aria-label="Sort the list">
+          {SORTS.map(([by, name]) => (
+            <button type="button" key={by} class="chip" aria-pressed={sort.by === by} onClick={() => setSort(pickSort(sort, by))}>
+              {name}
+              {sort.by === by && by !== 'own' && <span class={sort.back ? 'turned' : ''}><Glyph shape="chevron" /></span>}
+            </button>
+          ))}
+        </div>
+      )}
       {list.symbols.length === 0 ? (
         <div class="empty">
           <p>This list is empty.</p>
@@ -104,7 +126,7 @@ export function Watchlist() {
         </div>
       ) : (
         <ul class={`rows${edit ? ' editing' : ''}${drag.value ? ' dragging' : ''}`} ref={rows}>
-          {list.symbols.map((s, i) => {
+          {shown.map((s, i) => {
             const d = drag.value
             const style = d
               ? i === d.from
@@ -120,10 +142,11 @@ export function Watchlist() {
                 {edit ? (
                   <EditRow
                     symbol={s}
-                    first={i === 0}
-                    last={i === list.symbols.length - 1}
                     grab={(e) => startDrag(e, i)}
-                    shift={(by) => setListSymbols(list.id, move(list.symbols, i, i + by))}
+                    shift={(by) => {
+                      const to = i + by
+                      if (to >= 0 && to < list.symbols.length) setListSymbols(list.id, move(list.symbols, i, to))
+                    }}
                   />
                 ) : (
                   <Row symbol={s} />
@@ -133,7 +156,102 @@ export function Watchlist() {
           })}
         </ul>
       )}
+      {!isPhone.value && list.symbols.length > 0 && !edit && <Stats symbol={activeChart.value.symbol} />}
     </div>
+  )
+}
+
+const SORTS: [SortBy, string][] = [
+  ['own', 'My order'],
+  ['name', 'Name'],
+  ['change', 'Change'],
+]
+
+function label(symbol: string): string {
+  const { base, quote } = symbolParts(symbol, infoOf(symbol).value ?? undefined)
+  return quote ? `${base}/${quote}` : base
+}
+
+/** As a share, since the day before; NaN until there is a price. */
+function changeOf(symbol: string): number {
+  const q = quoteOf(symbol).value
+  return q?.open24h ? q.last / q.open24h - 1 : NaN
+}
+
+/** The last day with the live price added to it. Null until the bars are there. */
+function today(symbol: string) {
+  const day = daySignal(symbol).value
+  if (!day) return null
+  const q = quoteOf(symbol).value
+  const last = q?.last ?? day.closes.at(-1)!
+  return { day, q, last, low: Math.min(day.low, last), high: Math.max(day.high, last) }
+}
+
+/** The day as a small line, and under it where the price stands between the day's low and high. */
+function Trend({ symbol }: { symbol: string }) {
+  const t = today(symbol)
+  if (!t) return <span class="trend" />
+  const tone = t.q?.open24h ? (t.q.last < t.q.open24h ? 'down' : 'up') : ''
+  return (
+    <span class={`trend ${tone}`} aria-hidden="true">
+      <svg viewBox="0 0 56 22" preserveAspectRatio="none">
+        <path d={sparkPath([...t.day.closes.slice(0, -1), t.last], 56, 22)} />
+      </svg>
+      <span class="range">
+        <i style={{ left: `${rangeAt(t.last, t.low, t.high) * 100}%` }} />
+      </span>
+    </span>
+  )
+}
+
+/** More about the symbol on the active chart, under the list on a wide screen. */
+function Stats({ symbol }: { symbol: string }) {
+  const t = today(symbol)
+  const long = longSignal(symbol).value
+  const tick = infoOf(symbol).value?.tick ?? guessTick(t?.last ?? 1)
+  // Not every source has the whole market's volume, and the figure has to say so.
+  const short = countsTicks(symbol) ? 'ticks' : t?.day.partial ? 'partial' : null
+  const share = (v: number | null | undefined) => (
+    <dd class={v == null || Math.abs(v) < 0.00005 ? '' : v < 0 ? 'down' : 'up'}>{v == null ? '–' : formatPercent(v)}</dd>
+  )
+  return (
+    <section class="stats" aria-label={`Figures for ${label(symbol)}`}>
+      <h3>
+        {label(symbol)} <small>{providerName(providerOf(symbol))}</small>
+      </h3>
+      {t && (
+        <div class="stats-day">
+          <span>
+            <small>Day low</small>
+            {formatPrice(t.low, tick)}
+          </span>
+          <span class="range">
+            <i style={{ left: `${rangeAt(t.last, t.low, t.high) * 100}%` }} />
+          </span>
+          <span>
+            <small>Day high</small>
+            {formatPrice(t.high, tick)}
+          </span>
+        </div>
+      )}
+      <dl>
+        <div>
+          <dt>Day volume</dt>
+          <dd title={short ? VOLUME[short] : undefined}>
+            {t ? formatVolume(t.day.volume) : '–'}
+            {short && <small> {short}</small>}
+          </dd>
+        </div>
+        <div>
+          <dt>Week</dt>
+          {share(long?.week)}
+        </div>
+        <div>
+          <dt>Month</dt>
+          {share(long?.month)}
+        </div>
+      </dl>
+    </section>
   )
 }
 
@@ -162,6 +280,7 @@ function Row({ symbol }: { symbol: string }) {
         </b>
         <small>{providerName(providerOf(symbol))}</small>
       </span>
+      <Trend symbol={symbol} />
       <span class="row-price">
         <span>{last}</span>
         <Change key={symbol} symbol={symbol} />
@@ -170,28 +289,30 @@ function Row({ symbol }: { symbol: string }) {
   )
 }
 
-function EditRow(props: {
-  symbol: string
-  first: boolean
-  last: boolean
-  grab: (e: PointerEvent) => void
-  shift: (by: number) => void
-}) {
-  const parts = symbolParts(props.symbol, infoOf(props.symbol).value ?? undefined)
-  const label = parts.quote ? `${parts.base}/${parts.quote}` : parts.base
+function EditRow(props: { symbol: string; grab: (e: PointerEvent) => void; shift: (by: number) => void }) {
+  const name = label(props.symbol)
   return (
     <div class="row edit">
-      <span class="grip" title="Drag to reorder" onPointerDown={props.grab}>
+      <button
+        type="button"
+        class="grip"
+        title="Drag to reorder"
+        aria-label={`Move ${name}: drag, or press the up and down arrows`}
+        onPointerDown={props.grab}
+        onKeyDown={(e) => {
+          const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+          if (!by) return
+          e.preventDefault()
+          const handle = e.currentTarget
+          props.shift(by)
+          // Moving the row takes the focus off its handle.
+          requestAnimationFrame(() => handle.focus())
+        }}
+      >
         <Glyph shape="grip" />
-      </span>
-      <b class="row-name">{label}</b>
-      <button type="button" class="square" disabled={props.first} title="Move up" aria-label={`Move ${label} up`} onClick={() => props.shift(-1)}>
-        <Icon name="up-arrow" size={18} />
       </button>
-      <button type="button" class="square" disabled={props.last} title="Move down" aria-label={`Move ${label} down`} onClick={() => props.shift(1)}>
-        <Icon name="down-arrow" size={18} />
-      </button>
-      <button type="button" class="square" title="Remove" aria-label={`Remove ${label}`} onClick={() => removeFromList(props.symbol)}>
+      <b class="row-name">{name}</b>
+      <button type="button" class="square" title="Remove" aria-label={`Remove ${name}`} onClick={() => removeFromList(props.symbol)}>
         <Icon name="cross-mark" size={16} />
       </button>
     </div>

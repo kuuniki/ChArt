@@ -12,12 +12,12 @@ in a small group, merged on its own.
 | Floating tools | Phone chart | Built |
 | Full-screen chart | Phone chart | Built |
 | Clean legend | Phone chart | Built |
-| Sparklines | Watchlist | To do |
-| Change badges | Watchlist | To do |
-| Day range bar | Watchlist | To do |
-| Sort buttons | Watchlist | To do |
-| Tidier list editing | Watchlist | To do |
-| Stats under the watchlist | Desktop sidebar | To do |
+| Sparklines | Watchlist | Built |
+| Change badges | Watchlist | Built |
+| Day range bar | Watchlist | Built |
+| Sort buttons | Watchlist | Built |
+| Tidier list editing | Watchlist | Built |
+| Stats under the watchlist | Desktop sidebar | Built |
 | One row per pair | Search | To do |
 | Recent searches | Search | To do |
 | Indicator categories | Indicators | To do |
@@ -45,3 +45,8 @@ in a small group, merged on its own.
   the left stays visible. They give way while "Alert here" and "Line here" are offered.
 - With the clean legend, the bar's prices show while a finger reads the chart, and the indicators'
   values open from the "indicators" button.
+- In a watchlist row the day's line sits between the name and the price, the range bar under the line
+  and the change badge under the price.
+- Sorting changes only what is shown. "My order" brings back the list's own order, and editing is
+  always of that order.
+- The figures under the watchlist show on screens at least 700 pixels high.
