@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { Icon } from '../../ui/Icon'
+import { recentTools } from '../../state/ui'
+import { Glyph, Icon } from '../../ui/Icon'
 import { KEYS, type DrawingLayer } from '../layer'
 import { swatchOf, TOOLS } from '../tools'
 import type { Drawing, Kind } from '../types'
@@ -18,7 +19,18 @@ const titleOf = (k: Kind): string => {
   return key ? `${TOOLS[k].name} (Alt+${key.toUpperCase()})` : TOOLS[k].name
 }
 
-/** A tall strip of every tool, beside the charts. */
+/** What the phone's row offers before anything has been used. */
+const FIRST: Kind[] = ['trend', 'hline', 'fib']
+
+/** The tools used last, newest first, made up to three with common ones. */
+const atHand = (): Kind[] => [...new Set([...(recentTools.value.filter((k) => k in TOOLS) as Kind[]), ...FIRST])].slice(0, 3)
+
+const keyOf = (k: Kind): string => {
+  const key = Object.keys(KEYS).find((c) => KEYS[c] === k)
+  return key ? `Alt+${key.toUpperCase()}` : ''
+}
+
+/** A tall strip beside the charts: one button for each family of tools, showing the one used last. */
 export function DrawBar({ layer }: { layer: DrawingLayer }) {
   const tool = layer.tool.value
   const store = layer.store.value
@@ -36,24 +48,57 @@ export function DrawBar({ layer }: { layer: DrawingLayer }) {
           <ToolIcon kind={null} />
         </button>
       </div>
-      {GROUPS.map((g) => (
-        <div class="draw-group" role="group" aria-label={g.name} key={g.name}>
-          {g.kinds.map((k) => (
-            <button
-              type="button"
-              class="draw-button pick"
-              key={k}
-              title={titleOf(k)}
-              aria-label={TOOLS[k].name}
-              aria-pressed={tool === k}
-              disabled={!store}
-              onClick={() => layer.pickTool(k)}
-            >
-              <ToolIcon kind={k} />
-            </button>
-          ))}
-        </div>
-      ))}
+      <div class="draw-group">
+        {GROUPS.map((g) => {
+          const current = (tool && g.kinds.includes(tool) ? tool : (recentTools.value as Kind[]).find((k) => g.kinds.includes(k))) ?? g.kinds[0]!
+          return (
+            <div class="draw-family" role="group" aria-label={g.name} key={g.name}>
+              <button
+                type="button"
+                class="draw-button pick"
+                title={titleOf(current)}
+                aria-label={TOOLS[current].name}
+                aria-pressed={tool === current}
+                disabled={!store}
+                onClick={(e) => {
+                  // A second press on the tool in hand opens its family, for a finger that cannot hit the corner.
+                  if (tool === current) (e.currentTarget.nextElementSibling as HTMLButtonElement).click()
+                  else layer.pickTool(current)
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  ;(e.currentTarget.nextElementSibling as HTMLButtonElement).click()
+                }}
+              >
+                <ToolIcon kind={current} />
+              </button>
+              <Pop class="draw-more" label={`${g.name}: all tools`} face={<Glyph shape="chevron" />} disabled={!store}>
+                {(close) => (
+                  <div class="draw-menu">
+                    <h3>{g.name}</h3>
+                    {g.kinds.map((k) => (
+                      <button
+                        type="button"
+                        class="draw-item"
+                        key={k}
+                        aria-pressed={tool === k}
+                        onClick={() => {
+                          layer.pickTool(k)
+                          close()
+                        }}
+                      >
+                        <ToolIcon kind={k} />
+                        <span>{TOOLS[k].name}</span>
+                        <small>{keyOf(k)}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Pop>
+            </div>
+          )
+        })}
+      </div>
       <Helpers layer={layer} />
     </div>
   )
@@ -68,8 +113,8 @@ export function DrawRow({ layer, close }: { layer: DrawingLayer; close: () => vo
         label="Drawing tools"
         face={
           <>
-            <ToolIcon kind="trend" />
             <span>Tools</span>
+            <Glyph shape="chevron" />
           </>
         }
         disabled={!layer.store.value}
@@ -100,6 +145,19 @@ export function DrawRow({ layer, close }: { layer: DrawingLayer; close: () => vo
           </div>
         )}
       </Pop>
+      {atHand().map((k) => (
+        <button
+          type="button"
+          class="draw-button pick"
+          key={k}
+          title={TOOLS[k].name}
+          aria-label={TOOLS[k].name}
+          disabled={!layer.store.value}
+          onClick={() => layer.pickTool(k)}
+        >
+          <ToolIcon kind={k} />
+        </button>
+      ))}
       <Helpers layer={layer} />
       <button type="button" class="draw-link" onClick={close}>
         Done

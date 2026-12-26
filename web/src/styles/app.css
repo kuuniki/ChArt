@@ -674,6 +674,37 @@ a {
 .indicator-row[data-off='true'] {
   opacity: 0.5;
 }
+.panel-fold {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--ash);
+  pointer-events: auto;
+}
+/* Small to look at, and no smaller to hit than a finger needs. */
+@media (pointer: coarse) {
+  .panel-fold {
+    width: 30px;
+  }
+  .panel-fold::after {
+    content: '';
+    position: absolute;
+    inset: -8px -2px;
+  }
+}
+.panel-fold[aria-expanded='false'] .glyph {
+  rotate: -90deg;
+}
+@media (hover: hover) {
+  .panel-fold:hover {
+    background: var(--lifted);
+    color: var(--linen);
+  }
+}
 .indicator-name {
   height: 20px;
   padding: 0 4px;

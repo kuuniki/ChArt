@@ -24,24 +24,29 @@ roomyQuery.addEventListener('change', (e) => {
 /** The phone shows nothing but the chart. */
 export const fullScreen = signal(false)
 
-/** Symbols chosen from the search, newest first. Kept on this device only. */
-export const recentSymbols = signal<string[]>(readRecent())
-function readRecent(): string[] {
+/** A short list kept on this device only, newest first. */
+function remembered(key: string) {
+  let saved: unknown
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem('wickit.recent') ?? '[]')
-    return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string').slice(0, MOST_RECENT) : []
+    saved = JSON.parse(localStorage.getItem(key) ?? '[]')
   } catch {
-    return []
+    saved = []
   }
-}
-export function setRecent(list: string[]): void {
-  recentSymbols.value = list
-  try {
-    localStorage.setItem('wickit.recent', JSON.stringify(list))
-  } catch {
-    // Private browsing: remembered for this visit.
+  const list = signal<string[]>(Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string').slice(0, MOST_RECENT) : [])
+  const set = (next: string[]): void => {
+    list.value = next
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch {
+      // Private browsing: remembered for this visit.
+    }
   }
+  return [list, set] as const
 }
+/** Symbols chosen from the search. */
+export const [recentSymbols, setRecent] = remembered('wickit.recent')
+/** Drawing tools picked up, to put the latest ones at hand. */
+export const [recentTools, setRecentTools] = remembered('wickit.tools')
 
 /** The phone's readings over the chart (the bar's prices and the indicators' names) stay shown. Kept on this device. */
 const LEGEND = 'wickit.legend'
