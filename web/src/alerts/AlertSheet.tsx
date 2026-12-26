@@ -8,12 +8,19 @@ import { activeChart, prefs } from '../state/app'
 import { alerts, nudge, removeAlert, saveAlert, tickerOf } from '../state/alerts'
 import { drawingsOf } from '../state/drawings'
 import { isPhone, overlay } from '../state/ui'
-import { Icon } from '../ui/Icon'
+import { Glyph, Icon } from '../ui/Icon'
 import { Modal } from '../ui/Modal'
-import { appears, conditionOf, endOf, ENDS, grouped, indicatorChoices, keyOf, LEVEL, lineChoices, PRICE, readNumber, repeatOf, sentence, targetsFor, TRIGGERS, triggerOf, usualMessage, waitOf, withSaved, withWait, type Choice, type Trigger } from './draft'
+import { appears, awayFrom, conditionOf, endOf, ENDS, grouped, indicatorChoices, keyOf, LEVEL, lineChoices, PRICE, readNumber, repeatOf, sentence, stepOf, targetsFor, TRIGGERS, triggerOf, usualMessage, waitOf, withSaved, withWait, type Choice, type Trigger } from './draft'
 import type { Alert } from './types'
 
 const MAX_MESSAGE = 200
+
+/** The three ways of putting it that the short form offers. */
+const PLAINLY: [Trigger, string][] = [
+  ['any', 'Crosses'],
+  ['up', 'Goes above'],
+  ['down', 'Goes below'],
+]
 
 /** How an alert on this is checked, until the person says otherwise. A signal can come and go while a bar forms. */
 const usualWay = ({ signal }: Choice): Pick<Alert, 'check' | 'repeat'> => ({
@@ -64,6 +71,8 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
   const [message, setMessage] = useState(first?.message ?? '')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
+  const [more, setMore] = useState(false)
+  const [typing, setTyping] = useState(false)
 
   const close = () => {
     overlay.value = null
@@ -80,6 +89,14 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
   const condition = left.signal ? appears(left.operand) : right && conditionOf(left.operand, trigger, right)
   const list = grouped(choices.filter((c) => c.operand.type !== 'drawing'))
   const off = first !== undefined && first.status !== 'active'
+  // A new alert on a price needs one number. It gets a short form, with the rest a press away.
+  const quick = !first && !line && !indicator && left.key === PRICE.key && !target && last !== null
+  const put = (v: number) => {
+    setLevel(formatPrice(Math.max(tick, v), tick))
+    setProblem('')
+  }
+  // The number is shown with its thousands when it is not being typed, if that loses nothing.
+  const written = value !== null && !typing && readNumber(formatPrice(value, tick)) === value ? formatPrice(value, tick) : level
 
   const save = async () => {
     if (!condition || busy) {
@@ -105,6 +122,56 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
     if (!first) nudge()
   }
 
+  const watch = (
+    <select
+      aria-label="What to watch"
+      value={left.key}
+      onChange={(e) => {
+        const next = choices.find((c) => c.key === e.currentTarget.value) ?? PRICE
+        setLeft(next.key)
+        if (!next.signal !== !left.signal) {
+          setCheck(usualWay(next).check)
+          setRepeat(usualWay(next).repeat)
+        }
+        if (next.scale === left.scale) return
+        setRight(LEVEL)
+        setLevel(null)
+      }}
+    >
+      {list.alone.map((c) => (
+        <option key={c.key} value={c.key}>
+          {c.label}
+        </option>
+      ))}
+      {list.groups.map(([name, all]) => (
+        <optgroup key={name} label={name}>
+          {all.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  )
+  const compare = !left.signal && targets.length > 0 && (
+    <select aria-label="Compare with" value={target?.key ?? LEVEL} onChange={(e) => setRight(e.currentTarget.value)}>
+      <option value={LEVEL}>{left.scale === 'price' ? 'this price' : 'this value'}</option>
+      {targets.map((c) => (
+        <option key={c.key} value={c.key}>
+          {c.label}
+        </option>
+      ))}
+    </select>
+  )
+  const summary = [
+    withWait(repeat).find(([k]) => k === waitOf(repeat))?.[1],
+    tf,
+    ends === 'never' ? 'never ends' : ends === 'kept' ? 'has an end' : ENDS.find(([, days]) => String(days) === ends)?.[0].toLowerCase(),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
     <Modal class="sheet settings-sheet alert-sheet" label={first ? 'Edit alert' : 'New alert'} close={close}>
       <header class="sheet-head">
@@ -123,137 +190,163 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
           void save()
         }}
       >
-        <section class="group alert-when">
-          <h2>
-            Tell me when {left.group && <small>{left.group}</small>}
-          </h2>
-          <select
-            aria-label="What to watch"
-            value={left.key}
-            onChange={(e) => {
-              const next = choices.find((c) => c.key === e.currentTarget.value) ?? PRICE
-              setLeft(next.key)
-              if (!next.signal !== !left.signal) {
-                setCheck(usualWay(next).check)
-                setRepeat(usualWay(next).repeat)
-              }
-              if (next.scale === left.scale) return
-              setRight(LEVEL)
-              setLevel(null)
-            }}
-          >
-            {list.alone.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label}
-              </option>
-            ))}
-            {list.groups.map(([name, all]) => (
-              <optgroup key={name} label={name}>
-                {all.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          {left.signal && <p class="fine">{left.signal.order ? 'As soon as the order is filled.' : 'On every bar that has this signal.'}</p>}
-          {!left.signal && (
-            <select aria-label="Condition" value={trigger} onChange={(e) => setTrigger(e.currentTarget.value as Trigger)}>
-              {TRIGGERS.map(([key, name]) => (
-                <option key={key} value={key}>
+        {quick ? (
+          <section class="group quick">
+            <div class="segments" role="radiogroup" aria-label="Condition">
+              {PLAINLY.map(([key, name]) => (
+                <button type="button" role="radio" key={key} aria-checked={trigger === key} onClick={() => setTrigger(key)}>
                   {name}
-                </option>
+                </button>
               ))}
-            </select>
-          )}
-          {!left.signal && targets.length > 0 && (
-            <select aria-label="Compare with" value={target?.key ?? LEVEL} onChange={(e) => setRight(e.currentTarget.value)}>
-              <option value={LEVEL}>{left.scale === 'price' ? 'this price' : 'this value'}</option>
-              {targets.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          )}
-          {!left.signal && !target && (
-            <input
-              type="text"
-              inputMode={left.scale === 'price' ? 'decimal' : 'text'}
-              autocomplete="off"
-              aria-label={left.scale === 'price' ? 'Price' : 'Value'}
-              aria-invalid={value === null && (level.trim() !== '' || problem !== '')}
-              autofocus={!isPhone.peek()}
-              value={level}
-              onFocus={(e) => e.currentTarget.select()}
-              onInput={(e) => {
-                setLevel(e.currentTarget.value)
-                setProblem('')
-              }}
-            />
-          )}
-        </section>
-        <section class="group fields">
-          <div class="field">
-            <span id="alert-check">Check</span>
-            <div class="segments" role="radiogroup" aria-labelledby="alert-check">
-              <button type="button" role="radio" aria-checked={check === 'intrabar'} onClick={() => setCheck('intrabar')}>
-                Right away
+            </div>
+            <div class="price-stepper">
+              <button type="button" class="step" aria-label="Lower" onClick={() => put((value ?? last!) - stepOf(last!, tick))}>
+                −
               </button>
-              <button type="button" role="radio" aria-checked={check === 'barClose'} onClick={() => setCheck('barClose')}>
-                At bar close
+              <label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autocomplete="off"
+                  aria-label="Price"
+                  aria-invalid={value === null && (level.trim() !== '' || problem !== '')}
+                  autofocus={!isPhone.peek()}
+                  value={written}
+                  onFocus={(e) => {
+                    setTyping(true)
+                    const input = e.currentTarget
+                    requestAnimationFrame(() => input.select())
+                  }}
+                  onBlur={() => setTyping(false)}
+                  onInput={(e) => {
+                    setLevel(e.currentTarget.value)
+                    setProblem('')
+                  }}
+                />
+                <small>{value === null ? 'Type a price' : awayFrom(value, last!)}</small>
+              </label>
+              <button type="button" class="step" aria-label="Higher" onClick={() => put((value ?? last!) + stepOf(last!, tick))}>
+                +
               </button>
             </div>
-          </div>
-          <div class="field">
-            <label for="alert-repeat">Repeat</label>
-            <select id="alert-repeat" value={waitOf(repeat)} onChange={(e) => setRepeat(repeatOf(e.currentTarget.value))}>
-              {withWait(repeat).map(([key, name]) => (
-                <option key={key} value={key}>
-                  {name}
-                </option>
+            <div class="shares" role="group" aria-label="From the price now">
+              {[-5, -1, 1, 5].map((p) => (
+                <button type="button" key={p} class="venue" onClick={() => put(last! * (1 + p / 100))}>
+                  {p > 0 ? '+' : '−'}
+                  {Math.abs(p)}%
+                </button>
               ))}
-            </select>
-          </div>
-          <div class="field">
-            <label for="alert-tf">Timeframe</label>
-            <select id="alert-tf" value={tf} onChange={(e) => setTf(e.currentTarget.value as Timeframe)}>
-              {TIMEFRAMES.map((t) => (
-                <option key={t} value={t}>
-                  {tfName(t)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div class="field">
-            <label for="alert-end">Ends</label>
-            <select id="alert-end" value={ends} onChange={(e) => setEnds(e.currentTarget.value)}>
-              {kept !== null && <option value="kept">{formatWhen(kept, prefs.value.zone)}</option>}
-              <option value="never">Never</option>
-              {ENDS.map(([name, days]) => (
-                <option key={days} value={days}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div class="alert-message">
-            <label for="alert-message">Message</label>
-            <input
-              id="alert-message"
-              type="text"
-              autocomplete="off"
-              maxLength={MAX_MESSAGE}
-              placeholder={usualMessage(left) || (condition ? sentence({ condition }, tick) : 'Optional')}
-              value={message}
-              onInput={(e) => setMessage(e.currentTarget.value)}
-            />
-          </div>
-          {hoursOf(plain) === 'us_stocks' && (
-            <p class="fine">Checked with trades on the IEX exchange. They can differ a little from the price elsewhere.</p>
-          )}
-        </section>
+            </div>
+            <button type="button" class="more-options" aria-expanded={more} onClick={() => setMore(!more)}>
+              <span>
+                More options <Glyph shape="chevron" />
+              </span>
+              <small>{summary}</small>
+            </button>
+          </section>
+        ) : (
+          <section class="group alert-when">
+            <h2>
+              Tell me when {left.group && <small>{left.group}</small>}
+            </h2>
+            {watch}
+            {left.signal && <p class="fine">{left.signal.order ? 'As soon as the order is filled.' : 'On every bar that has this signal.'}</p>}
+            {!left.signal && (
+              <select aria-label="Condition" value={trigger} onChange={(e) => setTrigger(e.currentTarget.value as Trigger)}>
+                {TRIGGERS.map(([key, name]) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {compare}
+            {!left.signal && !target && (
+              <input
+                type="text"
+                inputMode={left.scale === 'price' ? 'decimal' : 'text'}
+                autocomplete="off"
+                aria-label={left.scale === 'price' ? 'Price' : 'Value'}
+                aria-invalid={value === null && (level.trim() !== '' || problem !== '')}
+                autofocus={!isPhone.peek()}
+                value={level}
+                onFocus={(e) => e.currentTarget.select()}
+                onInput={(e) => {
+                  setLevel(e.currentTarget.value)
+                  setProblem('')
+                }}
+              />
+            )}
+          </section>
+        )}
+        {(!quick || more) && (
+          <section class="group fields">
+            {quick && (
+              <div class="alert-when">
+                {watch}
+                {compare}
+              </div>
+            )}
+            <div class="field">
+              <span id="alert-check">Check</span>
+              <div class="segments" role="radiogroup" aria-labelledby="alert-check">
+                <button type="button" role="radio" aria-checked={check === 'intrabar'} onClick={() => setCheck('intrabar')}>
+                  Right away
+                </button>
+                <button type="button" role="radio" aria-checked={check === 'barClose'} onClick={() => setCheck('barClose')}>
+                  At bar close
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="alert-repeat">Repeat</label>
+              <select id="alert-repeat" value={waitOf(repeat)} onChange={(e) => setRepeat(repeatOf(e.currentTarget.value))}>
+                {withWait(repeat).map(([key, name]) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="field">
+              <label for="alert-tf">Timeframe</label>
+              <select id="alert-tf" value={tf} onChange={(e) => setTf(e.currentTarget.value as Timeframe)}>
+                {TIMEFRAMES.map((t) => (
+                  <option key={t} value={t}>
+                    {tfName(t)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="field">
+              <label for="alert-end">Ends</label>
+              <select id="alert-end" value={ends} onChange={(e) => setEnds(e.currentTarget.value)}>
+                {kept !== null && <option value="kept">{formatWhen(kept, prefs.value.zone)}</option>}
+                <option value="never">Never</option>
+                {ENDS.map(([name, days]) => (
+                  <option key={days} value={days}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="alert-message">
+              <label for="alert-message">Message</label>
+              <input
+                id="alert-message"
+                type="text"
+                autocomplete="off"
+                maxLength={MAX_MESSAGE}
+                placeholder={usualMessage(left) || (condition ? sentence({ condition }, tick) : 'Optional')}
+                value={message}
+                onInput={(e) => setMessage(e.currentTarget.value)}
+              />
+            </div>
+            {hoursOf(plain) === 'us_stocks' && (
+              <p class="fine">Checked with trades on the IEX exchange. They can differ a little from the price elsewhere.</p>
+            )}
+          </section>
+        )}
       </form>
       <footer class="sheet-foot">
         {first && (

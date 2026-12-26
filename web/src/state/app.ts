@@ -549,6 +549,9 @@ export async function signOut(how: () => Promise<void> = api.signOut): Promise<v
 }
 let started = false
 
+/** Symbols whose prices something on screen is showing, apart from the charts and the watchlist. */
+export const extraQuotes = signal<string[]>([])
+
 /** Which symbols need quotes right now; `listVisible` is false while no watchlist is on screen. */
 export function trackQuotes(listVisible: Signal<boolean>): () => void {
   let sent = ''
@@ -556,6 +559,7 @@ export function trackQuotes(listVisible: Signal<boolean>): () => void {
     if (boot.value.phase !== 'ready') return
     const wanted = new Set(shownCharts.value.map((c) => c.symbol))
     if (listVisible.value) for (const s of watchlist.value.symbols) wanted.add(s)
+    for (const s of extraQuotes.value) wanted.add(s)
     const symbols = [...wanted].sort()
     const key = symbols.join('\n')
     if (key === sent) return
