@@ -60,6 +60,11 @@ final class WalkTests: XCTestCase {
         // The first one through Tailscale becomes the owner, as on the NAS.
         there(starting("Continue as"), "No sign-in through Tailscale")
         picture("4-welcome")
+        // Whoever cannot sign in there can still go to another server.
+        starting("Change server address").tap()
+        there(app.buttons["Cancel"], "No way from the sign-in screen to another server")
+        app.buttons["Cancel"].tap()
+        there(starting("Continue as"), "Cancel did not go back to the sign-in screen")
         starting("Continue as").tap()
         let settings = page.buttons["Settings"].firstMatch
         there(settings, "The charts did not appear")

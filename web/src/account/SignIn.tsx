@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../data/api'
 import { makePasskey, noPasskeys, usePasskey } from '../data/passkey'
 import { entered } from '../state/app'
+import { ChangeServer } from '../ui/ChangeServer'
 import { Icon, Mark } from '../ui/Icon'
 import { takeCode } from './code'
 import type { Stranger } from './types'
@@ -165,6 +166,7 @@ function Page({ title, text, problem, children }: { title: string; text: string;
         <p class="problem" role="alert">
           {problem}
         </p>
+        <ChangeServer />
       </div>
     </main>
   )

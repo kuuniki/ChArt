@@ -51,6 +51,7 @@ import { onKey, ShortcutSheet, TypedTimeframe } from './ui/shortcuts'
 import { Watchlist } from './ui/Watchlist'
 import { AccountSheet } from './account/AccountSheet'
 import { SignIn } from './account/SignIn'
+import { ChangeServer } from './ui/ChangeServer'
 import { AlertList } from './alerts/AlertList'
 import { AlertSheet } from './alerts/AlertSheet'
 import { Commands } from './ui/Commands'
@@ -103,6 +104,7 @@ export function App() {
         <button type="button" class="button" onClick={() => void start()}>
           Try again
         </button>
+        <ChangeServer />
       </div>
     )
   }
