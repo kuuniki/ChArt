@@ -33,7 +33,7 @@ async function phone(page, shot) {
     await shot('held')
     await page.tap('.phone-chart .canvas', { position: { x: 80, y: 120 } })
   }
-  await page.click('.tf-pick')
+  await page.click('.tf-more, .tf-pick')
   await page.waitForTimeout(400)
   await shot('timeframes')
   await page.keyboard.press('Escape')

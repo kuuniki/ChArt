@@ -2,12 +2,13 @@ import { useComputed, useSignal, type ReadonlySignal, type Signal } from '@preac
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { countsTicks, feedId, hoursOf, infoOf, noticeOf, plainId, pool, providerName, providerOf, providers, quoteOf, refreshHours, renewInfo, sessionsOf } from '../data/market'
+import { daySignal } from '../data/recent'
 import { Cut } from '../data/replay'
 import type { BarSource } from '../data/series'
-import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, symbolParts } from '../lib/format'
+import { formatCountdown, formatPercent, formatPrice, formatStamp, formatVolume, guessTick, symbolParts } from '../lib/format'
 import { everySecond } from '../lib/frame'
 import { barClock } from '../lib/sessions'
-import { tfName, TIMEFRAMES } from '../lib/timeframe'
+import { tfName, TIMEFRAMES, type Timeframe } from '../lib/timeframe'
 import { gridCount, type ChartConfig } from '../lib/workspace'
 import {
   activeChart,
@@ -22,7 +23,7 @@ import {
 import { indicators, loadIndicators } from '../indicators/engine'
 import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
 import { activeLayer, addAim, addLayer, drawingsOf, magnet, tool } from '../state/drawings'
-import { chartAnchor, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, roomy, showToast } from '../state/ui'
+import { chartAnchor, fullScreen, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, roomy, showToast } from '../state/ui'
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
 import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
 import { Line } from '../draw/ui/Glyph'
@@ -84,6 +85,9 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const info = infoOf(symbol).value
   const { base, quote } = symbolParts(symbol, info ?? undefined)
   const label = quote ? `${base}/${quote}` : base
+  /** Upright phone: the timeframes get a row of their own and the tools float over the chart. */
+  const upright = phone && !wide
+  const bare = phone && fullScreen.value
   const about = {
     ticker: base + quote,
     exchange: providerName(providerOf(symbol)),
@@ -224,9 +228,13 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
             <span>{label}</span>
             {phone && <Glyph shape="chevron" />}
           </b>
-          <small>{providerName(providerOf(symbol))}</small>
+          <small>
+            {providerName(providerOf(symbol))}
+            {upright && !past && <span ref={count} class="countdown" />}
+          </small>
         </button>
-        {phone && (
+        {upright && !past && <DayRange symbol={symbol} />}
+        {wide && (
           <button type="button" class="tf-pick" title="Change timeframe" aria-label={`${tfName(tf)}. Change timeframe`} onClick={(e) => pickTimeframe(e.currentTarget)}>
             <b>
               {tf}
@@ -309,6 +317,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
           )
         )}
       </PaneHeader>
+      {upright && <TimeframeRow tf={tf} pick={(t) => updateChart(id, { tf: t })} more={pickTimeframe} />}
       <div class="wick" aria-hidden="true" data-past={past}>
         {!past && <i ref={wick} />}
       </div>
@@ -348,12 +357,23 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         {ctl && ((lib && some) || rivals.length > 0) && <IndicatorRows config={config} rivals={rivals} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
         {!phone && ctl && <Editing layer={ctl.drawings} />}
         {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} logo={logo} aim={aim} />}
+        {upright && ctl && acting && (
+          <div class="phone-bar acting">
+            <PhoneActing ctl={ctl} drawing={drawing} />
+          </div>
+        )}
+        {upright && ctl && !acting && !bare && (
+          <div class="phone-bar">
+            <PhoneTools config={config} draw={() => (drawing.value = true)} />
+          </div>
+        )}
+        {bare && !acting && (
+          <button type="button" class="leave-full" title="Show everything again" aria-label="Leave full screen" onClick={() => (fullScreen.value = false)}>
+            {label} · {tf}
+            <Glyph shape="shrink" />
+          </button>
+        )}
       </div>
-      {phone && !wide && ctl && (
-        <div class="phone-bar">
-          {acting ? <PhoneActing ctl={ctl} drawing={drawing} /> : <PhoneTools config={config} draw={() => (drawing.value = true)} />}
-        </div>
-      )}
     </section>
   )
 }
@@ -442,6 +462,10 @@ function PhoneTools({ config, draw }: { config: ChartConfig; draw: () => void })
         <span>Flip</span>
       </button>
       <span class="spacer" />
+      <button type="button" class="tool full-screen" title="Full screen" aria-label="Full screen" onClick={() => (fullScreen.value = true)}>
+        <Glyph shape="expand" />
+        <span>Full screen</span>
+      </button>
       <button
         type="button"
         class="tool more"
@@ -543,6 +567,50 @@ function TimeframeChips({ tf, pick }: { tf: string; pick: (t: (typeof TIMEFRAMES
   )
 }
 
+/** The timeframes a thumb reaches in one press. The others are behind the last button. */
+const QUICK: readonly Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1D']
+
+function TimeframeRow({ tf, pick, more }: { tf: Timeframe; pick: (t: Timeframe) => void; more: (anchor: HTMLElement) => void }) {
+  const other = !QUICK.includes(tf)
+  return (
+    <div class="tf-row">
+      <div role="radiogroup" aria-label="Timeframe">
+        {QUICK.map((t) => (
+          <button type="button" role="radio" key={t} aria-checked={t === tf} aria-label={tfName(t)} onClick={() => pick(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        class="tf-more"
+        data-on={other}
+        title="All timeframes"
+        aria-label={other ? `${tfName(tf)}. All timeframes` : 'All timeframes'}
+        onClick={(e) => more(e.currentTarget)}
+      >
+        {other ? tf : <Glyph shape="chevron" />}
+      </button>
+    </div>
+  )
+}
+
+/** The highest and lowest price of the last day, or of the last session for a market that closes. */
+function DayRange({ symbol }: { symbol: string }) {
+  const day = daySignal(symbol).value
+  const last = quoteOf(symbol).value?.last
+  if (!day) return null
+  const high = Math.max(day.high, last ?? day.high)
+  const low = Math.min(day.low, last ?? day.low)
+  const tick = infoOf(symbol).value?.tick ?? guessTick(high)
+  return (
+    <div class="day-range" title="Highest and lowest of the last 24 hours">
+      <span>H {formatPrice(high, tick)}</span>
+      <span>L {formatPrice(low, tick)}</span>
+    </div>
+  )
+}
+
 /** A small map of the grid: shows which chart this is, and opens the list of all of them. */
 function Pager() {
   const charts = shownCharts.value
@@ -610,6 +678,7 @@ function showReading(r: Reading, legend: HTMLElement | null, price: HTMLElement 
   put(price, formatPrice(r.last[4], r.tick))
   if (!legend) return
   legend.classList.add('filled')
+  legend.toggleAttribute('data-hover', r.hovering)
   const [, o, h, l, c, v] = r.bar
   const change = r.previous ? c / r.previous[4] - 1 : c / o - 1
   const cells = legend.querySelectorAll('b')

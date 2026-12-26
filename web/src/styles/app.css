@@ -2323,6 +2323,10 @@ a.button {
 .pane-header .spacer {
   display: none;
 }
+/* Its arrows say what it does, and the symbol needs the room. */
+.phone .pane-header .tool.full-screen > span {
+  display: none;
+}
 @container pane (max-width: 680px) {
   .pane-header .tool span {
     display: none;
@@ -2427,12 +2431,27 @@ a.button {
   padding: 0 10px;
   color: var(--linen);
 }
+/* The tools float over the chart, so that the chart has the whole height. */
 .phone-bar {
+  position: absolute;
+  right: calc(var(--axis, 70px) + 6px);
+  bottom: calc(var(--below, 26px) + 6px);
+  z-index: 5;
   display: flex;
   align-items: center;
-  flex: none;
+  padding: 0 2px;
+  border: 1px solid var(--seam);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--lifted) 94%, transparent);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+}
+/* What the finger is doing needs the whole width. */
+.phone-bar.acting {
+  left: 6px;
+  right: 6px;
   padding: 0 4px;
-  border-top: 1px solid var(--seam);
+  border-radius: 12px;
+  background: var(--wax-paper);
 }
 .phone-bar .spacer {
   flex: 1;
@@ -2446,6 +2465,22 @@ a.button {
 .phone .phone-bar .tool::before {
   display: none;
 }
+/* Narrow enough to leave the chart library's mark, at the bottom left, in sight. */
+.phone .phone-bar:not(.acting) .tool {
+  gap: 0;
+  min-width: 40px;
+  padding: 0 8px;
+}
+.phone-bar:not(.acting) .more .glyph {
+  display: none;
+}
+/* The floating tools are icons only; their names stay for a screen reader. */
+.phone-bar:not(.acting) .tool > span:not(.spacer) {
+  display: none;
+}
+.phone-bar:not(.acting) .spacer {
+  display: none;
+}
 .phone .phone-bar .tool[aria-pressed] {
   color: var(--ash);
 }
@@ -2457,13 +2492,104 @@ a.button {
 .phone .phone-bar .flip[aria-pressed='false'] {
   color: var(--linen);
 }
-/* Five buttons on a small phone: closer together, so that no name runs into the next icon. */
-@media (max-width: 379px) {
-  .phone .phone-bar .tool {
-    gap: 4px;
-    padding: 0 6px;
-    font-size: 14px;
-  }
+/* What is offered above the floating tools stays clear of them. */
+.phone .plot:has(> .phone-bar, > .leave-full) .tools {
+  bottom: calc(var(--below, 26px) + 56px);
+}
+/* In the way of the finger's own buttons, the floating tools give way. */
+.phone .plot:has(.tool.aim) > .phone-bar:not(.acting) {
+  display: none;
+}
+.phone .plot:has(.tool.aim) .tools {
+  bottom: calc(var(--below, 26px) + 6px);
+}
+.leave-full {
+  position: absolute;
+  right: calc(var(--axis, 70px) + 6px);
+  bottom: calc(var(--below, 26px) + 6px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--seam);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--lifted) 94%, transparent);
+  font-weight: 600;
+}
+/* Full screen: the chart and the way back, nothing else. */
+.phone.full :is(.pane-header, .tf-row, .wick, .bottom-nav, .phone-status) {
+  display: none;
+}
+.phone.full > .phone-chart {
+  padding-bottom: var(--bottom);
+}
+/* The timeframes, in a row of their own on an upright phone. */
+.tf-row {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px 6px 4px;
+}
+.tf-row [role='radiogroup'] {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+.tf-row button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 6px;
+  color: var(--ash);
+  font-weight: 600;
+}
+.tf-row .tf-more {
+  flex: 0 0 48px;
+}
+.tf-row [aria-checked='true'],
+.tf-row .tf-more[data-on='true'] {
+  background: var(--lifted);
+  color: var(--beeswax);
+}
+.day-range {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ash);
+  font-size: var(--small);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.phone .symbol .countdown {
+  margin-left: 6px;
+}
+/* A clean chart: the bar's prices show while a finger reads them, the indicators' names on asking. */
+.phone[data-legend='closed'] .legend:not([data-hover]) {
+  background: none;
+}
+.phone[data-legend='closed'] .legend:not([data-hover]) > span {
+  visibility: hidden;
+}
+.phone .legend[data-hover] ~ .indicator-rows .tucked {
+  visibility: hidden;
+}
+.phone .rows-main.tucked .fold,
+.phone .rows-main.tucked .fold button {
+  height: 28px;
+}
+.phone .rows-main.tucked .fold button {
+  gap: 6px;
+  padding: 0 8px;
+}
+.phone .rows-main.tucked .rival {
+  margin-top: 2px;
 }
 .bottom-nav {
   display: flex;
@@ -2675,7 +2801,7 @@ a.button {
   /* Above the chart's own row, which holds what is needed next. */
   .phone:has(.phone-bar) ~ .toast-area,
   .phone:has(.phone-bar) .toast-area {
-    bottom: calc(122px + var(--bottom));
+    bottom: calc(146px + var(--bottom));
   }
   dialog .toast-area {
     bottom: calc(76px + var(--bottom));

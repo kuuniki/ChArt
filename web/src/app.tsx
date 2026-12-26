@@ -35,7 +35,7 @@ import { IndicatorSettings } from './indicators/SettingsSheet'
 import { startAlerts } from './state/alerts'
 import { activeLayer } from './state/drawings'
 import { startScripts } from './state/scripts'
-import { gridAnchor, isPhone, openSettings, modals, overlay, screen, type Screen } from './state/ui'
+import { fullScreen, gridAnchor, isPhone, legendOpen, openSettings, modals, overlay, screen, type Screen } from './state/ui'
 import { DrawBar } from './draw/ui/DrawBar'
 import { Ask } from './ui/Ask'
 import { GridThumb } from './ui/GridPicker'
@@ -297,8 +297,16 @@ const NAV: { id: Screen; name: string; icon: IconName }[] = [
 function Phone() {
   const at = screen.value
   const chart = activeChart.value
+  // Full screen is for the chart alone; anywhere else brings the rest back.
+  const full = fullScreen.value && at === 'chart'
+  useEffect(() => {
+    if (!full) return
+    const leave = (e: KeyboardEvent) => e.key === 'Escape' && (fullScreen.value = false)
+    addEventListener('keydown', leave)
+    return () => removeEventListener('keydown', leave)
+  }, [full])
   return (
-    <div class="phone">
+    <div class={full ? 'phone full' : 'phone'} data-legend={legendOpen.value ? 'open' : 'closed'}>
       <div class="phone-status">
         <Status />
       </div>
