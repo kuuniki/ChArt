@@ -1,3 +1,5 @@
+import { inIphoneApp } from '../lib/shell'
+
 /** Passkeys as the browser gives them, and as text for the server. Password managers may stand in for the browser. */
 
 export interface SignInQuestion {
@@ -44,6 +46,8 @@ export function toBytes(text: string): Uint8Array<ArrayBuffer> {
 
 /** Why passkeys do not work here, or null when they do. */
 export function noPasskeys(): string | null {
+  // Apple lets an app use passkeys only for a public address that vouches for it, which a tailnet one cannot.
+  if (inIphoneApp()) return 'Passkeys do not work in the iPhone app. Use Safari for those.'
   if (!isSecureContext) return 'Passkeys need the address that starts with https.'
   if (typeof PublicKeyCredential === 'undefined' || !navigator.credentials) return 'This browser has no passkeys.'
   return null

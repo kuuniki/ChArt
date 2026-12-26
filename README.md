@@ -59,6 +59,18 @@ sudo docker exec wickit wickit-server code
 
 Open the address, then Share, then Add to Home Screen. Start it from the new icon: iOS only allows notifications for apps opened that way. Then open Settings there and switch on "Notifications on this device".
 
+### iPhone app
+
+`ios/` is a small app around your own Wickit. No address is built in: it asks once. It needs a Mac with Xcode from the App Store, and Tailscale on the phone.
+
+1. On the Mac, open `ios/Wickit.xcodeproj`. In Xcode, Settings, Accounts, add your Apple Account.
+2. Plug in the iPhone and tap Trust. On the phone, turn on Settings, Privacy & Security, Developer Mode (it appears once Xcode has seen the phone).
+3. In Xcode, click Wickit at the top left, then Signing & Capabilities, and choose your name as Team.
+4. Pick your iPhone at the top of the window and press the play button.
+5. With a free account only: on the phone, Settings, General, VPN & Device Management, trust your own certificate. Such an install stops after 7 days; press play again.
+
+The app cannot get notifications yet: keep the Home Screen icon for those. Passkeys work in Safari, not in the app; it signs in through Tailscale or with a code.
+
 ### Indicators from TradingView
 
 Indicators, then "Add one by its link or name", then paste: one link or many at once, names of TradingView's own indicators, or the code of a script.

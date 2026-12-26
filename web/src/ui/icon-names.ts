@@ -14,6 +14,7 @@ export const ICON_NAMES = [
   'fast-forward-button',
   'floppy-disk',
   'gear',
+  'globe-with-meridians',
   'identification-card',
   'information',
   'input-latin-letters',

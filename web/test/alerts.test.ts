@@ -158,6 +158,13 @@ describe('notifications on this device', () => {
     expect(judge(at({ userAgent: mac, touchPoints: 5, hasPush: false }))).toBe('home-screen')
   })
 
+  it('sends someone in the iPhone app to the Home Screen icon', () => {
+    const app = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 WickitApp/1.0'
+    expect(judge(at({ userAgent: app, hasPush: false, permission: null }))).toBe('app')
+    expect(helpFor('app', app)!.steps).toHaveLength(2)
+    expect(deviceName({ userAgent: app, touchPoints: 5 })).toBe('iPhone')
+  })
+
   it('explains the way that fits the browser', () => {
     expect(helpFor('home-screen', iphone)!.steps[0]).toContain('address bar')
     expect(helpFor('home-screen', iphone)!.title).toContain('iPhone')
