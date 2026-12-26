@@ -103,6 +103,8 @@ export type Overlay =
   | { kind: 'alert'; id: string } | { kind: 'alert'; id: null; price?: number; line?: string; indicator?: string }
   /** Moves the active chart, or its replay, to a day. */
   | { kind: 'goto' }
+  /** The command bar. */
+  | { kind: 'commands' }
   | { kind: 'picture'; blob: Blob; name: string }
   | { kind: 'shortcuts' }
   | { kind: 'ask'; title: string; label: string; value: string; action: string; done: (text: string) => void }

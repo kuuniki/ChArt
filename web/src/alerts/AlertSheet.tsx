@@ -216,12 +216,13 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
                   autofocus={!isPhone.peek()}
                   value={written}
                   onFocus={(e) => {
-                    setTyping(true)
                     const input = e.currentTarget
                     requestAnimationFrame(() => input.select())
                   }}
                   onBlur={() => setTyping(false)}
                   onInput={(e) => {
+                    // From here the number is left as it is typed.
+                    setTyping(true)
                     setLevel(e.currentTarget.value)
                     setProblem('')
                   }}
