@@ -43,7 +43,7 @@ function commands(query: string): Command[] {
     for (const m of lib?.list ?? [])
       list.push({ key: `ind-${m.id}`, icon: 'bar-chart', label: `Add ${m.name}`, hint: 'indicator', words: m.short, run: () => addIndicator(chart.id, m, (kind) => lib!.find(kind)) })
     for (const t of TIMEFRAMES)
-      if (t !== chart.tf) list.push({ key: `tf-${t}`, icon: 'spiral-calendar', label: `Change to ${tfName(t)} bars`, hint: t, words: `${t} timeframe`, run: () => updateChart(chart.id, { tf: t }) })
+      if (t !== chart.tf) list.push({ key: `tf-${t}`, icon: 'spiral-calendar', label: `Change timeframe to ${tfName(t)}`, hint: t, words: `${t} bars`, run: () => updateChart(chart.id, { tf: t }) })
   }
   // With nothing typed, one change of layout stands for them all.
   const offered = current.grid === '1' ? '4' : '1'
