@@ -8,7 +8,7 @@ import type { BarSource } from '../data/series'
 import type { ChartConfig } from '../lib/workspace'
 import { changeIndicator, layout, removeIndicator, removeRival, selectChart, updateChart } from '../state/app'
 import { isScript, nameOf, REMOVED, scripts, troubles } from '../state/scripts'
-import { isPhone, openMenu, overlay, shortScreen } from '../state/ui'
+import { isPhone, legendOpen, openMenu, overlay, setLegendOpen, shortScreen } from '../state/ui'
 import { Glyph, Icon } from '../ui/Icon'
 import { labelOf, type IndicatorConfig } from './config'
 import type { Indicators } from './engine'
@@ -59,6 +59,8 @@ export function IndicatorRows({
     return meta || isScript(c.kind) ? [{ c, meta, box: boxes.find((b) => b.id === c.id) }] : []
   })
   const main = known.filter((k) => !k.box)
+  // A phone keeps the chart clean: the names fold into one button until asked for.
+  const tucked = isPhone.value && !dense && !legendOpen.value
   // The names start right under the line of prices. On a narrow phone that line takes two.
   const [top, setTop] = useState(isPhone.value && !shortScreen.value ? 44 : 25)
   useLayoutEffect(() => {
@@ -73,20 +75,21 @@ export function IndicatorRows({
   // The names stay inside the candle pane, whatever its height.
   const candles = boxes[0]?.height ?? Infinity
   const room = Math.max(1, Math.floor((candles - top - 4) / ROW) - rivals.length)
-  const foldable = !dense && main.length > 1
+  const foldable = !dense && main.length > (isPhone.value ? 0 : 1)
+  const folded = isPhone.value ? tucked : config.folded
   const lines = main.length + (foldable ? 1 : 0)
-  const shown = config.folded && foldable ? [] : lines > room ? main.slice(0, Math.max(0, room - 1)) : main
+  const shown = folded && foldable ? [] : lines > room ? main.slice(0, Math.max(0, room - 1)) : main
   const left = main.length - shown.length
   const last = boxes.at(-1)
   useLayoutEffect(() => {
-    ctl.layer.head = top + (dense ? 1 : rivals.length + shown.length + (foldable ? 1 : 0)) * ROW + 4
+    ctl.layer.head = (tucked ? 4 : top) + (dense ? 1 : rivals.length + shown.length + (foldable ? 1 : 0)) * ROW + 4
     // New rows start empty; the next frame fills them.
     ctl.readSoon()
   })
   return (
     <div ref={root} class={dense ? 'indicator-rows dense' : 'indicator-rows'}>
       {main.length + rivals.length > 0 && (
-        <div class="rows-main" style={{ top: `${top}px` }}>
+        <div class={tucked ? 'rows-main tucked' : 'rows-main'} style={{ top: `${tucked ? (config.flip ? 26 : 6) : top}px` }}>
           {rivals.map((r) => (
             <RivalRow key={r.symbol} chart={config.id} r={r} />
           ))}
@@ -97,15 +100,16 @@ export function IndicatorRows({
             <div class="fold">
               <button
                 type="button"
-                aria-expanded={!config.folded}
-                title={config.folded ? 'Show the indicator names' : 'Hide the indicator names'}
-                aria-label={config.folded ? `Show ${main.length} indicator names` : 'Hide the indicator names'}
-                onClick={() => updateChart(config.id, { folded: !config.folded })}
+                aria-expanded={!folded}
+                title={folded ? 'Show the indicator names' : 'Hide the indicator names'}
+                aria-label={folded ? `Show ${main.length} indicator names` : 'Hide the indicator names'}
+                onClick={() => (isPhone.peek() ? setLegendOpen(folded) : updateChart(config.id, { folded: !folded }))}
               >
+                {tucked && `${main.length} ${main.length === 1 ? 'indicator' : 'indicators'}`}
                 <Glyph shape="chevron" />
-                {config.folded && main.length}
+                {!isPhone.value && folded && main.length}
               </button>
-              {left > 0 && !config.folded && (
+              {left > 0 && !folded && (
                 <button
                   type="button"
                   onClick={() => {

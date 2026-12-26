@@ -20,6 +20,29 @@ roomyQuery.addEventListener('change', (e) => {
   roomy.value = e.matches
 })
 
+/** The phone shows nothing but the chart. */
+export const fullScreen = signal(false)
+
+/** The phone's readings over the chart (the bar's prices and the indicators' names) stay shown. Kept on this device. */
+const LEGEND = 'wickit.legend'
+export const legendOpen = signal(
+  (() => {
+    try {
+      return localStorage.getItem(LEGEND) === 'open'
+    } catch {
+      return false
+    }
+  })(),
+)
+export function setLegendOpen(open: boolean): void {
+  legendOpen.value = open
+  try {
+    localStorage.setItem(LEGEND, open ? 'open' : 'closed')
+  } catch {
+    // Only a habit of this device.
+  }
+}
+
 export type Screen = 'chart' | 'watchlist' | 'alerts' | 'layouts' | 'settings'
 export const screen = signal<Screen>('chart')
 
