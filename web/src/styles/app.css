@@ -2500,7 +2500,7 @@ a.button {
 .phone .plot:has(.tool.aim) > .phone-bar:not(.acting) {
   display: none;
 }
-.phone .plot:has(.tool.aim) .tools {
+.phone .plot:has(.tool.aim):not(:has(> .leave-full)) .tools {
   bottom: calc(var(--below, 26px) + 6px);
 }
 .leave-full {

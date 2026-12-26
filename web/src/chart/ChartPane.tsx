@@ -23,7 +23,7 @@ import {
 import { indicators, loadIndicators } from '../indicators/engine'
 import { IndicatorRows, showIndicatorValues } from '../indicators/Rows'
 import { activeLayer, addAim, addLayer, drawingsOf, magnet, tool } from '../state/drawings'
-import { chartAnchor, fullScreen, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, roomy, showToast } from '../state/ui'
+import { chartAnchor, fullScreen, isPhone, openMenu, openSearch, openSettings, overlay, pointAnchor, roomy, showToast, screen } from '../state/ui'
 import { DrawRow, ToolHint } from '../draw/ui/DrawBar'
 import { DrawStrip, type Bell } from '../draw/ui/DrawStrip'
 import { Line } from '../draw/ui/Glyph'
@@ -80,7 +80,6 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   const drawing = useSignal(false)
   // The phone shows the buttons for what the finger is doing in the place of its usual ones, so the chart never moves.
   const acting = phone && ctl !== null && (picking.value || past || ctl.drawings.tool.value !== null || ctl.drawings.selected.value !== null || drawing.value)
-  const swapped = wide && acting
 
   const info = infoOf(symbol).value
   const { base, quote } = symbolParts(symbol, info ?? undefined)
@@ -88,6 +87,8 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
   /** Upright phone: the timeframes get a row of their own and the tools float over the chart. */
   const upright = phone && !wide
   const bare = phone && fullScreen.value
+  // In full screen there is no header to hold those buttons, so they float over the chart as when upright.
+  const swapped = wide && acting && !bare
   const about = {
     ticker: base + quote,
     exchange: providerName(providerOf(symbol)),
@@ -357,7 +358,7 @@ export function ChartPane({ config, hidden, slot }: { config: ChartConfig; hidde
         {ctl && ((lib && some) || rivals.length > 0) && <IndicatorRows config={config} rivals={rivals} ctl={ctl} lib={lib} root={rows} series={series} dense={!phone && !full && gridCount(grid) >= 9} />}
         {!phone && ctl && <Editing layer={ctl.drawings} />}
         {series && ctl && <Overlays series={series} ctl={ctl} config={config} label={label} phone={phone} logo={logo} aim={aim} />}
-        {upright && ctl && acting && (
+        {(upright || bare) && ctl && acting && (
           <div class="phone-bar acting">
             <PhoneActing ctl={ctl} drawing={drawing} />
           </div>
@@ -597,6 +598,8 @@ function TimeframeRow({ tf, pick, more }: { tf: Timeframe; pick: (t: Timeframe) 
 
 /** The highest and lowest price of the last day, or of the last session for a market that closes. */
 function DayRange({ symbol }: { symbol: string }) {
+  // The phone keeps the chart mounted behind its other screens, where there is nothing to ask for.
+  if (screen.value !== 'chart') return null
   const day = daySignal(symbol).value
   const last = quoteOf(symbol).value?.last
   if (!day) return null
