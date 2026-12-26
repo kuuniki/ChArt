@@ -10,3 +10,4 @@ pub const TEAL: &str = "#49d6f6";
 pub const CLAY: &str = "#c47901";
 pub const ASH: &str = "#a89fb1";
 pub const LINEN: &str = "#ece6ee";
+pub const PINK: &str = "#ffa3c1";

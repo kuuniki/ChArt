@@ -106,7 +106,8 @@ export async function showScript(id: string, chart = activeChart.peek().id): Pro
     showToast(troubles.peek()[id] ?? (indicatorsError.peek() || 'This indicator did not load.'))
     return false
   }
-  addIndicator(chart, meta)
+  // The other indicators there are named, so that the script's lines keep to colours none of them has.
+  addIndicator(chart, meta, (kind) => indicators.peek()?.find(kind))
   return true
 }
 

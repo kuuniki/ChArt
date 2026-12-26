@@ -291,10 +291,10 @@ smoke `#1b1820` (ground), wax-paper `#242029` (panels), seam `#383241` (lines), 
 beeswax `#e8b84a` (accent: active and focus only), leaf `#7cc36a` (up), rose `#e5657a` (down).
 Lines: honey `#e8b84a`, sky `#3790c9`, clay `#c47901`, teal `#49d6f6`, plum `#b095ff`, pink `#ffa3c1`, then linen and ash
 (`SWATCHES` in `web/src/indicators/config.ts`, the same for drawings; `crates/indicators/src/palette.rs` names the ones that
-indicators start in, which pink is not). No two of the six, and none of them and leaf, rose or linen, are closer than 14.0 in OKLab
+indicators start in). No two of the six, and none of them and leaf, rose or linen, are closer than 14.0 in OKLab
 distance × 100 (honey and leaf, the closest pair); ash is 12.6 from plum. A new line over the candles takes the first colour that
 no other line there has, a symbol the chart is compared with included; leaf and rose stay with up and down. A Fibonacci tool has a
-colour for each level until one colour is chosen for it. Lines, drawings and compared symbols saved in the palette before this
+colour for each level until one colour is chosen for it: rose, clay, honey, leaf, teal, sky, plum, pink, in the order of the rainbow. A script's colour that cannot be seen on the ground (under 3:1) is lightened in its own hue, and a plot with no colour starts in sky. Lines, drawings and compared symbols saved in the palette before this
 one are moved to it when they are read.
 Type: Atkinson Hyperlegible Next (self-hosted; unmistakable digits), tabular numerals. Sentence case, no all-caps labels.
 Icons: Fluent Emoji Flat SVGs, bundled, one shared `<Icon>` at 20 px (24 px in the phone nav).

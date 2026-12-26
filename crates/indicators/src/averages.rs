@@ -115,7 +115,7 @@ pub const ALL: &[Meta] = &[
         name: "Double exponential moving average",
         short: "DEMA",
         params: &[Param::length("length", "Length", 9), CLOSE],
-        outputs: &[line(LEAF)],
+        outputs: &[line(PINK)],
         build: |p| {
             let mut e = [(); 2].map(|()| Smooth::ema(p.len("length")));
             simple(p, move |x, new| {
@@ -131,7 +131,7 @@ pub const ALL: &[Meta] = &[
         name: "Triple exponential moving average",
         short: "TEMA",
         params: &[Param::length("length", "Length", 9), CLOSE],
-        outputs: &[line(ROSE)],
+        outputs: &[line(LINEN)],
         build: |p| {
             let mut e = [(); 3].map(|()| Smooth::ema(p.len("length")));
             simple(p, move |x, new| {

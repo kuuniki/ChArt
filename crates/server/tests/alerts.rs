@@ -394,11 +394,20 @@ async fn an_alert_on_a_script_follows_its_code() {
     trade(&fake, 4, HIGH);
     assert_eq!(fired(&mut browser).await["body"], "BTC/USD is high: 60000");
 
-    // Without the script the alert says so, and works again when it is back.
-    server.call("POST", "/api/alerts/a/on", None).await;
+    // Without the script the alert says so, and works again when it is back. The script goes before the
+    // alert is switched on: the price is still high, and a late trade would fire it and leave nothing to say.
     let script_path = format!("/api/scripts/{script}");
     server.call("DELETE", &script_path, None).await;
-    let all = list(&server).await;
+    server.call("POST", "/api/alerts/a/on", None).await;
+    // It says so once its series is watched again, which takes a moment.
+    let mut all = list(&server).await;
+    for _ in 0..100 {
+        if !all["alerts"][0]["problem"].is_null() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        all = list(&server).await;
+    }
     assert_eq!(
         all["alerts"][0]["problem"], "This indicator was removed.",
         "{all}"
