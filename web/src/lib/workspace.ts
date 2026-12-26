@@ -78,6 +78,8 @@ export interface Prefs {
   zone: 'local' | 'utc'
   /** Up and down change colours on a flipped chart, so that what looks like a rise has the colour of one. */
   flipColors: boolean
+  /** Indicators kept at hand, by kind. */
+  favourites?: string[]
 }
 
 export const WORKSPACE_VERSION = 1
@@ -222,6 +224,7 @@ export function migratePrefs(raw: unknown): Prefs {
     colors: COLOR_SETS.includes(src['colors'] as ColorSet) ? (src['colors'] as ColorSet) : 'garden',
     zone: src['zone'] === 'utc' ? 'utc' : 'local',
     flipColors: src['flipColors'] !== false,
+    ...(Array.isArray(src['favourites']) && { favourites: src['favourites'].filter((x): x is string => typeof x === 'string') }),
   }
 }
 

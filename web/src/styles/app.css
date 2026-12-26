@@ -803,6 +803,31 @@ a {
 .picker section:first-child h3 {
   padding-top: 6px;
 }
+.kind {
+  display: flex;
+  align-items: center;
+}
+.kind .add-row {
+  flex: 1;
+  min-width: 0;
+}
+.cats {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--seam);
+}
+.cats .chip {
+  flex: none;
+  height: 32px;
+  font-size: var(--small);
+  font-weight: 600;
+}
+.cats .chip.on {
+  background: var(--lifted);
+}
 .add-row {
   display: flex;
   align-items: center;
@@ -1967,9 +1992,53 @@ input::placeholder {
   overscroll-behavior: contain;
 }
 .hit {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   border-radius: 6px;
+}
+/* Where a pair trades, or what was chosen before. */
+.venues {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+.venue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid #4a4256;
+  border-radius: 16px;
+  font-size: var(--small);
+}
+.venue[data-scant='true'] {
+  border-style: dashed;
+  color: var(--ash);
+}
+.venue[aria-pressed='true'] {
+  border-color: var(--beeswax);
+  color: var(--beeswax);
+}
+.recent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--seam);
+}
+.recent h3 {
+  margin: 0;
+  padding: 0 10px;
+  color: var(--ash);
+  font-size: var(--small);
+  font-weight: 600;
+}
+.recent .venues {
+  padding-bottom: 10px;
 }
 .hit.on {
   background: var(--seam);
@@ -2898,6 +2967,29 @@ a.button {
     gap: 0 10px;
     min-height: 58px;
     line-height: 1.3;
+  }
+  .venue {
+    min-height: 36px;
+  }
+  /* The name stands beside the pair, to leave the second line to its markets. */
+  .hit.many .hit-main {
+    display: flex;
+    gap: 8px;
+    min-height: 40px;
+    padding-top: 4px;
+  }
+  .hit.many .hit-main :is(b, .hit-name) {
+    align-self: center;
+  }
+  .cats {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-right: 30px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .cats .chip {
+    height: 38px;
   }
   .hit-main b {
     align-self: end;

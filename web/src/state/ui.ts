@@ -1,3 +1,4 @@
+import { MOST_RECENT } from '../lib/search'
 import { computed, signal } from '@preact/signals'
 
 const phoneQuery = matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)')
@@ -22,6 +23,25 @@ roomyQuery.addEventListener('change', (e) => {
 
 /** The phone shows nothing but the chart. */
 export const fullScreen = signal(false)
+
+/** Symbols chosen from the search, newest first. Kept on this device only. */
+export const recentSymbols = signal<string[]>(readRecent())
+function readRecent(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem('wickit.recent') ?? '[]')
+    return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string').slice(0, MOST_RECENT) : []
+  } catch {
+    return []
+  }
+}
+export function setRecent(list: string[]): void {
+  recentSymbols.value = list
+  try {
+    localStorage.setItem('wickit.recent', JSON.stringify(list))
+  } catch {
+    // Private browsing: remembered for this visit.
+  }
+}
 
 /** The phone's readings over the chart (the bar's prices and the indicators' names) stay shown. Kept on this device. */
 const LEGEND = 'wickit.legend'

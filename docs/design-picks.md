@@ -18,10 +18,10 @@ in a small group, merged on its own.
 | Sort buttons | Watchlist | Built |
 | Tidier list editing | Watchlist | Built |
 | Stats under the watchlist | Desktop sidebar | Built |
-| One row per pair | Search | To do |
-| Recent searches | Search | To do |
-| Indicator categories | Indicators | To do |
-| Favourite indicators | Indicators | To do |
+| One row per pair | Search | Built |
+| Recent searches | Search | Built |
+| Indicator categories | Indicators | Built |
+| Favourite indicators | Indicators | Built |
 | Recent drawing tools | Drawing | To do |
 | Grouped drawing tools | Drawing | To do |
 | Fold indicator panels | Indicator panels | To do |
@@ -50,3 +50,6 @@ in a small group, merged on its own.
 - Sorting changes only what is shown. "My order" brings back the list's own order, and editing is
   always of that order.
 - The figures under the watchlist show on screens at least 700 pixels high.
+- In the search, a pair's markets are chips under it. A dashed chip is a market with few trades.
+  Tapping the pair takes the market already in the watchlist, else the best one.
+- Recent choices stay on the device. Favourite indicators are saved with the other preferences.
