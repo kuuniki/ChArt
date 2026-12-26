@@ -4,7 +4,7 @@ import { DIRECT, NO_ALERTS } from '../lib/direct'
 import { formatWhen } from '../lib/format'
 import { isTimeframe } from '../lib/timeframe'
 import { alertList, alertsState, clearFired, fired, loadAlerts, showChart, switchAlert, tickerOf } from '../state/alerts'
-import { activeChart, extraQuotes, prefs } from '../state/app'
+import { activeChart, prefs, wantQuotes } from '../state/app'
 import { openSettings, overlay } from '../state/ui'
 import { Icon } from '../ui/Icon'
 import { awayFrom, closeness, sentence } from './draft'
@@ -16,14 +16,10 @@ export function AlertList() {
   const list = alertList.value
   const log = fired.value
   const silent = !DIRECT && alertsState.value === 'ready' && pushState.value !== null && pushState.value !== 'on' && devices.value.length === 0
-  // Their prices are wanted while the list is on screen, to say how far off each alert is.
-  const priced = [...new Set(list.map((a) => plainId(a.symbol)))].sort().join('\n')
-  useEffect(() => {
-    extraQuotes.value = priced ? priced.split('\n') : []
-    return () => {
-      extraQuotes.value = []
-    }
-  }, [priced])
+  // Their prices are wanted while the list is on screen, to say how far off each alert is. Each is asked
+  // for as the alert watches it: with trading outside hours or without.
+  const priced = [...new Set(list.map((a) => a.symbol))].sort().join('\n')
+  useEffect(() => wantQuotes(priced ? priced.split('\n') : []), [priced])
   return (
     <div class="watch">
       <header class="watch-head">
@@ -157,7 +153,7 @@ function Row({ alert }: { alert: AlertView }) {
 /** For an alert on a price: how far the price still has to go. */
 function Distance({ alert }: { alert: AlertView }) {
   const { left, right } = alert.condition
-  const price = quoteOf(plainId(alert.symbol)).value?.last
+  const price = quoteOf(alert.symbol).value?.last
   if (left.type !== 'price' || right.type !== 'level' || !price) return null
   return (
     <span class="alert-distance">

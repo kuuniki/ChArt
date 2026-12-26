@@ -4,7 +4,7 @@ import { loadIndicators, indicators } from '../indicators/engine'
 import { formatPrice, formatStamp, formatWhen, guessTick } from '../lib/format'
 import { isDaily, isTimeframe, tfName, TIMEFRAMES, type Timeframe } from '../lib/timeframe'
 import { newId } from '../lib/workspace'
-import { activeChart, prefs } from '../state/app'
+import { activeChart, prefs, wantQuotes } from '../state/app'
 import { alerts, nudge, removeAlert, saveAlert, tickerOf } from '../state/alerts'
 import { drawingsOf } from '../state/drawings'
 import { isPhone, overlay } from '../state/ui'
@@ -37,9 +37,12 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
   const symbol = first?.symbol ?? feedId(chart.symbol, chart.ext)
   const plain = plainId(symbol)
   const onChart = chart.symbol === plain
+  useEffect(() => wantQuotes([symbol]), [symbol])
+  // The market's price now, as the alert will watch it. Steps and distances are measured from this.
+  const market = quoteOf(symbol).value?.last ?? (onChart ? pool.get(symbol, chart.tf)?.bars.at(-1)?.[4] : undefined) ?? null
   const start = useRef<number | null>(price ?? null)
-  // The first price that is known stays, or the number would run away while someone reads it.
-  start.current ??= quoteOf(plain).value?.last ?? (onChart ? pool.get(symbol, chart.tf)?.bars.at(-1)?.[4] : undefined) ?? null
+  // The level the sheet opens with is the one asked for, or the first price known. It stays, or the number would run away.
+  start.current ??= market
   const last = start.current
   const tick = infoOf(plain).value?.tick ?? guessTick(last ?? 1)
   const lib = indicators.value
@@ -90,7 +93,7 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
   const list = grouped(choices.filter((c) => c.operand.type !== 'drawing'))
   const off = first !== undefined && first.status !== 'active'
   // A new alert on a price needs one number. It gets a short form, with the rest a press away.
-  const quick = !first && !line && !indicator && left.key === PRICE.key && !target && last !== null
+  const quick = !first && !line && !indicator && left.key === PRICE.key && !target && last !== null && market !== null
   const put = (v: number) => {
     setLevel(formatPrice(Math.max(tick, v), tick))
     setProblem('')
@@ -200,7 +203,7 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
               ))}
             </div>
             <div class="price-stepper">
-              <button type="button" class="step" aria-label="Lower" onClick={() => put((value ?? last!) - stepOf(last!, tick))}>
+              <button type="button" class="step" aria-label="Lower" onClick={() => put((value ?? market!) - stepOf(market!, tick))}>
                 −
               </button>
               <label>
@@ -223,15 +226,15 @@ export function AlertSheet({ id, price, line, indicator }: { id: string | null; 
                     setProblem('')
                   }}
                 />
-                <small>{value === null ? 'Type a price' : awayFrom(value, last!)}</small>
+                <small>{value === null ? 'Type a price' : awayFrom(value, market!)}</small>
               </label>
-              <button type="button" class="step" aria-label="Higher" onClick={() => put((value ?? last!) + stepOf(last!, tick))}>
+              <button type="button" class="step" aria-label="Higher" onClick={() => put((value ?? market!) + stepOf(market!, tick))}>
                 +
               </button>
             </div>
             <div class="shares" role="group" aria-label="From the price now">
               {[-5, -1, 1, 5].map((p) => (
-                <button type="button" key={p} class="venue" onClick={() => put(last! * (1 + p / 100))}>
+                <button type="button" key={p} class="venue" onClick={() => put(market! * (1 + p / 100))}>
                   {p > 0 ? '+' : '−'}
                   {Math.abs(p)}%
                 </button>
