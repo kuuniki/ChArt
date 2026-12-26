@@ -25,6 +25,7 @@ export const ICON_NAMES = [
   'magnet',
   'magnifying-glass-tilted-left',
   'memo',
+  'mobile-phone',
   'multiply',
   'next-track-button',
   'paintbrush',

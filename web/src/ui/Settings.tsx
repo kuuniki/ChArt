@@ -6,6 +6,7 @@ import { socket } from '../data/socket'
 import { AboutPreview, YourData } from '../direct/Preview'
 import { DIRECT } from '../lib/direct'
 import { formatWhen } from '../lib/format'
+import { changeServer, inIphoneApp } from '../lib/shell'
 import type { ProviderInfo } from '../lib/types'
 import { COLOR_SETS } from '../lib/workspace'
 import { device, me, prefs, saveState, setPrefs } from '../state/app'
@@ -78,7 +79,8 @@ export function SettingsBody() {
   const hours = `UTC${offset < 0 ? '\u2212' : '+'}${Math.floor(Math.abs(offset) / 60)}${offset % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`
   const needKeys = providers.value.filter((s) => s.keys === false).length
   const live = providers.value.filter((s) => s.status === 'live').length
-  const notify = pushState.value === 'on' ? 'Notifications on' : pushState.value === 'blocked' ? 'Notifications blocked' : 'Notifications off'
+  const notify = pushState.value === 'on' ? 'Notifications on' : pushState.value === 'blocked' ? 'Notifications blocked' : pushState.value === 'app' ? 'No notifications in the app' : 'Notifications off'
+  const app = inIphoneApp()
   if (section === null)
     return (
       <div class="settings menu-list">
@@ -104,6 +106,7 @@ export function SettingsBody() {
           open={() => setSection('backups')}
         />
         {!isPhone.value && <Item icon="keyboard" name="Keyboard shortcuts" now="Press ? on a chart to see them" open={() => (overlay.value = { kind: 'shortcuts' })} />}
+        {app && <Item icon="mobile-phone" name="Server address" now={location.host} open={changeServer} />}
         <Item icon="information" name="About" now="Version and licences" open={() => setSection('about')} />
       </div>
     )

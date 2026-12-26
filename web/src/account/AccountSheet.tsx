@@ -272,7 +272,7 @@ function Devices({ account, work, busy, reload }: Part & { reload: () => Promise
       </ul>
       {made ? (
         <CodeCard made={made} qr>
-          Point the camera of the other device at this. In the Wickit app on a Home Screen, tap Use a code and type it.
+          Point the camera of the other device at this. In the Wickit app on a phone, tap Use a code and type it.
         </CodeCard>
       ) : (
         <div class="keys-actions">

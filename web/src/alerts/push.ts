@@ -1,9 +1,10 @@
 import { signal } from '@preact/signals'
 import { api } from '../data/api'
+import { inIphoneApp } from '../lib/shell'
 import type { PushDevice } from './types'
 
 /** What stands between this browser and its notifications. */
-export type PushState = 'on' | 'off' | 'home-screen' | 'old-ios' | 'https' | 'blocked' | 'unsupported'
+export type PushState = 'on' | 'off' | 'app' | 'home-screen' | 'old-ios' | 'https' | 'blocked' | 'unsupported'
 
 export interface Surroundings {
   userAgent: string
@@ -41,6 +42,8 @@ function tooOld(userAgent: string): boolean {
 }
 
 export function judge(s: Surroundings): Exclude<PushState, 'on'> {
+  // Apple gives web pages notifications from the Home Screen only, not inside an app.
+  if (inIphoneApp(s.userAgent)) return 'app'
   if (!s.secure) return 'https'
   if (isApple(s) && tooOld(s.userAgent)) return 'old-ios'
   if (isApple(s) && !s.standalone) return 'home-screen'
@@ -53,6 +56,14 @@ export function helpFor(state: PushState, userAgent = navigator.userAgent): { ti
   const device = /iPhone|iPod/.test(userAgent) ? 'iPhone' : 'iPad'
   const apple = /iPhone|iPad|iPod|Macintosh/.test(userAgent)
   switch (state) {
+    case 'app':
+      return {
+        title: 'The iPhone app cannot get notifications yet. Your Home Screen icon can.',
+        steps: [
+          'Open Wickit’s address in Safari, tap Share, then Add to Home Screen.',
+          'Open it from that icon and switch notifications on there.',
+        ],
+      }
     case 'home-screen': {
       const share = userAgent.includes('FxiOS')
         ? 'Tap the Share button in the address bar.'

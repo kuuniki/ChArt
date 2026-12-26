@@ -1,0 +1,74 @@
+# Builds the iPhone app (ios/) on a Mac, walks through it in the simulator against made-up prices,
+# and prints a small picture of each screen into the log.
+name: ios
+
+on:
+  pull_request:
+    paths: ['ios/**', 'web/src/lib/shell.ts', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the web app and the server
+        run: |
+          (cd web && npm ci && npm run build)
+          cargo build --locked -p wickit-server
+      - name: Start a Wickit with made-up prices
+        run: |
+          WICKIT_AUTH=open WICKIT_DEMO=1 WICKIT_BIND=127.0.0.1:8095 WICKIT_DATA="$(mktemp -d)" \
+            nohup target/debug/wickit-server > server.log 2>&1 &
+          for _ in $(seq 60); do curl -fsS -m 2 http://127.0.0.1:8095/healthz && exit 0; sleep 1; done
+          cat server.log
+          exit 1
+      - name: Walk through the app in the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = json.load(sys.stdin)["devices"]
+          phones = [d for runtime in sorted(found, reverse=True) if "iOS" in runtime for d in found[runtime]]
+          wanted = ["iPhone 16e", "iPhone 17e", "iPhone 17", "iPhone 16"]
+          pick = next((d for name in wanted for d in phones if d["name"] == name), None)
+          pick = pick or next(d for d in phones if d["name"].startswith("iPhone"))
+          print(pick["udid"]); print(pick["name"], file=sys.stderr)')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl ui "$udid" appearance dark
+          mkdir -p shots
+          TEST_RUNNER_WICKIT_SHOTS="$PWD/shots" xcodebuild test -project ios/Wickit.xcodeproj -scheme Wickit \
+            -destination "id=$udid" -derivedDataPath build 2>&1 | tee test.log \
+            | { grep -E "error:|\.swift:[0-9]+:[0-9]+: warning:|Test Case|Test Suite|\*\* " || true; }
+      - name: Show why it failed
+        if: failure()
+        run: tail -n 120 test.log || true
+      - name: Pictures of the screens
+        if: always()
+        run: |
+          for png in shots/*.png; do
+            [ -f "$png" ] || continue
+            name=$(basename "$png" .png)
+            sips -Z 1266 -s format jpeg -s formatOptions 60 "$png" --out "$name.jpg" > /dev/null
+            echo "::group::$name"
+            echo "SHOT-BEGIN $name"
+            base64 -i "$name.jpg" | fold -w 2000
+            echo
+            echo "SHOT-END $name"
+            echo "::endgroup::"
+          done
