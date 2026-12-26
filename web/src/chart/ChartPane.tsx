@@ -657,7 +657,8 @@ export function Change({ symbol, last }: { symbol: string; last?: ReadonlySignal
   const text = useComputed(() => (Number.isNaN(ratio.value) ? '' : formatPercent(ratio.value)))
   const tone = useComputed(() => {
     const r = ratio.value
-    return `change ${Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
+    // Not known yet is neither up nor down, or an empty badge turns green.
+    return `change ${Number.isNaN(r) || Math.abs(r) < 0.00005 ? '' : r < 0 ? 'down' : 'up'}`
   })
   return (
     <span class={tone} title={hoursOf(symbol) === 'always' ? 'Change over 24 hours' : 'Change since the previous close'}>
@@ -699,7 +700,8 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       {hoursOf(config.symbol) === 'us_stocks' && (
         <button
           type="button"
-          class="tool"
+          class="tool scale"
+          data-tells
           aria-pressed={config.ext}
           title="Trading before and after regular hours"
           onClick={() => updateChart(config.id, { ext: !config.ext })}
@@ -710,7 +712,8 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       {config.compare.length === 0 && (
         <button
           type="button"
-          class="tool"
+          class="tool scale"
+          data-tells
           aria-pressed={config.log}
           title="Logarithmic price scale"
           onClick={() => updateChart(config.id, { log: !config.log })}
@@ -720,7 +723,7 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       )}
       <button
         type="button"
-        class="tool"
+        class="tool scale"
         aria-pressed={config.flip}
         title="Turn the chart upside down (Alt+I)"
         onClick={() => updateChart(config.id, { flip: !config.flip })}
@@ -729,7 +732,7 @@ function ScaleButtons({ ctl, config }: { ctl: ChartController; config: ChartConf
       </button>
       <button
         type="button"
-        class="tool"
+        class="tool scale"
         aria-pressed={ctl.autoScale.value}
         title="Fit prices to the screen automatically"
         onClick={() => ctl.setAutoScale(!ctl.autoScale.value)}

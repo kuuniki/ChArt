@@ -213,6 +213,45 @@ a {
 .draw-toggle[aria-pressed='true'] {
   color: var(--beeswax);
 }
+.commands-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shortcut-groups kbd,
+.commands-button kbd {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--seam);
+  font-family: inherit;
+  font-size: var(--small);
+}
+/* The command bar: one line for each thing to do. */
+.command {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--hit);
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.command[aria-selected='true'] {
+  background: var(--lifted);
+}
+.command span {
+  flex: 1;
+  min-width: 0;
+}
+.command small {
+  color: var(--ash);
+  white-space: nowrap;
+}
+.search.commands[open] {
+  height: auto;
+  max-height: min(480px, calc(100dvh - 96px));
+}
 .links {
   display: flex;
   align-items: center;
@@ -248,7 +287,8 @@ a {
 }
 @media (max-width: 1100px) {
   .links .icon,
-  .brand {
+  .brand,
+  .commands-button kbd {
     display: none;
   }
 }
@@ -300,6 +340,11 @@ a {
   border: 1px solid var(--beeswax);
   pointer-events: none;
   z-index: 5;
+}
+/* Quiet charts: in a grid, the buttons belong to the chart in use, or the one under the mouse. */
+.desktop[data-solo='false'] .pane[data-active='false']:not(:hover) .pane-header :is(.chips, .tf-button, .pane-button, .countdown, .square),
+.desktop[data-solo='false'] .pane[data-active='false']:not(:hover) .tool.scale:not([data-tells][aria-pressed='true']) {
+  visibility: hidden;
 }
 .pane-header {
   display: flex;
@@ -1957,11 +2002,6 @@ dialog.anchored::backdrop {
 }
 .shortcut-groups kbd {
   min-width: 26px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--seam);
-  font-family: inherit;
-  font-size: var(--small);
   text-align: center;
 }
 @media (max-width: 760px) {

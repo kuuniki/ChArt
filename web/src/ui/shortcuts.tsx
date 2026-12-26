@@ -41,6 +41,10 @@ export function TypedTimeframe() {
 
 export function onKey(e: KeyboardEvent): void {
   if (covered.peek() || e.defaultPrevented) return
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+    overlay.value = { kind: 'commands' }
+    return e.preventDefault()
+  }
   if (activeLayer.peek()?.key(e)) return e.preventDefault()
   const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
   if (field || e.ctrlKey || e.metaKey) return
@@ -101,6 +105,7 @@ const GROUPS: { name: string; keys: [what: string, ...keys: string[]][] }[] = [
   {
     name: 'Chart',
     keys: [
+      ['Open, alert, layout and more', 'Ctrl K'],
       ['Change symbol', 'A to Z'],
       ['Change timeframe', '15', '60', '4H', '1D'],
       ['Previous or next in the watchlist', '↑', '↓'],

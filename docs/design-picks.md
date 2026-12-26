@@ -29,8 +29,8 @@ in a small group, merged on its own.
 | Distance to alert | Alerts | Built |
 | Layout previews | Layouts | Built |
 | Short settings menu | Settings | Built |
-| Quiet charts | Desktop charts | To do |
-| Command bar | Desktop | To do |
+| Quiet charts | Desktop charts | Built |
+| Command bar | Desktop | Built |
 
 ## Not picked
 
@@ -60,3 +60,7 @@ in a small group, merged on its own.
   rest is under "More options". Editing an alert, or one on an indicator, shows the whole form.
 - The distance to an alert is a bar that fills as the price gets near, with the gap in words.
 - The settings menu opens one part at a time. "Settings" at the top goes back to the menu.
+- In a grid, the header buttons and Log, Flip and Auto show on the chart in use and the one under the
+  mouse. Log and Ext stay on a chart while they are on, since they change what it shows.
+- The command bar opens with Ctrl K (⌘K on a Mac) or the magnifier in the top bar, which only the
+  wide layout has.

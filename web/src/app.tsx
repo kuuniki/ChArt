@@ -53,6 +53,10 @@ import { AccountSheet } from './account/AccountSheet'
 import { SignIn } from './account/SignIn'
 import { AlertList } from './alerts/AlertList'
 import { AlertSheet } from './alerts/AlertSheet'
+import { Commands } from './ui/Commands'
+
+/** How the key held for a shortcut is written on this computer. */
+const MODIFIER = /Mac|iP/.test(navigator.platform) ? '\u2318' : 'Ctrl'
 
 const listVisible = computed(() =>
   isPhone.value ? screen.value === 'watchlist' : device.value.rail && device.value.side === 'watchlist',
@@ -140,6 +144,7 @@ function Overlays() {
         </Modal>
       )}
       {o?.kind === 'goto' && <GoTo />}
+      {o?.kind === 'commands' && <Commands />}
       {o?.kind === 'picture' && <PictureSheet blob={o.blob} name={o.name} />}
       {o?.kind === 'shortcuts' && <ShortcutSheet />}
       {o?.kind === 'account' && <AccountSheet back={o.back} />}
@@ -231,6 +236,10 @@ function Desktop() {
           </button>
         </nav>
         <Status />
+        <button type="button" class="tool commands-button" title="Open a symbol, set an alert, change the layout and more" aria-label="Commands" onClick={() => (overlay.value = { kind: 'commands' })}>
+          <Icon name="magnifying-glass-tilted-left" />
+          <kbd>{MODIFIER} K</kbd>
+        </button>
         <button
           type="button"
           class="draw-toggle"
