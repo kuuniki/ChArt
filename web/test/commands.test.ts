@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { marketIn, matches, sought, together } from '../src/lib/commands'
+import { asked, marketIn, matches, sought, together } from '../src/lib/commands'
 
 describe('command bar matching', () => {
   it('matches words by their start', () => {
@@ -18,6 +18,18 @@ describe('command bar matching', () => {
     expect(marketIn('compare with sol/usd')).toBe('sol usd')
     expect(marketIn('on')).toBe('on')
     expect(marketIn('sol/usd')).toBe('sol/usd')
+    expect(marketIn('add eth to watchlist')).toBe('eth')
+  })
+
+  it('keeps what a sentence asks for, however the market is named', () => {
+    expect(asked('new alert on', 'alert on bitcoin')).toBe(true)
+    expect(asked('open', 'alert on bitcoin')).toBe(false)
+    expect(asked('open', 'open bitcoin')).toBe(true)
+    expect(asked('add to watch', 'watch btcusd')).toBe(true)
+    expect(asked('add to watch', 'add eth to watchlist')).toBe(true)
+    expect(asked('remove from', 'remove eth from watchlist')).toBe(true)
+    expect(asked('remove from', 'watch eth')).toBe(false)
+    expect(asked('compare with', 'bitcoin')).toBe(true)
   })
 
   it('finds a market by ticker or name', () => {
