@@ -163,7 +163,7 @@ function Passkeys({ account, work, busy }: Part) {
   return (
     <section class="group">
       <h2>Passkeys</h2>
-      {passkeys.length === 0 && <p class="lead">Sign in with your fingerprint, your face or a password manager such as Bitwarden. No password to remember.</p>}
+      {passkeys.length === 0 && !without && <p class="lead">Sign in with your fingerprint, your face or a password manager such as Bitwarden. No password to remember.</p>}
       <ul>
         {passkeys.map((p) => (
           <li key={p.id}>

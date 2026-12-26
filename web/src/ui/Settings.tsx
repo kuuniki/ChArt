@@ -106,7 +106,7 @@ export function SettingsBody() {
           open={() => setSection('backups')}
         />
         {!isPhone.value && <Item icon="keyboard" name="Keyboard shortcuts" now="Press ? on a chart to see them" open={() => (overlay.value = { kind: 'shortcuts' })} />}
-        {app && <Item icon="mobile-phone" name="Server address" now={location.host} open={changeServer} />}
+        {app && <Item icon="globe-with-meridians" name="Server address" now={location.host} open={changeServer} />}
         <Item icon="information" name="About" now="Version and licences" open={() => setSection('about')} />
       </div>
     )
