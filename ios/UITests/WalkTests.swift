@@ -65,7 +65,7 @@ final class WalkTests: XCTestCase {
         there(starting("Server address"), "Settings do not offer the server address")
         picture("5-settings")
 
-        starting("Alerts No notifications").tap()
+        page.buttons.matching(NSPredicate(format: "label CONTAINS 'No notifications in the app'")).firstMatch.tap()
         picture("6-alerts")
 
         // A download has to reach the share sheet.
