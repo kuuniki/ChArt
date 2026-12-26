@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { bumped } from '../../lib/search'
-import { recentTools, setRecentTools } from '../../state/ui'
+import { recentTools } from '../../state/ui'
 import { Glyph, Icon } from '../../ui/Icon'
 import { KEYS, type DrawingLayer } from '../layer'
 import { swatchOf, TOOLS } from '../tools'
@@ -26,13 +25,6 @@ const FIRST: Kind[] = ['trend', 'hline', 'fib']
 /** The tools used last, newest first, made up to three with common ones. */
 const atHand = (): Kind[] => [...new Set([...(recentTools.value.filter((k) => k in TOOLS) as Kind[]), ...FIRST])].slice(0, 3)
 
-/** Notes the tool in hand, however it was picked: by a button or by its key. */
-function useRemember(tool: Kind | null): void {
-  useEffect(() => {
-    if (tool) setRecentTools(bumped(recentTools.peek(), tool))
-  }, [tool])
-}
-
 const keyOf = (k: Kind): string => {
   const key = Object.keys(KEYS).find((c) => KEYS[c] === k)
   return key ? `Alt+${key.toUpperCase()}` : ''
@@ -42,7 +34,6 @@ const keyOf = (k: Kind): string => {
 export function DrawBar({ layer }: { layer: DrawingLayer }) {
   const tool = layer.tool.value
   const store = layer.store.value
-  useRemember(tool)
   return (
     <div class="draw-bar" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
       <div class="draw-group">
@@ -115,8 +106,6 @@ export function DrawBar({ layer }: { layer: DrawingLayer }) {
 
 /** The phone's row: one button opens a sheet with the names of all tools. */
 export function DrawRow({ layer, close }: { layer: DrawingLayer; close: () => void }) {
-  const tool = layer.tool.value
-  useRemember(tool)
   return (
     <div class="draw-row-bar" role="toolbar" aria-label="Drawing tools">
       <Pop
