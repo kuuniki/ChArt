@@ -4,10 +4,10 @@ import { infoOf, providerName, providerOf, providers, rememberSymbols } from '..
 import { indicators } from '../indicators/engine'
 import { DIRECT } from '../lib/direct'
 import { symbolParts } from '../lib/format'
-import { bumped, pairsOf, type Pair } from '../lib/search'
+import { bumped, merged, pairsOf, type Pair } from '../lib/search'
 import type { Hours, SymbolInfo } from '../lib/types'
 import { activeChart, addRival, toggleInList, updateChart, watchlist } from '../state/app'
-import { isPhone, openSettings, overlay, recentSymbols, screen, setRecent, type SearchMode } from '../state/ui'
+import { isPhone, openSettings, overlay, recentSymbols, screen, setRecent, showToast, type SearchMode } from '../state/ui'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
@@ -235,7 +235,15 @@ function Recent({ choose, listed }: { choose: (id: string) => void; listed: read
   return (
     <div class="recent" role="group" aria-label="Recent">
       <h3>Recent</h3>
-      <button type="button" class="text-button" onClick={() => setRecent([])}>
+      <button
+        type="button"
+        class="text-button"
+        onClick={() => {
+          const kept = recentSymbols.peek()
+          setRecent([])
+          showToast('Cleared the recent searches', { label: 'Undo', run: () => setRecent(merged(recentSymbols.peek(), kept)) })
+        }}
+      >
         Clear
       </button>
       <div class="venues">

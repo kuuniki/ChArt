@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bumped, MOST_RECENT, pairsOf } from '../src/lib/search'
+import { bumped, merged, MOST_RECENT, pairsOf } from '../src/lib/search'
 import type { SymbolInfo } from '../src/lib/types'
 
 const market = (provider: string, base: string, quote = 'USD', kind = 'crypto'): SymbolInfo => ({
@@ -30,5 +30,9 @@ describe('symbol search', () => {
     const many = Array.from({ length: 20 }, (_, i) => `${i}`)
     expect(bumped(many, 'x')).toHaveLength(MOST_RECENT)
     expect(bumped(many, 'x')[0]).toBe('x')
+  })
+
+  it('brings back what was cleared, behind what was chosen since', () => {
+    expect(merged(['c'], ['a', 'b', 'c'])).toEqual(['c', 'a', 'b'])
   })
 })

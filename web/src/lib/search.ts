@@ -30,3 +30,8 @@ export const MOST_RECENT = 8
 export function bumped(list: readonly string[], id: string): string[] {
   return [id, ...list.filter((x) => x !== id)].slice(0, MOST_RECENT)
 }
+
+/** What was chosen since the list was cleared stays in front of what comes back. */
+export function merged(now: readonly string[], before: readonly string[]): string[] {
+  return [...now, ...before.filter((x) => !now.includes(x))].slice(0, MOST_RECENT)
+}
